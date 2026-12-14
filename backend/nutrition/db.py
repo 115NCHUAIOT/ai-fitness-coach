@@ -42,13 +42,19 @@ def initialize_local():
         raise RuntimeError("Use the documented D1 migration command.")
     root = Path(__file__).resolve().parents[2]
     sqlite_path().parent.mkdir(parents=True, exist_ok=True)
-    files = sorted((root / "migrations/nutrition").glob("*.sql"))
-    files += sorted((root / "seeds").glob("*.sql"))
+    migrations = sorted((root / "migrations/nutrition").glob("*.sql"))
+    seeds = sorted((root / "seeds").glob("*.sql"))
     with closing(sqlite3.connect(sqlite_path())) as conn:
-        conn.executescript("PRAGMA foreign_keys=ON; BEGIN;\n" +
-                           "\n".join(path.read_text(encoding="utf-8") for path in files) +
-                           "\nCOMMIT;")
-
+        conn.execute("CREATE TABLE IF NOT EXISTS nutrition_migration (name TEXT PRIMARY KEY)")
+        done = {r[0] for r in conn.execute("SELECT name FROM nutrition_migration")}
+        # Each migration runs once (ALTER TABLE is not repeatable); seeds are upserts.
+        script = []
+        for path in migrations:
+            if path.name not in done:
+                script.append(path.read_text(encoding="utf-8"))
+                script.append(f"INSERT INTO nutrition_migration VALUES ('{path.name}');")
+        script += [path.read_text(encoding="utf-8") for path in seeds]
+        conn.executescript("PRAGMA foreign_keys=ON; BEGIN;\n" + "\n".join(script) + "\nCOMMIT;")
 
 if __name__ == "__main__":
     initialize_local()

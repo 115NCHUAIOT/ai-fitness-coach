@@ -106,7 +106,8 @@
 
 - `distance_km` 為 `null` 時以 10 km 計算，`weight_kg` 為 `null` 時以 60 kg 計算；回傳的 `targets.assumed_distance`／`assumed_weight` 會是 `true`。
 - 有任何 `avoid` 時，過敏原未核對（`allergens: null`）的商品會被排除。
-- ⚠️ 目前所有商品的 `price_twd` 都是 `null`，**設定 `budget_twd` 一定會得到空清單**，請先不要傳。`stores` 目前也不影響結果（全部是 `generic`）。
+- `budget_twd`：整組 `price_twd` 超過預算的組合不會入選；沒有價格的商品也不會入選。目前 33 項商品都有價格，但**全部是估計值**（`price_basis=estimate`）。實測：`budget_twd: 60` 會回傳 5 組 45–60 元的組合；`budget_twd: 5` 回傳空清單（最便宜的單品是 6 元）。
+- `stores` 目前不影響結果（全部是 `generic`）。
 
 ### Request 範例
 ```json
@@ -135,7 +136,8 @@
           "diet": "vegetarian",
           "allergens": ["egg"],
           "serving_g": 55.0,
-          "price_twd": null,
+          "price_twd": 15,
+          "price_basis": "estimate",
           "kcal": 79.2,
           "protein_g": 7.7,
           "carbs_g": 0.94,
@@ -153,7 +155,8 @@
           "diet": "vegan",
           "allergens": ["gluten"],
           "serving_g": 100.0,
-          "price_twd": null,
+          "price_twd": 20,
+          "price_basis": "estimate",
           "kcal": 248.0,
           "protein_g": 8.1,
           "carbs_g": 51.3,
@@ -161,14 +164,15 @@
         }
       ],
       "nutrients": {"kcal": 424.2, "protein_g": 18.9, "carbs_g": 65.84, "fat_g": 9.56},
-      "price_twd": null,
+      "price_twd": 65,
+      "price_basis": "estimate",
       "targets": {"carbs_g": 65.0, "protein_g": 19.5, "fat_max_g": null,
                   "assumed_weight": false, "assumed_distance": false},
       "data_status": "unverified",
-      "version": "4814f8a4…f20b"
+      "version": "ff5e4244…0151"
     }
   ],
-  "message": "部分商品營養值尚未依包裝標示查核，僅供參考；購買時請以包裝標示為準。"
+  "message": "部分商品營養值尚未依包裝標示查核，僅供參考；購買時請以包裝標示為準。價格為估計值，非實際售價，請以門市標價為準。"
 }
 ```
 （實際回傳 5 組；此處只列第 1 組，第 3 件商品 `fda-yogurt-plain` 也省略。）
@@ -182,15 +186,22 @@ Plan 欄位：
 | `store`／`store_name` | 這組的通路；全部是 generic 時為 `generic`／`各通路常見` |
 | `items[]` | 每件商品：`role` 是 `carb`／`protein`／`main`／`fruit`／`drink` 之一；`allergens` 為 `[]` 代表已核對不含、`null` 代表未核對；營養值為每份 |
 | `nutrients` | 整組合計 |
-| `price_twd` | 任一商品沒有價格時為 `null` |
+| `price_twd` | 整組合計價格（元）；任一商品沒有價格時為 `null` |
+| `price_basis` | 價格來源：`retail`（門市或官網核對）、`wholesale`（批發行情換算）、`estimate`（粗估）。取組內最不確定的一種：有任一 `estimate` 就是 `estimate`，否則有任一 `wholesale` 就是 `wholesale`，否則為 `retail`；`price_twd` 為 `null` 時也是 `null`。`items[]` 內的每件商品也有自己的 `price_twd`／`price_basis` |
 | `targets` | 這次條件算出的目標值；`fat_max_g` 只有跑前為 10，跑後為 `null` |
 | `data_status` | 全部商品都是 `verified` 才會是 `verified` |
 | `version` | 64 字元十六進位，保存時原樣帶回 |
 
-`message` 共三種：
+`message` 由兩段組成。第一段（三選一）：
 - 有 `unverified` 商品：`"部分商品營養值尚未依包裝標示查核，僅供參考；購買時請以包裝標示為準。"`
 - 全部 `verified`：`"營養值依包裝標示整理，僅供一般飲食參考，非醫療建議。"`
-- 沒有結果（`plans: []`）：`"目前沒有符合全部條件的搭配，可放寬預算、通路或排除條件。"`（實際範例：送出 `{"occasion":"after_run","budget_twd":50}`，得到 `{"plans": [], "message": "目前沒有符合全部條件的搭配，可放寬預算、通路或排除條件。"}`）
+- 沒有結果（`plans: []`）：`"目前沒有符合全部條件的搭配，可放寬預算、通路或排除條件。"`（實測：送出 `{"occasion":"after_run","budget_twd":5}` 會得到空清單）
+
+第二段（依回傳的所有 plan 判斷，可能沒有）：
+- 任一組的 `price_basis` 是 `estimate`：接上 `"價格為估計值，非實際售價，請以門市標價為準。"`（目前一律會出現）
+- 否則，任一組是 `wholesale`：接上 `"價格由批發行情換算，通常低於零售價。"`
+
+顯示價格時，`price_basis` 不是 `retail` 的話，請標示為估計價格。
 
 ### 錯誤
 - 422 範例（不支援的過敏原）：送出 `{"occasion":"after_run","avoid":["peanuts"]}`
@@ -351,7 +362,7 @@ result = await call_tool(owner_id, "recommend_meal_plan", {"preferences": {"occa
 ### Shaun（對話與人像，教練層）
 - [ ] 推薦時呼叫 `POST /api/meal-plans/preview`，並**顯示 `message`**（目前全部是 `unverified`）
 - [ ] 顯示每組的 `name`、`nutrients`、`targets`、`items[].serving_desc`；`plans` 為空陣列時顯示 `message`
-- [ ] 暫時不傳 `budget_twd`（目前沒有價格，傳了一定是空清單）
+- [ ] 可以傳 `budget_twd`；顯示 `price_twd` 時，若 `price_basis` 不是 `retail`，要標示為「估計價格」（目前全部是 `estimate`）
 - [ ] 只有使用者**明確按下確認**後，才呼叫 `POST /api/meal-plans`
 - [ ] 每次確認動作產生新的 UUID 當 `Idempotency-Key`；只在同一動作重試時沿用
 - [ ] 保存的 body = 預覽時的條件（原封不動）+ `day` + `recipe_id`（＝plan.id）+ `version`（＝plan.version）

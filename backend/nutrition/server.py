@@ -27,6 +27,10 @@ def recommend_meal_plan(preferences: Preferences) -> dict[str, Any]:
         message = "部分商品營養值尚未依包裝標示查核，僅供參考；購買時請以包裝標示為準。"
     else:
         message = "營養值依包裝標示整理，僅供一般飲食參考，非醫療建議。"
+    if any(p["price_basis"] == "estimate" for p in plans):
+        message += "價格為估計值，非實際售價，請以門市標價為準。"
+    elif any(p["price_basis"] == "wholesale" for p in plans):
+        message += "價格由批發行情換算，通常低於零售價。"
     return {"plans": plans, "message": message}
 
 

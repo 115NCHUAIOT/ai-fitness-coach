@@ -78,6 +78,7 @@ def eligible_products(p: Preferences):
         item["allergens"] = labels
         item["serving_g"] = None if row["serving_g"] is None else float(row["serving_g"])
         item["price_twd"] = row["price_twd"]
+        item["price_basis"] = row.get("price_basis")
         # D1 returns whole REAL values as JSON integers; normalize for stable versions.
         item.update({k: float(row[k]) for k in NUTRIENTS})
         result[row["id"]] = item
@@ -107,6 +108,9 @@ def build_plan(p: Preferences, items, goal):
         "name": " + ".join(i["name"] for i in items),
         "store": store, "store_name": STORE_NAMES[store],
         "items": items, "nutrients": nutrients, "price_twd": price,
+        "price_basis": None if price is None else next(
+            (b for b in ("estimate", "wholesale") if any(i["price_basis"] == b for i in items)),
+            "retail"),
         "targets": goal,
         "data_status": "verified" if all(i["data_status"] == "verified" for i in items)
                        else "unverified",

@@ -22,7 +22,7 @@ class NutritionTest(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         initialize_local()
-        initialize_local()
+        initialize_local()  # migrations must be safe to re-run
         self.client = TestClient(app)
         self.client.headers["Authorization"] = "Bearer " + "a"*32
 
@@ -85,13 +85,17 @@ class NutritionTest(unittest.TestCase):
         from backend.nutrition import service
         query("""INSERT INTO nutrition_product VALUES('t-711-onigiri','7-11','測試飯糰','carb',
                  '1 個',100,200,4,40,2,NULL,35,'vegan','[]','https://example.com',
-                 '2026-12-11','verified')""")
+                 '2026-12-11','verified','retail')""")
         query("""INSERT INTO nutrition_product VALUES('t-fm-milk','family','測試鮮奶','protein',
                  '1 瓶',290,180,9,14,10,NULL,30,'vegetarian','["milk"]','https://example.com',
-                 '2026-12-11','verified')""")
+                 '2026-12-11','verified','retail')""")
         prefs = service.Preferences(occasion="after_run", stores=["7-11"], budget_twd=40)
         plans = service.recommend(prefs)
-        self.assertEqual([p["id"] for p in plans], ["t-711-onigiri"])
+        self.assertTrue(plans)
+        self.assertTrue(all(p["price_twd"] is not None and p["price_twd"] <= 40 for p in plans))
+        self.assertTrue(all(p["store"] in ("7-11", "generic") for p in plans))
+        onigiri = service.find_plan(prefs, "t-711-onigiri")
+        self.assertEqual(onigiri["price_basis"], "retail")
         mixed = service.find_plan(service.Preferences(occasion="after_run"),
                                   "t-711-onigiri+t-fm-milk")
         self.assertIsNone(mixed)  # one shop per meal
@@ -101,7 +105,8 @@ class NutritionTest(unittest.TestCase):
             return [{k: int(v) if isinstance(v, float) and v.is_integer() else v
                      for k, v in r.items()} for r in rows]
         with patch.object(service, "query", d1_like):
-            self.assertEqual(service.recommend(prefs)[0]["version"], plans[0]["version"])
+            self.assertEqual(service.find_plan(prefs, "t-711-onigiri")["version"],
+                             onigiri["version"])
 
     def test_importer_rejects_bad_rows(self):
         from backend.nutrition.import_products import load

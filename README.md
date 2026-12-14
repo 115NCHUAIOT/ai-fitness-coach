@@ -85,10 +85,12 @@ Paste this local token into Authorize: <這次啟動產生的 64 字元 token>
 | `weight_kg` | 否 | `null`，以 60 kg 計算 | 30–200 |
 | `diet` | 否 | `omnivore` | `omnivore`、`vegetarian`（排除含肉魚）、`vegan`（只留全植物性） |
 | `avoid` | 否 | `[]` | `shellfish`、`mango`、`peanut`、`milk`、`egg`、`tree_nut`、`sesame`、`gluten`、`soy`、`fish`、`sulfite`；有任何排除條件時，過敏原未核對（空白）的商品也會被排除 |
-| `budget_twd` | 否 | `null` | 整數 1–2000；有設定時，沒有價格的商品不會入選 |
+| `budget_twd` | 否 | `null` | 整數 1–2000；整組 `price_twd` 超過預算的不會入選（沒有價格的商品也不會入選） |
 | `stores` | 否 | `[]`（全部） | `7-11`、`family`、`hilife`、`ok`；`generic` 商品視為各家都有 |
 
-> ⚠️ 目前 33 項商品全部是 `store=generic`、`price_twd` 為空，因此 `stores` 實際上不影響結果；**只要設定 `budget_twd`，就一定會回傳空清單**。在補上價格之前，請不要傳 `budget_twd`。
+> ⚠️ 目前 33 項商品全部是 `store=generic`，因此 `stores` 實際上不影響結果。33 項都有價格，但**全部是估計值**（`price_basis=estimate`），不是實際售價；有估計價格時，回傳的 `message` 會加上「價格為估計值，非實際售價，請以門市標價為準。」
+
+價格欄位：每件商品有 `price_twd` 與 `price_basis`（`retail`＝門市或官網核對的售價、`wholesale`＝由批發行情換算、`estimate`＝粗估）。整組的 `price_basis` 取最不確定的一種：任一件是 `estimate` 就是 `estimate`，否則任一件是 `wholesale` 就是 `wholesale`，否則為 `retail`；任一件沒有價格時，整組的 `price_twd` 與 `price_basis` 都是 `null`。
 
 **目標值計算**（常數集中在 `backend/nutrition/service.py` 開頭）：
 
@@ -153,7 +155,17 @@ D1 初始化與更新商品的指令見 [NUTRITION.md](NUTRITION.md#d1-與-verce
 - 商品共 33 項，全部 `store=generic`、`data_status=unverified`：
   - 28 項 `fda-`：衛福部食藥署「食品營養成分資料集」（[開放資料 JSON](https://data.fda.gov.tw/data/opendata/export/20/json)）每 100 g 數值，依**假設份量**換算成每份；`source_url` 結尾的 `#編號` 是食藥署的整合編號。運動飲料的脂肪原始資料為空值，以 0 計。
   - 5 項 `generic-`：起始資料，USDA FoodData Central 每 100 g 數值乘上假設份量（測試依賴這 5 列，請勿修改）。
-- **沒有收錄任何超商品牌商品**：超商官網缺少完整營養標示，因此採用通用食品數值，也沒有價格。
+- **沒有收錄任何超商品牌商品**：超商官網缺少完整營養標示，因此採用通用食品數值。
+- **價格全部是估計值**：33 項的 `price_twd` 由 `docs/price_estimates.csv` 的超商常見價位粗估填入，`price_basis=estimate`，沒有逐項到門市核對，也不一定和本模組假設的份量完全一致（例如鮮奶以 290 ml 的瓶裝估價，營養則以 300 g 計算）。
+- 補價格的方式：先編輯 `docs/price_estimates.csv`（`matches` 欄位是以分號分隔的關鍵字，比對商品名稱，越前面的列越優先），再執行：
+
+  ```powershell
+  .venv\Scripts\python.exe -m backend.nutrition.apply_price_estimates           # 預覽對照
+  .venv\Scripts\python.exe -m backend.nutrition.apply_price_estimates --write   # 寫回 products.csv
+  .venv\Scripts\python.exe -m backend.nutrition.import_products seeds/products.csv
+  ```
+
+  這個工具只會填入**還沒有價格**的列，並把它們標為 `estimate`；已經有價格的列會保留。
 - 只有生鮮樣品的品項（例如雞胸肉、地瓜、鮭魚）沒有收錄，避免用生重數值代表熟食。
 - 選用的資料擴充方式：[docs/PRODUCT_DATA_PROMPT.md](docs/PRODUCT_DATA_PROMPT.md)（把 Prompt 貼給 AI 助手，從食藥署資料整理新品項）。
 
@@ -175,6 +187,7 @@ backend/nutrition/
   service.py                   推薦邏輯、目標值常數、保存與攝取量
   db.py                        SQLite／D1 查詢介面、本機初始化
   import_products.py           驗證 seeds/products.csv 並產生 products.sql
+  apply_price_estimates.py     依 docs/price_estimates.csv 為沒有價格的商品填入估計價格
 migrations/nutrition/          資料表定義（SQLite 與 D1 共用）
 seeds/
   products.csv                 商品資料（人工編輯的來源）
@@ -182,6 +195,7 @@ seeds/
   nutrition.sql                展示用食材與食譜
 tests/test_nutrition.py        單元與整合測試
 docs/PRODUCT_DATA_PROMPT.md    選用：用 AI 助手擴充食藥署資料
+docs/price_estimates.csv       估計價格對照表（apply_price_estimates 使用）
 start-local.cmd                Windows 一鍵本機啟動
 NUTRITION.md                   詳細操作與部署筆記
 INTEGRATION.md                 給組員 AI agent 的串接規格
