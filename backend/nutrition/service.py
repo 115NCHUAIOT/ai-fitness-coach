@@ -1,0 +1,231 @@
+import hashlib
+import json
+from datetime import date
+from itertools import combinations
+from typing import Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .db import query
+
+NUTRIENTS = ("kcal", "protein_g", "carbs_g", "fat_g")
+STORES = ("7-11", "family", "hilife", "ok")
+STORE_NAMES = {"7-11": "7-ELEVEN", "family": "全家", "hilife": "萊爾富", "ok": "OK超商",
+               "generic": "各通路常見"}
+# Taiwan's mandatory allergen label groups (食品過敏原標示).
+ALLERGENS = ("shellfish", "mango", "peanut", "milk", "egg", "tree_nut", "sesame",
+             "gluten", "soy", "fish", "sulfite")
+Allergen = Literal["shellfish", "mango", "peanut", "milk", "egg", "tree_nut", "sesame",
+                   "gluten", "soy", "fish", "sulfite"]
+
+# Coaching heuristics (general sports-nutrition practice, not medical advice).
+# Carbohydrate grams per kg body weight by run distance; protein g/kg; pre-run fat cap.
+DEFAULT_WEIGHT_KG = 60.0
+CARB_G_PER_KG = {
+    "before_run": ((5, 0.5), (15, 0.75), (None, 1.0)),
+    "after_run": ((5, 0.6), (15, 1.0), (None, 1.2)),
+}
+PROTEIN_G_PER_KG = {"before_run": 0.1, "after_run": 0.3}
+PRE_RUN_FAT_CAP_G = 10.0
+MAX_ITEMS = 3
+TOP_N = 5
+PER_ROLE = 12
+
+
+class Preferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    occasion: Literal["before_run", "after_run"]
+    diet: Literal["omnivore", "vegetarian", "vegan"] = "omnivore"
+    avoid: list[Allergen] = Field(default_factory=list, max_length=len(ALLERGENS))
+    distance_km: float | None = Field(None, gt=0, le=100, allow_inf_nan=False)
+    weight_kg: float | None = Field(None, ge=30, le=200, allow_inf_nan=False)
+    budget_twd: int | None = Field(None, gt=0, le=2000)
+    stores: list[Literal["7-11", "family", "hilife", "ok"]] = Field(default_factory=list,
+                                                                   max_length=4)
+
+
+def digest(value):
+    canonical = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def targets(p: Preferences):
+    weight = p.weight_kg or DEFAULT_WEIGHT_KG
+    distance = p.distance_km if p.distance_km is not None else 10.0
+    per_kg = next(v for limit, v in CARB_G_PER_KG[p.occasion] if limit is None or distance <= limit)
+    return {"carbs_g": round(per_kg * weight, 1),
+            "protein_g": round(PROTEIN_G_PER_KG[p.occasion] * weight, 1),
+            "fat_max_g": PRE_RUN_FAT_CAP_G if p.occasion == "before_run" else None,
+            "assumed_weight": p.weight_kg is None, "assumed_distance": p.distance_km is None}
+
+
+def eligible_products(p: Preferences):
+    rows = query("SELECT * FROM nutrition_product ORDER BY id")
+    allowed = set(p.stores or STORES) | {"generic"}
+    result = {}
+    for row in rows:
+        labels = json.loads(row["allergens"]) if row["allergens"] is not None else None
+        if row["store"] not in allowed:
+            continue
+        if (p.diet == "vegan" and row["diet"] != "vegan"
+                or p.diet == "vegetarian" and row["diet"] == "omnivore"):
+            continue
+        if p.avoid and (labels is None or set(p.avoid) & set(labels)):
+            continue
+        item = {k: row[k] for k in ("id", "store", "name", "role", "serving_desc", "source_url",
+                                    "verified_on", "data_status", "diet")}
+        item["allergens"] = labels
+        item["serving_g"] = None if row["serving_g"] is None else float(row["serving_g"])
+        item["price_twd"] = row["price_twd"]
+        # D1 returns whole REAL values as JSON integers; normalize for stable versions.
+        item.update({k: float(row[k]) for k in NUTRIENTS})
+        result[row["id"]] = item
+    return result
+
+
+def valid_combo(items):
+    roles = [i["role"] for i in items]
+    stores = {i["store"] for i in items} - {"generic"}
+    # One shop per meal, each role at most once (two protein sides allowed),
+    # and something that supplies carbohydrate.
+    once = all(roles.count(r) == 1 for r in set(roles) if r != "protein")
+    return (len(stores) <= 1 and once and roles.count("protein") <= 2
+            and any(r in ("carb", "main", "fruit") for r in roles))
+
+
+def build_plan(p: Preferences, items, goal):
+    nutrients = {k: round(sum(i[k] for i in items), 2) for k in NUTRIENTS}
+    prices = [i["price_twd"] for i in items]
+    price = None if None in prices else sum(prices)
+    if p.budget_twd is not None and (price is None or price > p.budget_twd):
+        return None
+    stores = {i["store"] for i in items} - {"generic"}
+    store = stores.pop() if stores else "generic"
+    plan = {
+        "id": "+".join(sorted(i["id"] for i in items)),
+        "name": " + ".join(i["name"] for i in items),
+        "store": store, "store_name": STORE_NAMES[store],
+        "items": items, "nutrients": nutrients, "price_twd": price,
+        "targets": goal,
+        "data_status": "verified" if all(i["data_status"] == "verified" for i in items)
+                       else "unverified",
+    }
+    plan["version"] = digest(plan)
+    return plan
+
+
+def score(plan, goal):
+    n = plan["nutrients"]
+    s = abs(n["carbs_g"] - goal["carbs_g"]) / goal["carbs_g"]
+    gap = n["protein_g"] - goal["protein_g"]
+    # Extra protein after a run is less of a problem than too little.
+    s += (gap * 0.5 if gap > 0 else -gap) / max(goal["protein_g"], 1)
+    if goal["fat_max_g"] is not None:
+        s += max(0.0, n["fat_g"] - goal["fat_max_g"]) / goal["fat_max_g"]
+    return s
+
+
+def shortlist(items, goal):
+    """Keep the PER_ROLE products of each role that best fit the goal on their own."""
+    by_role = {}
+    for item in items:
+        by_role.setdefault(item["role"], []).append(item)
+    keep = []
+    for role_items in by_role.values():
+        role_items.sort(key=lambda i: (score({"nutrients": i}, goal), i["price_twd"] or 0, i["id"]))
+        keep += role_items[:PER_ROLE]
+    return sorted(keep, key=lambda i: i["id"])
+
+
+def recommend(preferences: Preferences):
+    products = eligible_products(preferences).values()
+    goal = targets(preferences)
+    generic = [i for i in products if i["store"] == "generic"]
+    shops = sorted({i["store"] for i in products} - {"generic"})
+    groups = [[i for i in products if i["store"] == shop] + generic for shop in shops] or [generic]
+    ranked = {}
+    for group in groups:
+        for size in range(1, MAX_ITEMS + 1):
+            for combo in combinations(shortlist(group, goal), size):
+                if valid_combo(combo):
+                    plan = build_plan(preferences, list(combo), goal)
+                    if plan and plan["id"] not in ranked:
+                        ranked[plan["id"]] = (score(plan, goal), plan["price_twd"] or 0,
+                                              plan["id"], plan)
+    return [r[3] for r in sorted(ranked.values(), key=lambda r: r[:3])[:TOP_N]]
+
+
+def find_plan(preferences: Preferences, plan_id: str):
+    """Rebuild one combo by id under the same constraints (used when saving)."""
+    products = eligible_products(preferences)
+    ids = plan_id.split("+")
+    if len(ids) > MAX_ITEMS or len(set(ids)) != len(ids) or not all(i in products for i in ids):
+        return None
+    items = sorted((products[i] for i in ids), key=lambda i: i["id"])
+    if not valid_combo(items):
+        return None
+    return build_plan(preferences, items, targets(preferences))
+
+
+def context(owner: str, day: date):
+    rows = query("""SELECT COUNT(*) AS meals, SUM(kcal) AS kcal, SUM(protein_g) AS protein_g,
+                    SUM(carbs_g) AS carbs_g, SUM(fat_g) AS fat_g FROM nutrition_intake
+                    WHERE owner=? AND day=?""", [owner, day.isoformat()])
+    return {"day": day.isoformat(), "missing_records": rows[0]["meals"] == 0, **rows[0]}
+
+
+class SavePlan(Preferences):
+    day: date
+    recipe_id: str = Field(min_length=1, max_length=400)
+    version: str = Field(pattern="^[a-f0-9]{64}$")
+
+
+class Conflict(Exception):
+    pass
+
+
+def save(owner, key, request: SavePlan):
+    fingerprint = digest(request.model_dump(mode="json"))
+
+    def recall():
+        rows = query("SELECT id,fingerprint FROM nutrition_plan WHERE owner=? AND request_key=?",
+                     [owner, key])
+        if rows and rows[0]["fingerprint"] != fingerprint:
+            raise Conflict("請為不同的保存要求使用新的 Idempotency-Key。")
+        return rows[0]["id"] if rows else None
+
+    existing = recall()
+    if existing:
+        return existing
+    prefs = Preferences(**request.model_dump(exclude={"day", "recipe_id", "version"}))
+    plan = find_plan(prefs, request.recipe_id)
+    if not plan or plan["version"] != request.version:
+        raise Conflict("菜單內容或條件已變更，請重新預覽。")
+    query("""INSERT INTO nutrition_plan(id,owner,request_key,fingerprint,day,snapshot)
+             VALUES (?,?,?,?,?,?) ON CONFLICT(owner,request_key) DO NOTHING""",
+          [str(uuid4()), owner, key, fingerprint, request.day.isoformat(),
+           json.dumps(plan, ensure_ascii=False)])
+    return recall()
+
+
+
+class ConfirmedMeal(BaseModel):
+    day: date
+    kcal: float = Field(ge=0, allow_inf_nan=False)
+    protein_g: float = Field(ge=0, allow_inf_nan=False)
+    carbs_g: float = Field(ge=0, allow_inf_nan=False)
+    fat_g: float = Field(ge=0, allow_inf_nan=False)
+
+
+def sync_confirmed_meal(owner: str, meal_id: str, meal: ConfirmedMeal):
+    """Call after confirming or correcting a meal. Safe to retry for the same meal."""
+    query("""INSERT INTO nutrition_intake(owner,meal_id,day,kcal,protein_g,carbs_g,fat_g)
+             VALUES(?,?,?,?,?,?,?) ON CONFLICT(owner,meal_id) DO UPDATE SET
+             day=excluded.day,kcal=excluded.kcal,protein_g=excluded.protein_g,
+             carbs_g=excluded.carbs_g,fat_g=excluded.fat_g""",
+          [owner, meal_id, meal.day.isoformat(), *(getattr(meal, k) for k in NUTRIENTS)])
+
+
+def remove_confirmed_meal(owner: str, meal_id: str):
+    query("DELETE FROM nutrition_intake WHERE owner=? AND meal_id=?", [owner, meal_id])
