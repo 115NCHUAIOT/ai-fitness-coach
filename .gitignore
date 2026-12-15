@@ -1,0 +1,14 @@
+# Local settings and generated data
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite*
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.vercel/
+uploads/

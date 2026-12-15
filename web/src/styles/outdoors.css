@@ -1,0 +1,171 @@
+:root {
+  color-scheme: light;
+  --paper: #f7f8f2;
+  --card: #fff;
+  --ink: #17352d;
+  --muted: #566b62;
+  --green: #116346;
+  --line: #dce4d9;
+  --mint: #e7f3e2;
+  --accent: #d6f79b;
+  --weather: #e8f2df;
+  --radius: 20px;
+  font: 16px/1.55 system-ui, "Microsoft JhengHei", sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body, h1, h2, p { margin: 0 }
+h1 { font-size: 28px; letter-spacing: .02em }
+h2 { font-size: 20px }
+button, select, textarea { font: inherit; color: inherit }
+button, select { cursor: pointer; min-height: 44px; font-size: 15px; font-weight: 650 }
+button, .select {
+  background: var(--card);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  transition: background .18s, border-color .18s;
+}
+button:disabled, select:disabled { opacity: .6; cursor: wait }
+button:hover, .select:hover { border-color: var(--green) }
+button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #d57926; outline-offset: 3px }
+svg:not(.leaflet-zoom-animated) { width: 20px; height: 20px; flex-shrink: 0 }
+a { color: inherit; text-underline-offset: 3px }
+.wrap { width: min(1160px, 92%); margin-inline: auto }
+header { border-bottom: 1px solid var(--line); background: var(--card) }
+.top, .brand, .heading, .row, .locations, .condition, .city, .weather-main, .departure,
+.metrics, .metrics > div > span, .start, .caution { display: flex; align-items: center }
+.top { height: 72px; gap: 16px }
+.brand { font-size: 26px; font-style: italic; font-weight: 900; letter-spacing: -.04em; gap: 8px; color: var(--green) }
+.brand svg:not(.leaflet-zoom-animated) {
+  width: 38px; height: 38px; padding: 7px; border-radius: 50%;
+  background: var(--accent); color: #174736; transform: rotate(20deg);
+}
+.brand-sub { border-left: 1px solid var(--line); padding-left: 16px; font-size: 15px; font-weight: bold }
+.city { margin-left: auto; gap: 6px; color: var(--muted); font-size: 14px }
+.heading, .row { justify-content: space-between; gap: 12px }
+.heading { margin: 28px 0 20px }
+.locations, .departure { gap: 10px }
+.select { position: relative; padding: 0 }
+.select select { width: 100%; background: transparent; border: 0; appearance: none; padding: 0 40px; border-radius: inherit }
+.select option { background: var(--card) }
+.select svg { position: absolute; pointer-events: none; color: var(--green) }
+.select svg:first-child { left: 13px }
+.select svg:last-child { right: 12px; width: 16px }
+#locate { color: var(--green) }
+#location-status:not(:empty) { color: var(--green); margin: -6px 0 14px; font-size: 14px; text-align: right }
+
+.weather { background: var(--weather); padding: 22px 28px 16px; border-radius: var(--radius) }
+.weather-main { justify-content: space-between; gap: 20px }
+.condition { gap: 16px; min-width: 240px }
+.sky { background: #fce2af; color: #65482e; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50% }
+.sky svg:not(.leaflet-zoom-animated) { width: 30px; height: 30px }
+#temp { font-size: 38px; letter-spacing: -.04em; line-height: 1.2 }
+#feels { font-size: 14px; color: var(--muted) }
+.metrics { gap: clamp(16px, 4vw, 52px); text-align: left }
+.metrics > div > span { font-size: 14px; color: var(--muted); gap: 6px }
+.metrics svg:not(.leaflet-zoom-animated) { width: 17px }
+.metrics b { font-size: 19px }
+.departure button, #fit { width: 44px; height: 44px; padding: 0; border-color: transparent }
+#forecast { color: var(--muted); font-size: 13px; margin-top: 12px; min-height: 20px }
+#load-error { margin: 24px 0 }
+#load-error button { margin-left: 12px }
+
+.workspace { display: grid; grid-template-columns: minmax(360px, 34%) minmax(0, 1fr); gap: 24px; margin-top: 24px; align-items: start }
+.planner, .map-card { border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); overflow: hidden }
+.planner { padding: 20px }
+.small select { padding-left: 16px; font-size: 14px }
+#options { display: grid; gap: 12px; margin: 20px 0 24px }
+#options button { width: 100%; min-height: 88px; padding: 12px; justify-content: flex-start; text-align: left; border-radius: 16px; font-size: 16px; gap: 12px }
+#options button[aria-pressed=true] { background: var(--mint); border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green) }
+#options small { display: block; font-weight: 450; color: var(--muted); margin-top: 4px }
+#options strong { margin-left: auto; font-size: 14px; white-space: nowrap; color: var(--green) }
+#options svg, #outline svg { width: 48px; height: 48px; padding: 6px; color: var(--green); overflow: visible }
+#options polyline, #outline polyline { stroke: currentColor; fill: none; stroke-width: 7px; stroke-linejoin: round; stroke-linecap: round }
+#options circle, #outline circle { fill: #eea15d; stroke: #593216; stroke-width: 3px }
+.summary { border-top: 1px solid var(--line); padding-top: 18px }
+.summary p { font-size: 14px; color: var(--muted) }
+.total { color: var(--green); font-weight: 700; font-size: 20px; margin: 4px 0 }
+.total strong { font-size: 44px; letter-spacing: -.04em; line-height: 1.18 }
+#copy { color: white; background: #146649; border: 0; width: 100%; min-height: 48px; margin-top: 20px; font-size: 16px }
+#copy:hover { background: #0c5239 }
+#manual-copy { width: 100%; height: 8em; margin-top: 12px }
+#copy-status:not(:empty) { margin-top: 10px; text-align: center }
+
+.map-frame { position: relative; isolation: isolate; height: clamp(320px, 39vh, 480px); background: var(--mint) }
+#map { height: 100%; z-index: 0; color: #17352d }
+#fit { position: absolute; right: 12px; top: 12px; box-shadow: 0 2px 10px #142e2124 }
+#map .leaflet-bar { border: none; border-radius: 20px; box-shadow: 0 2px 10px #142e2124; overflow: hidden }
+#map .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; color: #174736 }
+#map .leaflet-tooltip { background: #174736; color: #fff; font-weight: 700; border: 0; border-radius: 8px; padding: 4px 10px }
+#map .leaflet-tooltip-top::before { border-top-color: #174736 }
+#map-status:not(:empty) { position: absolute; top: 12px; left: 12px; max-width: 75%; background: var(--card); border-radius: 8px; padding: 6px 10px; font-size: 13px }
+#outline { height: 100%; display: grid; place-items: center; padding-top: 24px }
+#outline svg { width: 70%; height: 70% }
+#outline polyline { stroke-width: 2.5px }
+#outline circle { r: 3px; stroke-width: 1px }
+.details { padding: 18px 24px; font-size: 15px }
+.details p { margin-top: 6px }
+.start, .caution { gap: 8px; align-items: flex-start }
+.start { font-weight: 650; color: var(--green) }
+.caution { color: var(--muted); font-size: 14px }
+.details #source, footer { font-size: 12px; color: var(--muted) }
+.details #source { margin-top: 14px }
+footer { margin: 24px 0 calc(24px + env(safe-area-inset-bottom)); text-align: center }
+
+@media (max-width: 1020px) {
+  .weather-main { flex-wrap: wrap; gap: 16px }
+  .metrics { order: 3; justify-content: space-between; width: 100%; padding-top: 12px; border-top: 1px solid #71907444 }
+  .workspace { gap: 16px; grid-template-columns: 344px minmax(0, 1fr) }
+  .planner { padding: 16px }
+  #options button { gap: 8px; padding: 10px; font-size: 15px }
+}
+@media (max-width: 760px) {
+  .wrap { width: min(100% - 32px, 600px) }
+  .top { height: 60px; gap: 10px }
+  .brand-sub { display: none }
+  .brand { font-size: 22px }
+  .city { font-size: 13px }
+  .heading { flex-direction: column; align-items: start; margin: 16px 0 }
+  h1 { font-size: 24px }
+  .locations { width: 100% }
+  .locations .select { flex: 1; min-width: 0 }
+  #locate { padding: 0 12px }
+  .weather { padding: 16px }
+  .condition { min-width: 0; gap: 10px }
+  #temp { font-size: 32px }
+  .sky { width: 44px; height: 44px }
+  .departure { order: 4; width: 100% }
+  .departure .select { flex: 1 }
+  .metrics { gap: 8px }
+  .metrics > div > span { font-size: 13px; gap: 4px }
+  .metrics b { font-size: 17px }
+  .workspace { grid-template-columns: 100%; margin-top: 16px }
+  #options { margin: 12px 0 16px; gap: 8px }
+  #options button { min-height: 68px }
+  .summary { display: grid; grid-template-columns: 1fr auto; align-items: center; padding-top: 12px }
+  .total { font-size: 16px }
+  .total strong { font-size: 32px }
+  #copy { grid-column: 2; grid-row: 1 / 4; font-size: 14px; margin: 0 }
+  #manual-copy, #copy-status { grid-column: 1 / -1 }
+  .details { padding: 16px }
+}
+@media (max-width: 400px) {
+  .locations select { padding-left: 12px; padding-right: 28px; font-size: 14px }
+  .locations .select svg:first-child, .metrics svg:not(.leaflet-zoom-animated) { display: none }
+  #options svg { width: 36px }
+  #options strong, .summary p { font-size: 13px }
+  #copy { padding: 0 10px }
+}
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --paper: #121d19; --card: #1d2c26; --ink: #e9f3eb; --muted: #bbccc1;
+          --green: #a9e7b7; --mint: #2c4939; --line: #3b5348; --weather: #273e32 }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }

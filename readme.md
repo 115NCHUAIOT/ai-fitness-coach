@@ -5,6 +5,10 @@
 - 主倉：<https://github.com/115NCHUAIOT/ai-fitness-coach.git>
 - 筆記：<https://hackmd.io/Eep5KbKmRgyBH-RWIys7Pg>
 
+## 天氣、定位與地圖路線
+
+Windows 在專案根目錄執行 `.\start-local.cmd`，開啟 [慢跑地圖](http://127.0.0.1:8001/) 或 [API 文件](http://127.0.0.1:8001/docs)。免金鑰即可試跑，詳見[啟動、資料來源與教練串接](docs/OUTDOORS.md)。
+
 ## 倉庫
 
 | 倉庫 | 用途 | 連結 |
