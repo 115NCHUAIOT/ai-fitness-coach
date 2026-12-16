@@ -31,6 +31,7 @@
           <svg aria-hidden="true"><use href="/icons.svg#ChevronDown"/></svg>
         </label>
         <button id="locate" disabled><svg aria-hidden="true"><use href="/icons.svg#LocateFixed"/></svg>定位一次</button>
+        <button id="live" disabled>開始即時定位</button>
       </div>
     </section>
     <p id="location-status" role="status"></p>
@@ -84,6 +85,11 @@
       </section>
 
       <section class="map-card" aria-label="路線地圖與使用條件">
+        <div class="map-tools">
+          <button id="pick" disabled>地圖選點</button>
+          <button id="confirm-pin" hidden>設為出發點</button>
+        </div>
+        <p id="pin-status" role="status"></p>
         <div class="map-frame">
           <div id="map" aria-label="互動地圖"></div>
           <div id="outline" hidden></div>
@@ -99,7 +105,7 @@
         </div>
       </section>
     </div>
-    <footer>定位只用於本機選區，不會持續追蹤。里程依圖資估算，請以現場標示與開放狀況為準。</footer>
+    <footer>即時定位可隨時停止。藍點表示裝置位置，橘點表示自訂出發點。里程依圖資估算，請以現場標示與開放狀況為準。</footer>
   </main>
 </body>
 </html>

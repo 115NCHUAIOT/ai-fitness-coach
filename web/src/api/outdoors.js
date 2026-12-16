@@ -7,15 +7,19 @@ export async function query(path, params, signal) {
 }
 
 // Resolve on-device so browser coordinates do not appear in request URLs or logs.
+export function areaAt(areas, latitude, longitude) {
+  return areas.find(({bounds: [west, south, east, north]}) =>
+    west <= longitude && longitude < east && south <= latitude && latitude < north);
+}
+
 export function locate(areas, position, now = Date.now()) {
   const { latitude, longitude, accuracy } = position.coords;
   const age = now - position.timestamp;
-  if (!(age >= -30000 && age <= 300000 && accuracy > 0 && accuracy <= 150)) {
-    throw new Error("定位已過期或精度不足，請重試或手動選區。");
+  if (!(age >= -30000 && age <= 300000)) throw new Error("定位時間已失效，請重試。");
+  if (!(accuracy > 0 && accuracy <= 150)) {
+    throw new Error("定位誤差約 " + Math.round(accuracy) + " 公尺，自動選區需要 150 公尺以內。可用地圖選點。");
   }
-  const area = areas.find(({ bounds: [west, south, east, north] }) =>
-    west <= longitude && longitude < east && south <= latitude && latitude < north
-  );
+  const area = areaAt(areas, latitude, longitude);
   if (!area) throw new Error("目前位置超出興大周邊範圍，請手動選區。");
   return area;
 }

@@ -31,7 +31,70 @@ const status = document.querySelector("#map-status");
 const fit = document.querySelector("#fit");
 let map, layer, bounds, currentRoute;
 
+let pin, device, accuracyCircle, picking = false;
+const pick = document.querySelector("#pick");
+const confirmPin = document.querySelector("#confirm-pin");
+const pinStatus = document.querySelector("#pin-status");
+
+function endPicking() {
+  picking = false;
+  canvas.classList.remove("picking");
+  pick.textContent = "地圖選點";
+  confirmPin.hidden = true;
+}
+
+let savedPin;
+export function clearPin() {
+  endPicking();
+  pin?.remove();
+  pin = savedPin = null;
+  pinStatus.textContent = "";
+}
+
+function placePin(point) {
+  pin?.remove();
+  const icon = window.L.divIcon({className: "pin-icon", iconSize: [18,18], iconAnchor: [9,9]});
+  pin = window.L.marker(point, {icon, draggable: picking, title: "自訂出發點"}).addTo(map);
+  pin.bindTooltip(picking ? "拖曳調整位置" : "自訂出發點");
+}
+
+pick.onclick = () => {
+  if (picking) {
+    endPicking();
+    pin?.remove();
+    if (savedPin) placePin(savedPin);
+    pinStatus.textContent = savedPin ? "已保留自訂出發點。" : "";
+    return;
+  }
+  picking = true;
+  pick.textContent = "取消選點";
+  canvas.classList.add("picking");
+  placePin(savedPin || map.getCenter());
+  confirmPin.hidden = false;
+  pinStatus.textContent = "點選地圖或拖曳橘點，再按「設為出發點」。";
+};
+
+confirmPin.onclick = () => {
+  savedPin = pin.getLatLng();
+  endPicking();
+  placePin(savedPin);
+  document.dispatchEvent(new CustomEvent("pace:pin-confirmed", {detail: savedPin}));
+};
+
+export function showDevice(point, accuracy, center) {
+  device?.remove();
+  accuracyCircle?.remove();
+  if (!point || !map || !fallback.hidden) return;
+  const L = window.L;
+  accuracyCircle = L.circle(point, {radius: accuracy, color:"#3174be", weight:1, interactive:false}).addTo(map);
+  device = L.circleMarker(point, {radius:7, fillOpacity:1, color:"white", fillColor:"#1266be"})
+    .addTo(map).bindTooltip("裝置位置");
+  if (center && !picking) map.panTo(point, {animate:false});
+}
+
 function showOutline() {
+  pick.disabled = true;
+  endPicking();
   fallback.replaceChildren(outline(currentRoute));
   fallback.hidden = false;
   canvas.hidden = fit.hidden = true;
@@ -63,14 +126,20 @@ export function drawMap(route, url) {
       else status.textContent = bad ? "部分圖磚無法載入" : "";
     });
     tiles.addTo(map);
+    map.on("click", event => { if (picking) placePin(event.latlng); });
+    pick.disabled = false;
     layer = L.layerGroup().addTo(map);
     fit.onclick = resetView;
-    new ResizeObserver(() => { if (bounds && !canvas.hidden) resetView(); }).observe(canvas);
+    new ResizeObserver(() => { if (!canvas.hidden) map.invalidateSize(); }).observe(canvas);
   }
   layer.clearLayers();
   const points = route.geojson.coordinates.map(([lon, lat]) => [lat, lon]);
   bounds = L.latLngBounds(points);
   resetView();
+  if (savedPin || (device && map.hasLayer(device))) {
+    const origin = savedPin || device.getLatLng();
+    if (!map.getBounds().contains(origin)) map.panTo(origin, {animate:false});
+  }
   L.polyline(points, {color: "#fff", weight: 10, interactive: false}).addTo(layer);
   L.polyline(points, {color: "#007650", weight: 6, interactive: false}).addTo(layer);
   L.circleMarker(points[0], {radius: 8, color: "#fff", weight: 3, fillColor: "#174736", fillOpacity: 1})

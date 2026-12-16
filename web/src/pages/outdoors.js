@@ -1,5 +1,5 @@
-import { locate, mealPreview, query } from "../api/outdoors.js";
-import { drawMap, outline } from "./map.js";
+import { areaAt, locate, mealPreview, query } from "../api/outdoors.js";
+import { clearPin, drawMap, outline, showDevice } from "./map.js";
 
 const $ = id => document.getElementById(id);
 const area = $("area"), time = $("time"), distance = $("distance");
@@ -8,6 +8,32 @@ const stamp = format({ month: "2-digit", day: "2-digit", hour: "2-digit", minute
 const clock = format({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const hour = 3600000;
 let areas, tileURL, selected, routeRequest, forecastRequest, locationAttempt = 0;
+
+let watch = null, weatherData = null, weatherState = "loading", candidateRoutes = null;
+let originPoint = null;
+let locationSource = "manual_area", locationArea = null, locationTime = null;
+
+function startDistance(start) {
+  if (!originPoint) return null;
+  const radians = Math.PI / 180;
+  const [lat, lon] = originPoint;
+  const [startLon, startLat] = start;
+  const h = Math.sin((startLat - lat) * radians / 2) ** 2 +
+    Math.cos(lat * radians) * Math.cos(startLat * radians) * Math.sin((startLon - lon) * radians / 2) ** 2;
+  return Math.round(12742017.6 * Math.asin(Math.sqrt(Math.min(1, h))));
+}
+
+function publishContext() {
+  document.dispatchEvent(new CustomEvent("pace:outdoor-context", {detail: {
+    location: {area_id: locationArea, source: locationSource, captured_at: locationTime},
+    preview_area_id: area.value, requested_distance_km: Number(distance.value) || null,
+    departure_at: time.value || null, weather_status: locationArea ? weatherState : "unsupported",
+    weather: locationArea ? weatherData : null,
+    candidates: locationArea ? candidateRoutes?.map(({start_point, ...candidate}) => ({
+      ...candidate, straight_line_to_start_m: startDistance(start_point)
+    })) ?? null : [],
+  }}));
+}
 
 function link(text, url) {
   const a = document.createElement("a");
@@ -57,12 +83,18 @@ async function loadWeather() {
   const { signal } = forecastRequest = new AbortController();
   const params = {area_id: area.value};
   if (time.value) params.at = time.value;
+  weatherData = null;
+  weatherState = "loading";
+  publishContext();
   weatherValues({condition: "查詢預報中…"});
   $("forecast").textContent = "";
   $("refresh").disabled = true;
   try {
     const w = await query("weather", params, signal);
     if (signal.aborted) return;
+    weatherData = w;
+    weatherState = "ready";
+    publishContext();
     weatherValues(w);
     const period = stamp.format(new Date(w.valid_at)) + "–" + clock.format(new Date(w.valid_until));
     const notes = [period + " 預報", stamp.format(new Date(w.retrieved_at)) + " 取得"];
@@ -74,6 +106,8 @@ async function loadWeather() {
       " ・ " + notes.join(" ・ "));
   } catch {
     if (signal.aborted) return;
+    weatherState = "unavailable";
+    publishContext();
     weatherValues({condition: "預報暫時無法使用"});
     $("forecast").textContent = "請點選重新整理再試，仍可查看路線。";
   } finally {
@@ -124,6 +158,8 @@ function routeButton(route) {
 }
 
 async function loadRoutes() {
+  candidateRoutes = null;
+  publishContext();
   routeRequest?.abort();
   const { signal } = routeRequest = new AbortController();
   const params = {area_id: area.value};
@@ -136,8 +172,16 @@ async function loadRoutes() {
     $("options").replaceChildren(...items.map(routeButton));
     $("workspace").hidden = false;
     selectRoute(items[0]);
+    candidateRoutes = items.map(({route_id, name, start, distance_m, laps, distance_km,
+      restrictions, verified_at, source_url, geojson}) => ({route_id, name, start, start_point: geojson.coordinates[0], distance_m, laps,
+      distance_km, restrictions, verified_at, source_url}));
+    publishContext();
   } catch {
-    if (!signal.aborted) showError("暫時無法顯示這個區域的路線。");
+    if (!signal.aborted) {
+      candidateRoutes = [];
+      publishContext();
+      showError("暫時無法顯示這個區域的路線。");
+    }
   }
 }
 
@@ -147,37 +191,107 @@ function showError(message) {
 }
 
 function changeArea(message = "") {
-  locationAttempt++;
-  $("locate").disabled = false;
+  candidateRoutes = null;
   $("location-status").textContent = message;
   loadWeather();
   loadRoutes();
 }
 
-$("locate").onclick = () => {
-  const status = $("location-status");
+function setLocation(source, found, message, timestamp = null) {
+  if (source === "manual_area") originPoint = null;
+  locationSource = source;
+  locationTime = timestamp;
+  locationArea = found?.area_id || null;
+  if (found && found.area_id !== area.value) {
+    area.value = found.area_id;
+    changeArea(message);
+  } else {
+    $("location-status").textContent = message;
+    publishContext();
+  }
+}
+
+function stopDevice() {
+  locationAttempt++;
+  if (watch !== null) navigator.geolocation.clearWatch(watch);
+  watch = null;
+  $("live").textContent = "開始即時定位";
+  $("locate").disabled = false;
+  showDevice(null);
+}
+
+function deviceLookup(live) {
+  stopDevice();
+  clearPin();
+  originPoint = null;
   if (!navigator.geolocation || !window.isSecureContext) {
-    status.textContent = "瀏覽器未支援定位，請使用 HTTPS 或手動選區。";
+    setLocation("unavailable", null, "此瀏覽器環境無法定位。請使用 HTTPS 或地圖選點。");
     return;
   }
-  const attempt = ++locationAttempt;
+  const attempt = locationAttempt;
+  const source = live ? "live" : "once";
+  setLocation(source, null, "取得裝置位置中…");
   $("locate").disabled = true;
-  status.textContent = "正在取得這一次的位置…";
-  navigator.geolocation.getCurrentPosition(position => {
+  const success = position => {
     if (attempt !== locationAttempt) return;
-    $("locate").disabled = false;
+    const {latitude, longitude, accuracy} = position.coords;
+    let found, message;
     try {
-      area.value = locate(areas, position).area_id;
-      changeArea("已依本次定位選區，精度約 " + Math.round(position.coords.accuracy) + " 公尺。");
-    } catch (e) {
-      status.textContent = e.message + " 下方顯示原先選區。";
+      found = locate(areas, position);
+      message = (live ? "即時定位中" : "已依本次定位選區") +
+        "，誤差約 " + Math.round(accuracy) + " 公尺。";
+    } catch (error) {
+      message = error.message + " 下方顯示手動可選的展示區域。";
     }
-  }, error => {
+    const age = Date.now() - position.timestamp;
+    if (age >= -30000 && age <= 300000 && Number.isFinite(accuracy) && accuracy > 0) {
+      showDevice([latitude, longitude], accuracy, true);
+    } else {
+      showDevice(null);
+    }
+    originPoint = found ? [latitude, longitude] : null;
+    setLocation(source, found, message, new Date(position.timestamp).toISOString());
+    if (!live) $("locate").disabled = false;
+  };
+  const failure = error => {
     if (attempt !== locationAttempt) return;
-    $("locate").disabled = false;
-    status.textContent = (error.code === 1 ? "未授權定位。" : "本次定位失敗。") + "可手動選區，下方顯示原先選區。";
-  }, {maximumAge: 0, timeout: 10000, enableHighAccuracy: true});
+    const messages = {1:"未授權定位。", 2:"裝置暫時無法提供位置。", 3:"定位逾時。"};
+    if (!live || error.code === 1) stopDevice();
+    showDevice(null);
+    originPoint = null;
+    setLocation(source, null, (messages[error.code] || "定位失敗。") + "可使用地圖選點。");
+  };
+  const options = {maximumAge: 0, timeout: 10000, enableHighAccuracy: true};
+  if (live) {
+    $("live").textContent = "停止定位";
+    watch = navigator.geolocation.watchPosition(success, failure, options);
+  } else {
+    navigator.geolocation.getCurrentPosition(success, failure, options);
+  }
+}
+
+$("locate").onclick = () => deviceLookup(false);
+$("live").onclick = () => {
+  if (watch === null) return deviceLookup(true);
+  stopDevice();
+  setLocation("manual_area", {area_id: area.value}, "已停止即時定位，下方顯示所選區域。");
 };
+window.addEventListener("pagehide", () => {
+  stopDevice();
+  if (locationSource === "live" || locationSource === "once") {
+    setLocation("manual_area", {area_id: area.value}, "定位已結束，下方顯示所選區域。");
+  }
+});
+
+document.addEventListener("pace:pin-confirmed", ({detail: point}) => {
+  stopDevice();
+  originPoint = [point.lat, point.lng];
+  const found = areaAt(areas, point.lat, point.lng);
+  const message = found ? "已設定出發點，附近路線屬於" + found.name + "。"
+    : "已設定出發點，此處超出興大路線服務範圍。下方仍可瀏覽原選區。";
+  $("pin-status").textContent = "自訂出發點 " + point.lat.toFixed(5) + ", " + point.lng.toFixed(5);
+  setLocation("map_pin", found, message, new Date().toISOString());
+});
 
 $("copy").onclick = async () => {
   const route = selected;
@@ -206,6 +320,8 @@ async function init() {
     area.replaceChildren(...areas.map(a => new Option(a.name, a.area_id)));
     area.disabled = time.disabled = false;
     departureTimes();
+    locationArea = area.value;
+    $("live").disabled = $("locate").disabled = false;
     changeArea();
   } catch {
     $("condition").textContent = "未取得區域";
@@ -213,7 +329,15 @@ async function init() {
   }
 }
 
-area.onchange = () => changeArea();
+area.onchange = () => {
+  stopDevice();
+  clearPin();
+  originPoint = null;
+  locationSource = "manual_area";
+  locationArea = area.value;
+  locationTime = null;
+  changeArea();
+};
 distance.onchange = loadRoutes;
 time.onchange = $("refresh").onclick = loadWeather;
 $("retry").onclick = () => areas ? loadRoutes() : init();

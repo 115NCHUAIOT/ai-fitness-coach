@@ -1,6 +1,6 @@
 # 天氣、定位與慢跑路線
 
-第一階段提供臺中中興大學與興大康橋周邊的慢跑路線預覽。選擇出發時間和目標距離即可看到逐時預報、建議圈數、起終點、路線走法與使用限制。系統不記錄實跑距離、持續定位或建立運動紀錄。
+第一階段提供臺中中興大學與興大康橋周邊的慢跑路線預覽。選擇出發時間和目標距離即可看到逐時預報、建議圈數、起終點、路線走法與使用限制。可在地圖選取出發點，或啟用前景即時定位查看裝置位置。
 
 ## 本機展示
 
@@ -16,7 +16,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 ```
 
 1. 開啟 [慢跑地圖](http://127.0.0.1:8001/)，預設為手動選區「中興大學與興大園道」。換成「興大康橋水岸公園」可查看河濱路線。
-2. 按「定位一次」才會呼叫瀏覽器定位。瀏覽器須在 localhost、127.0.0.1 或 HTTPS 上使用。拒絕、超時、範圍外或精度不足時，保留原選區並提示改用手動選區。
+2. 按「定位一次」或「開始即時定位」並授權後，地圖會標出裝置位置與精度範圍。「停止定位」會解除位置監聽。也可以按「地圖選點」，點選地圖或拖曳橘點後按「設為出發點」。瀏覽器須在 localhost、127.0.0.1 或 HTTPS 上使用。拒絕、超時、範圍外或精度不足時，保留原選區並提示改用手動選區。
 3. 選出發時間與目標 3 km。中興湖會顯示 384 m × 8 圈，總計 3.072 km。切換路線後，可複製走法和里程。地圖右上方按鈕可回到完整路線。
 4. 在 [Swagger](http://127.0.0.1:8001/docs) 查看模型與試用 API。只有公開區域、預報與路線的唯讀展示，沒有登入、寫入資料或代呼叫營養服務。
 
@@ -71,6 +71,25 @@ app.include_router(router, dependencies=[Depends(require_session)])
 | 422 LOCATION_UNRELIABLE / UNSUPPORTED_AREA | 重新定位或從 error.supported_areas 手動選區 |
 | 404 ROUTE_NOT_FOUND | 重新查詢有效候選，不接受自訂路線 |
 | 503 WEATHER_UNAVAILABLE | 保留路線，提示暫無預報並稍後重試 |
+
+### 教練如何取得環境與路線資料
+
+同頁的教練介面可在載入戶外模組前訂閱 `pace:outdoor-context`。每次選點、選區、調整距離、收到預報或路線時，事件會提供當次完整快照。教練在使用者要求規劃時讀取最新快照。
+
+```js
+let outdoors;
+document.addEventListener("pace:outdoor-context", event => { outdoors = event.detail; });
+```
+
+| 欄位 | 意義 |
+| --- | --- |
+| location | 經裝置比對的 area_id、來源 manual_area / map_pin / once / live 及採樣或選點時間。區域無法確認時 area_id 為 null。 |
+| requested_distance_km、departure_at | 使用者的目標公里數與出發時間。null 分別代表單次路線與現在。 |
+| weather、weather_status | 出發時段的區域預報、來源、有效時間及缺值。狀態為 loading、ready、unavailable 或 unsupported。 |
+| candidates | 已核對的候選 route_id、名稱、起點、限制、來源、單次公尺數、圈數及總公里數。straight_line_to_start_m 是出發點至路線起點的直線距離，手動選區時為 null。清單載入中為 null。 |
+| preview_area_id | 目前畫面展示的區域。位置超出範圍時，事件回傳空候選與空預報。 |
+
+戶外模組提供候選與資料時效。教練可依天氣、距離偏好、到起點的距離與路線限制說明選擇，最後以 route_id 向主後端核對。精確座標只用於本機地圖和距離計算。處理來自瀏覽器的快照時，主後端可依 area_id 及出發時間重新查詢下列 services。實際模型呼叫由主站教練層負責。
 
 ### 教練工具與營養預覽
 

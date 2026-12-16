@@ -25,6 +25,7 @@ def check_browser(url):
             Object.defineProperty(navigator, 'clipboard', {
               value: { writeText: async text => { window.copiedRoute = text; } }
             });
+            document.addEventListener('pace:outdoor-context', e => { window.outdoor = e.detail; });
             document.addEventListener('pace:route-selected', e => { window.plan = e.detail; });
         """)
         errors, urls = [], []
@@ -48,6 +49,28 @@ def check_browser(url):
             "occasion": "before_run",
             "distance_km": 2.371,
         }
+        page.locator("#pick").click()
+        page.locator("#map").click(position={"x": 200, "y": 150})
+        pin = page.locator(".pin-icon").bounding_box()
+        x, y = pin["x"] + pin["width"] / 2, pin["y"] + pin["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 30, y + 12, steps=6)
+        page.mouse.up()
+        assert page.locator(".pin-icon").bounding_box()["x"] > pin["x"] + 15
+        page.locator("#confirm-pin").click()
+        expect(page.locator("#pin-status")).to_contain_text("自訂出發點")
+        assert page.evaluate("window.outdoor.location.source") == "map_pin"
+        assert page.evaluate("window.outdoor.candidates[0].straight_line_to_start_m") >= 0
+        assert page.evaluate("window.outdoor.requested_distance_km") == 3
+        page.locator("#live").click()
+        expect(page.locator("#location-status")).to_contain_text("即時定位中")
+        context.set_geolocation({"latitude": 24.1211, "longitude": 120.6743, "accuracy": 35})
+        expect(page.locator("#area")).to_have_value("nchu")
+        page.locator("#live").click()
+        expect(page.locator("#location-status")).to_contain_text("已停止")
+        context.set_geolocation({"latitude": 24.1171, "longitude": 120.6741, "accuracy": 25})
+        assert page.evaluate("window.outdoor.location.source") == "manual_area"
         page.locator("#locate").click()
         expect(page.locator("#area")).to_have_value("kangqiao")
         expect(page.locator("#name")).to_have_text("康橋西岸環線")
