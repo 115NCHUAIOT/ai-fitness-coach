@@ -63,6 +63,13 @@ def check_browser(url):
         assert page.evaluate("window.outdoor.location.source") == "map_pin"
         assert page.evaluate("window.outdoor.candidates[0].straight_line_to_start_m") >= 0
         assert page.evaluate("window.outdoor.requested_distance_km") == 3
+        page.locator("#plan-run").click()
+        expect(page.locator("#plan-status")).to_contain_text("已顯示本次動態路線", timeout=60000)
+        expect(page.locator("#name")).to_contain_text("教練規劃")
+        assert 2.25 <= float(page.locator("#total").inner_text()) <= 3.75
+        page.locator("#copy").click()
+        expect(page.locator("#copy-status")).to_have_text("已複製路線資訊")
+        assert "undefined" not in page.evaluate("window.copiedRoute")
         page.locator("#live").click()
         expect(page.locator("#location-status")).to_contain_text("即時定位中")
         context.set_geolocation({"latitude": 24.1211, "longitude": 120.6743, "accuracy": 35})

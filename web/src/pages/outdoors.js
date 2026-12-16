@@ -120,6 +120,7 @@ function repetitions(r) {
 }
 
 function selectRoute(route) {
+  cancelPlanning();
   selected = route;
   for (const el of $("options").children) el.setAttribute("aria-pressed", el.dataset.id === route.route_id);
   $("total").textContent = route.distance_km;
@@ -128,18 +129,80 @@ function selectRoute(route) {
   $("start").textContent = "起終點 · " + route.start;
   $("directions").textContent = route.directions;
   $("restrictions").textContent = route.restrictions;
-  $("source").replaceChildren(link("場地介紹", route.source_url), " ・ ",
+  $("source").replaceChildren(link(route.dynamic ? "步行路由服務" : "場地介紹", route.source_url), " ・ ",
     link("© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
-    " ・ " + route.verified_at + " " + route.verification);
+    " ・ " + (route.verified_at || "") + " " + route.verification);
   $("copy-status").textContent = "";
   $("manual-copy").hidden = true;
   drawMap(route, tileURL);
   // The host coach can consume the preview, without exposing a nutrition token.
+  if (route.dynamic) {
+    document.dispatchEvent(new CustomEvent("pace:dynamic-plan", {detail: route.plan}));
+    return;
+  }
   document.dispatchEvent(new CustomEvent("pace:route-selected", {detail: {
     route_id: route.route_id, area_id: route.area_id, laps: route.laps,
     nutrition: mealPreview(route),
   }}));
 }
+
+let planRequest = null;
+function cancelPlanning() {
+  planRequest?.abort();
+  planRequest = null;
+  $("plan-run").disabled = false;
+  $("plan-status").textContent = "";
+}
+
+$("plan-run").onclick = async () => {
+  cancelPlanning();
+  const km = $("plan-km").valueAsNumber;
+  if (!$("plan-km").checkValidity() || !Number.isFinite(km)) {
+    $("plan-status").textContent = "請輸入 0.5 至 21.1 公里。";
+    return;
+  }
+  if (!originPoint || (locationSource !== "map_pin" && Date.now() - Date.parse(locationTime) > 300000)) {
+    $("plan-status").textContent = "請先在地圖上設為出發點，或按「定位一次」取得新位置。";
+    return;
+  }
+  const [lat, lon] = originPoint;
+  if (watch !== null) {
+    stopDevice();
+    locationSource = "once";
+    $("location-status").textContent = "已取用本次出發點並停止即時定位。";
+    publishContext();
+  }
+  const controller = planRequest = new AbortController();
+  $("plan-run").disabled = true;
+  $("plan-status").textContent = "教練正在查詢出發點天氣與步行路網…";
+  try {
+    const response = await fetch("/api/v1/run-plans/preview", {
+      method:"POST", headers:{"Content-Type":"application/json"}, signal:controller.signal,
+      body:JSON.stringify({lat, lon, distance_km:km}),
+    });
+    const json = await response.json();
+    if (!response.ok) throw new Error(json.error?.message || "規劃失敗，請重試。");
+    if (controller.signal.aborted) return;
+    const p = json.data;
+    const weather = p.weather;
+    const style = p.layout === "return" ? "往返" : "環線";
+    selectRoute({...p, plan:p, dynamic:true, kind:"loop", name:"教練規劃 · " + style,
+      start:"距指定出發點約 " + p.snap_m + " 公尺的步行道路",
+      directions:p.agent + "依出發點當下天氣（" + weather.condition + "、" + weather.temperature_c +
+        "°C）規劃" + style + "。目標 " + p.target_km + " km，沿圖示路線跑 " + p.laps + " 圈，共 " + p.distance_km + " km。",
+      restrictions:"請依現場通行標誌與路況行進。", verification:"即時計算",
+      source_url:"https://valhalla.openstreetmap.de/"});
+    $("plan-status").textContent = "已顯示本次動態路線。氣象資料時間 " + stamp.format(new Date(weather.valid_at)) + "（臺灣時間）。";
+  } catch (error) {
+    if (!controller.signal.aborted) $("plan-status").textContent = error.message + " 地圖保留上一次預覽。";
+  } finally {
+    if (planRequest === controller) {
+      planRequest = null;
+      $("plan-run").disabled = false;
+    }
+  }
+};
+$("plan-km").oninput = cancelPlanning;
 
 function routeButton(route) {
   const button = document.createElement("button");
@@ -158,6 +221,7 @@ function routeButton(route) {
 }
 
 async function loadRoutes() {
+  cancelPlanning();
   candidateRoutes = null;
   publishContext();
   routeRequest?.abort();
@@ -198,6 +262,7 @@ function changeArea(message = "") {
 }
 
 function setLocation(source, found, message, timestamp = null) {
+  cancelPlanning();
   if (source === "manual_area") originPoint = null;
   locationSource = source;
   locationTime = timestamp;
@@ -249,7 +314,8 @@ function deviceLookup(live) {
     } else {
       showDevice(null);
     }
-    originPoint = found ? [latitude, longitude] : null;
+    originPoint = age >= -30000 && age <= 300000 && accuracy > 0 && accuracy <= 150
+      ? [latitude, longitude] : null;
     setLocation(source, found, message, new Date(position.timestamp).toISOString());
     if (!live) $("locate").disabled = false;
   };
@@ -288,7 +354,7 @@ document.addEventListener("pace:pin-confirmed", ({detail: point}) => {
   originPoint = [point.lat, point.lng];
   const found = areaAt(areas, point.lat, point.lng);
   const message = found ? "已設定出發點，附近路線屬於" + found.name + "。"
-    : "已設定出發點，此處超出興大路線服務範圍。下方仍可瀏覽原選區。";
+    : "已設定出發點，可按「請教練規劃路線」。下方參考路線屬於原選區。";
   $("pin-status").textContent = "自訂出發點 " + point.lat.toFixed(5) + ", " + point.lng.toFixed(5);
   setLocation("map_pin", found, message, new Date().toISOString());
 });
@@ -297,7 +363,7 @@ $("copy").onclick = async () => {
   const route = selected;
   const summary = [route.name + " · " + route.distance_km + " km（" + repetitions(route) + "）",
     "起終點：" + route.start, route.directions, route.restrictions,
-    route.verified_at + " " + route.verification + " · © OpenStreetMap contributors",
+    (route.verified_at || "") + " " + route.verification + " · © OpenStreetMap contributors",
     route.source_url].join("\n");
   try {
     await navigator.clipboard.writeText(summary);

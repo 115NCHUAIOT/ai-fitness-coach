@@ -63,9 +63,19 @@
     <div class="workspace" id="workspace" hidden>
       <section class="planner" aria-label="路線選擇">
         <div class="row">
-          <h2>挑選路線</h2>
+          <h2>規劃慢跑路線</h2>
+        </div>
+        <!-- Dynamic run planning uses its own distance and the current conditions. -->
+        <div class="dynamic-controls">
+          <label>目標公里數 <input id="plan-km" type="number" value="3" min="0.5" max="21.1" step="0.1"> km</label>
+          <button id="plan-run">請教練規劃路線</button>
+          <small>按下後會以出發點查詢 Open-Meteo 當下天氣，並將座標送至 Valhalla 計算步行路線。</small>
+          <p id="plan-status" role="status"></p>
+        </div>
+        <div class="row">
+          <b>興大參考路線</b>
           <label class="select small">
-            <select id="distance" aria-label="目標距離">
+            <select id="distance" aria-label="興大參考路線距離">
               <option value="">單次距離</option><option value="1">目標 1 km</option>
               <option value="3">目標 3 km</option><option value="5">目標 5 km</option>
               <option value="10">目標 10 km</option>

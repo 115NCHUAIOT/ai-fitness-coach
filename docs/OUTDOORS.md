@@ -2,6 +2,37 @@
 
 第一階段提供臺中中興大學與興大康橋周邊的慢跑路線預覽。選擇出發時間和目標距離即可看到逐時預報、建議圈數、起終點、路線走法與使用限制。可在地圖選取出發點，或啟用前景即時定位查看裝置位置。
 
+## 動態規劃
+
+按「地圖選點」確認出發點，或取得一次裝置定位，輸入 0.5 至 21.1 公里後按「請教練規劃路線」。即時定位會在送出時停止，使用本次位置作為規劃起點。路線完成後顯示實際公里數、圈數、路網吸附距離與使用的教練模式。
+
+後端 POST /api/v1/run-plans/preview 接受下列 JSON。
+
+```json
+{"lat":24.1211,"lon":120.6743,"distance_km":3}
+```
+
+流程為出發點 → Open-Meteo 當下天氣 → 教練策略 → Valhalla 步行路由 → GeoJSON 地圖。動態服務支援路由服務涵蓋區域，畫面下方仍可瀏覽興大參考路線。地圖傳回的事件為 pace:dynamic-plan，detail 含 geojson、distance_m、distance_km、laps、snap_m、route_id、weather、agent、target_km、layout 及 source。這次新增的 dynamic route_id 是該次預覽識別，後續採用需保存並驗證這份預覽。
+
+### 模型設定
+
+在專案根目錄 .env 設定伺服器端環境變數後重新啟動。
+
+```dotenv
+ROUTE_AGENT_MODEL=gpt-6-luna
+ROUTE_AGENT_BASE_URL=https://api.openai.com/v1
+ROUTE_AGENT_API_KEY=<你的 API 金鑰>
+VALHALLA_BASE_URL=https://valhalla1.openstreetmap.de
+```
+
+目前採用 OpenAI 相容的 Chat Completions 工具呼叫介面。模型依天氣與距離選擇 circuit / return 與 1 / 2 圈，後端驗證工具參數，再綁定使用者出發點計算實際路網。GPT-6 系列呼叫設定 reasoning_effort=none，輸出上限 400 tokens，每次規劃呼叫模型一次。主站 Agent 也能直接呼叫 plan_pedestrian_route(RunRequest, Strategy)。
+
+ROUTE_AGENT_MODEL 留空時，畫面會顯示「規則式教練」並依天氣套用固定策略。設定模型後畫面顯示「模型教練」。真實模型驗證需 API 金鑰，目前模型回傳參數以測試替身驗證。
+
+Valhalla 採公共測試服務，帶 X-Client-Id，最多嘗試三次並間隔一秒。正式公開服務可改用自架 Valhalla。路線會吸附至附近步行道路，起點距離須在 100 公尺內，路徑終點距起點 15 公尺內，總里程誤差最多 25%，實際值如實呈現。沒有合適路徑時回傳錯誤。環線可能包含重疊路段，通行狀態以現場標示為準。
+
+Open-Meteo 接收取至小數點後兩位的出發座標，Valhalla 接收精確座標。模型只接收目標公里數與天氣。一次規劃的天氣與路徑都由後端查詢。這些依賴逾時或回傳無效資料時，頁面顯示錯誤並保留上次預覽。
+
 ## 本機展示
 
 使用 Python 3.11 或 3.12。在 Windows 專案根目錄執行 `.\start-local.cmd`。啟動檔會建立 `.venv`、安裝依賴並在 127.0.0.1 的 8001 埠啟動，方便與 8000 埠的營養後端同時執行。按 Ctrl+C 停止。

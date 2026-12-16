@@ -172,6 +172,11 @@ footer { margin: 24px 0 calc(24px + env(safe-area-inset-bottom)); text-align: ce
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
 
 .map-tools { display:flex; flex-wrap:wrap; gap:8px; padding:12px 16px }
+.dynamic-controls { display:grid; gap:10px; margin:16px 0 22px }
+.dynamic-controls input { width:5em; padding:7px; font:inherit; border:1px solid var(--line); border-radius:8px }
+.dynamic-controls small { color:var(--muted) }
+#plan-run { background:#146649; color:white }
+#plan-status:empty { display:none }
 #pin-status:not(:empty) { padding:0 16px 12px; font-size:14px }
 .pin-icon { background:#cf611b; border:3px solid white; border-radius:50%; box-shadow:0 0 0 2px #803800 }
 #map.picking { cursor:crosshair }
