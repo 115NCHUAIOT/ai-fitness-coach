@@ -1,12 +1,10 @@
-"""Weather-aware run planning. Coordinates always come from the runner and the router."""
+"""Outdoor data tools exposed through the weather and pedestrian routing APIs."""
 
-import json
 import os
 from datetime import UTC, datetime
 from math import cos, isfinite, radians, sin
 from time import sleep
 from typing import Literal
-from uuid import uuid4
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
@@ -15,10 +13,13 @@ from ..integrations.forecast import METEO, WMO
 from .routes import Line, LookupProblem, segment_m
 
 
-class RunRequest(BaseModel):
+class Position(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     lat: float = Field(ge=-85, le=85)
     lon: float = Field(ge=-180, le=180)
+
+
+class RunRequest(Position):
     distance_km: float = Field(ge=0.5, le=21.1)
 
 
@@ -26,6 +27,10 @@ class Strategy(BaseModel):
     model_config = ConfigDict(extra="forbid")
     layout: Literal["circuit", "return"]
     laps: Literal[1, 2]
+
+
+class RoutingRequest(RunRequest):
+    strategy: Strategy
 
 
 def current_weather(req):
@@ -60,68 +65,6 @@ def current_weather(req):
     except (httpx.HTTPError, KeyError, ValueError, OverflowError, TypeError, OSError):
         raise LookupProblem(
             "WEATHER_UNAVAILABLE", "出發點的當下天氣暫時無法取得，請稍後重試。", 503
-        ) from None
-
-
-def choose_strategy(req, weather):
-    model = os.getenv("ROUTE_AGENT_MODEL", "").strip()
-    if not model:
-        compact = weather["precipitation_mm"] > 0 or weather["temperature_c"] >= 30
-        return Strategy(
-            layout="return" if compact else "circuit",
-            laps=2 if compact and req.distance_km >= 2 else 1,
-        ), "規則式教練"
-    schema = Strategy.model_json_schema()
-    tool = {
-        "type": "function",
-        "function": {
-            "name": "plan_pedestrian_route",
-            "description": "從使用者出發點沿步行路網規劃回到原點的跑步路線。",
-            "parameters": schema,
-        },
-    }
-    base = os.environ.get("ROUTE_AGENT_BASE_URL", "https://api.openai.com/v1").rstrip(
-        "/"
-    )
-    key = os.getenv("ROUTE_AGENT_API_KEY")
-    try:
-        response = httpx.post(
-            base + "/chat/completions",
-            headers={"Authorization": f"Bearer {key}"} if key else {},
-            json={
-                "model": model,
-                "max_completion_tokens": 400,
-                **({"reasoning_effort": "none"} if model.startswith("gpt-6") else {}),
-                "tools": [tool],
-                "tool_choice": {
-                    "type": "function",
-                    "function": {"name": "plan_pedestrian_route"},
-                },
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": "你是慢跑教練。依當下天氣及目標公里數選擇路型與圈數。降雨或炎熱時偏好短程往返，其他時候可選環線。工具自動使用已確認的位置。",
-                    },
-                    {
-                        "role": "user",
-                        "content": json.dumps(
-                            {"distance_km": req.distance_km, "weather": weather},
-                            ensure_ascii=False,
-                        ),
-                    },
-                ],
-            },
-            timeout=20,
-        )
-        response.raise_for_status()
-        calls = response.json()["choices"][0]["message"]["tool_calls"]
-        function = calls[0]["function"]
-        if len(calls) != 1 or function["name"] != "plan_pedestrian_route":
-            raise ValueError
-        return Strategy.model_validate_json(function["arguments"]), "模型教練"
-    except (IndexError, KeyError, ValueError, TypeError, httpx.HTTPError):
-        raise LookupProblem(
-            "AGENT_UNAVAILABLE", "教練模型未回傳可用的步行路由工具呼叫。", 503
         ) from None
 
 
@@ -218,21 +161,4 @@ def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
         "distance_km": round(meters * strategy.laps / 1000, 3),
         "snap_m": round(snap),
         "laps": strategy.laps,
-    }
-
-
-def plan_run(req: RunRequest):
-    weather = current_weather(req)
-    if weather["condition"].startswith(("雷雨", "強雷雨")):
-        raise LookupProblem("STORM", "出發點目前有雷雨，請延後戶外慢跑再規劃。")
-    strategy, agent = choose_strategy(req, weather)
-    result = plan_pedestrian_route(req, strategy)
-    return {
-        **result,
-        "route_id": "dynamic-" + uuid4().hex,
-        "weather": weather,
-        "agent": agent,
-        "layout": strategy.layout,
-        "target_km": req.distance_km,
-        "source": "Valhalla / OpenStreetMap",
     }

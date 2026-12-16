@@ -6,30 +6,42 @@
 
 按「地圖選點」確認出發點，或取得一次裝置定位，輸入 0.5 至 21.1 公里後按「請教練規劃路線」。即時定位會在送出時停止，使用本次位置作為規劃起點。路線完成後顯示實際公里數、圈數、路網吸附距離與使用的教練模式。
 
-後端 POST /api/v1/run-plans/preview 接受下列 JSON。
+前端呼叫 Agent 入口 POST /api/v1/coach/run-plans/preview，接受下列 JSON。
 
 ```json
 {"lat":24.1211,"lon":120.6743,"distance_km":3}
 ```
 
-流程為出發點 → Open-Meteo 當下天氣 → 教練策略 → Valhalla 步行路由 → GeoJSON 地圖。動態服務支援路由服務涵蓋區域，畫面下方仍可瀏覽興大參考路線。地圖傳回的事件為 pace:dynamic-plan，detail 含 geojson、distance_m、distance_km、laps、snap_m、route_id、weather、agent、target_km、layout 及 source。這次新增的 dynamic route_id 是該次預覽識別，後續採用需保存並驗證這份預覽。
+流程為前端位置與距離 → Agent 模組 → 天氣 API → 模型選擇路型與圈數 → 路由 API → Agent 回傳 GeoJSON → 前端地圖。
+
+| 模組 | 程式位置與職責 |
+| --- | --- |
+| 前端 | web/src/pages/outdoors.js，提交位置、公里數並繪製 Agent 回傳路線 |
+| Agent | backend/app/coach/api.py 和 planner.py，呼叫戶外 API、呼叫模型並整理規劃結果 |
+| 天氣 API | POST /api/v1/weather/current，body 為 lat、lon，回傳當下天氣與溫度 |
+| 路由 API | POST /api/v1/routes/plan，body 為 lat、lon、distance_km、strategy。strategy 包含 layout（circuit / return）和 laps（1 / 2），回傳實際距離及 GeoJSON |
+| 戶外服務 | backend/app/services/dynamic.py，執行天氣查詢與步行路網計算 |
+
+獨立部署你的服務時，只掛入 backend.app.api.outdoors.router。Agent 可在另一個 FastAPI 應用掛入 backend.app.coach.api.router，並將 OUTDOORS_API_BASE_URL 設為你的服務網址。模型金鑰由 Agent 的執行環境管理。獨立展示入口 app.py 將兩個模組掛在同一個程序，Agent 透過 ASGI HTTP transport 呼叫戶外 API。實際拆成兩個服務後，相同 HTTP 契約會透過網路執行。原 POST /api/v1/run-plans/preview 保留為 Agent 的相容入口並標為 deprecated。
+
+動態服務支援路由服務涵蓋區域，畫面下方仍可瀏覽興大參考路線。地圖傳回的事件為 pace:dynamic-plan，detail 含 geojson、distance_m、distance_km、laps、snap_m、route_id、weather、agent、target_km、layout 及 source。這次新增的 dynamic route_id 是該次預覽識別，後續採用需保存並驗證這份預覽。
 
 ### 模型設定
 
-在專案根目錄 .env 設定伺服器端環境變數後重新啟動。
+在 Agent 的伺服器環境設定以下變數。本機整合展示使用專案根目錄 .env，儲存後重新啟動。
 
 ```dotenv
 ROUTE_AGENT_MODEL=gpt-6-luna
 ROUTE_AGENT_BASE_URL=https://api.openai.com/v1
 ROUTE_AGENT_API_KEY=<你的 API 金鑰>
-VALHALLA_BASE_URL=https://valhalla1.openstreetmap.de
+OUTDOORS_API_BASE_URL=
 ```
 
-目前採用 OpenAI 相容的 Chat Completions 工具呼叫介面。模型依天氣與距離選擇 circuit / return 與 1 / 2 圈，後端驗證工具參數，再綁定使用者出發點計算實際路網。GPT-6 系列呼叫設定 reasoning_effort=none，輸出上限 400 tokens，每次規劃呼叫模型一次。主站 Agent 也能直接呼叫 plan_pedestrian_route(RunRequest, Strategy)。
+目前採用 OpenAI 相容的 Chat Completions 工具呼叫介面。模型依天氣與距離選擇 circuit / return 與 1 / 2 圈，後端驗證工具參數，再綁定使用者出發點計算實際路網。GPT-6 系列呼叫設定 reasoning_effort=none，輸出上限 400 tokens，每次規劃呼叫模型一次。Agent 透過戶外 API 執行已驗證的工具呼叫。模型只讀取氣象與目標距離，工具 API 使用已確認的出發座標。
 
 ROUTE_AGENT_MODEL 留空時，畫面會顯示「規則式教練」並依天氣套用固定策略。設定模型後畫面顯示「模型教練」。真實模型驗證需 API 金鑰，目前模型回傳參數以測試替身驗證。
 
-Valhalla 採公共測試服務，帶 X-Client-Id，最多嘗試三次並間隔一秒。正式公開服務可改用自架 Valhalla。路線會吸附至附近步行道路，起點距離須在 100 公尺內，路徑終點距起點 15 公尺內，總里程誤差最多 25%，實際值如實呈現。沒有合適路徑時回傳錯誤。環線可能包含重疊路段，通行狀態以現場標示為準。
+戶外服務使用 VALHALLA_BASE_URL 設定路由服務網址，預設為 https://valhalla1.openstreetmap.de。Valhalla 採公共測試服務，帶 X-Client-Id，最多嘗試三次並間隔一秒。正式公開服務可改用自架 Valhalla。路線會吸附至附近步行道路，起點距離須在 100 公尺內，路徑終點距起點 15 公尺內，總里程誤差最多 25%，實際值如實呈現。沒有合適路徑時回傳錯誤。環線可能包含重疊路段，通行狀態以現場標示為準。
 
 Open-Meteo 接收取至小數點後兩位的出發座標，Valhalla 接收精確座標。模型只接收目標公里數與天氣。一次規劃的天氣與路徑都由後端查詢。這些依賴逾時或回傳無效資料時，頁面顯示錯誤並保留上次預覽。
 
@@ -65,6 +77,9 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 底圖預設使用 [OpenStreetMap 標準圖磚](https://operations.osmfoundation.org/policies/tiles/)，只載入互動地圖需要的範圍。請保留來源標示、Referer 及瀏覽器快取。公開大量使用前請換成適用的圖磚方案。Leaflet 或底圖無法使用時仍顯示路線輪廓與走法。網路恢復後重新載入頁面。
 
 ## 與主站整合
+
+使用完整的本機流程時，main.py 會掛入戶外 router 和 Agent router。分工整合時，主站教練負責掛入 Agent router，你的服務負責掛入戶外 router；透過 OUTDOORS_API_BASE_URL 連接。前端的動態規劃呼叫 Agent API。
+
 
 `app.py` 是獨立展示入口。已有 FastAPI 主站時，只需掛入 router，沿用主站登入驗證。保留 `seeds/` 和 `web/` 路徑。主站需自行載入環境設定並提供前端靜態資源，別把獨立展示的根目錄掛載蓋到主站其他頁面。
 

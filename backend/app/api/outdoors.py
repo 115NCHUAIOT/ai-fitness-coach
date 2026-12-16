@@ -11,7 +11,12 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
-from ..services.dynamic import RunRequest, plan_run
+from ..services.dynamic import (
+    Position,
+    RoutingRequest,
+    current_weather,
+    plan_pedestrian_route,
+)
 from ..services.routes import (
     AREAS,
     Area,
@@ -97,9 +102,14 @@ def public_tile_url():
     return None
 
 
-@router.post("/run-plans/preview", responses={503: {"model": ErrorResult}})
-def preview_run(body: RunRequest):
-    return Result(data=plan_run(body))
+@router.post("/weather/current", responses={503: {"model": ErrorResult}})
+def weather_at_position(body: Position):
+    return Result(data=current_weather(body))
+
+
+@router.post("/routes/plan", responses={503: {"model": ErrorResult}})
+def route_at_position(body: RoutingRequest):
+    return Result(data=plan_pedestrian_route(body, body.strategy))
 
 
 @router.get("/areas")

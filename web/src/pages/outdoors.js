@@ -176,7 +176,7 @@ $("plan-run").onclick = async () => {
   $("plan-run").disabled = true;
   $("plan-status").textContent = "教練正在查詢出發點天氣與步行路網…";
   try {
-    const response = await fetch("/api/v1/run-plans/preview", {
+    const response = await fetch("/api/v1/coach/run-plans/preview", {
       method:"POST", headers:{"Content-Type":"application/json"}, signal:controller.signal,
       body:JSON.stringify({lat, lon, distance_km:km}),
     });
