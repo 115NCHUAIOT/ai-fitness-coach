@@ -1,8 +1,8 @@
 const SVG = "http://www.w3.org/2000/svg";
 const copyright = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
 
-// Render the actual seed as a thumbnail or a north-up fallback when tiles fail.
-export function outline(route) {
+// Render the planned route as a north-up fallback when tiles fail.
+function outline(route) {
   const coords = route.geojson.coordinates;
   const scale = Math.cos(coords[0][1] * Math.PI / 180);
   const xs = coords.map(([x]) => x * scale);
@@ -95,10 +95,10 @@ export function showDevice(point, accuracy, center) {
 function showOutline() {
   pick.disabled = true;
   endPicking();
-  fallback.replaceChildren(outline(currentRoute));
+  fallback.replaceChildren(...(currentRoute ? [outline(currentRoute)] : []));
   fallback.hidden = false;
   canvas.hidden = fit.hidden = true;
-  status.textContent = "底圖無法載入，僅顯示路線輪廓。圓點為起點。";
+  status.textContent = currentRoute ? "底圖無法載入，僅顯示路線輪廓。圓點為起點。" : "底圖無法載入，請重新載入頁面後選取出發點。";
 }
 
 function resetView() {
@@ -106,8 +106,7 @@ function resetView() {
   map.fitBounds(bounds, {padding: [40, 48], maxZoom: 18, animate: false});
 }
 
-export function drawMap(route, url) {
-  currentRoute = route;
+export function initializeMap(center, url) {
   const L = window.L;
   if (!L || !url || !fallback.hidden) return showOutline();
   if (!map) {
@@ -132,7 +131,20 @@ export function drawMap(route, url) {
     fit.onclick = resetView;
     new ResizeObserver(() => { if (!canvas.hidden) map.invalidateSize(); }).observe(canvas);
   }
+  currentRoute = null;
+  bounds = null;
   layer.clearLayers();
+  fit.hidden = true;
+  map.setView(center, 16, {animate: false});
+}
+
+export function drawMap(route, url) {
+  if (!map && fallback.hidden) initializeMap(route.geojson.coordinates[0].slice().reverse(), url);
+  currentRoute = route;
+  if (!map || !fallback.hidden) return showOutline();
+  const L = window.L;
+  layer.clearLayers();
+  fit.hidden = false;
   const points = route.geojson.coordinates.map(([lon, lat]) => [lat, lon]);
   bounds = L.latLngBounds(points);
   resetView();

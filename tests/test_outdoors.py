@@ -76,7 +76,9 @@ class OutdoorTests(IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(os.environ, CWA_API_KEY="", MAP_TILE_URL=""))
         self.clock = self.enterContext(patch.object(weather, "datetime"))
         self.clock.now.return_value = NOW
-        self.fetch = self.enterContext(patch("backend.app.integrations.forecast.httpx.get"))
+        self.fetch = self.enterContext(
+            patch("backend.app.integrations.forecast.httpx.get")
+        )
         self.fetch.return_value = httpx.Response(
             200, json=meteo_fixture(), request=httpx.Request("GET", METEO)
         )
@@ -102,11 +104,12 @@ class OutdoorTests(IsolatedAsyncioTestCase):
         first = await self.ok("areas", limit=1)
         second = await self.ok("areas", limit=1, cursor=first["next_cursor"])
         self.assertEqual(
-            [first["items"][0]["area_id"], second["items"][0]["area_id"]], ["nchu", "kangqiao"]
+            [first["items"][0]["area_id"], second["items"][0]["area_id"]],
+            ["nchu", "kangqiao"],
         )
         self.assertIsNone(second["next_cursor"])
         await self.error("areas", 422, "INVALID_QUERY", limit=101)
-        await self.error("routes", 422, "INVALID_QUERY", area_id="nchu", cursor=-1)
+        await self.error("areas", 422, "INVALID_QUERY", cursor=-1)
 
     async def test_tiles_only_accept_public_provider_template(self):
         os.environ["MAP_TILE_URL"] = "https://example.org/secret"
@@ -120,17 +123,16 @@ class OutdoorTests(IsolatedAsyncioTestCase):
             "lat": 24.1170584,
             "lon": 120.6741387,
             "accuracy_m": 20,
-            "captured_at": datetime.now(TAIPEI).isoformat(),
+            "captured_at": NOW.isoformat(),
         }
-        result = await self.ok("routes", **sample)
-        self.assertEqual(result["area"]["area_id"], "kangqiao")
-        self.assertTrue(all(r["area_id"] == "kangqiao" for r in result["items"]))
+        result = await self.ok("weather", **sample)
+        self.assertEqual(result["area_id"], "kangqiao")
         for values in [
             {"accuracy_m": 151},
-            {"captured_at": (datetime.now(TAIPEI) - timedelta(minutes=6)).isoformat()},
-            {"captured_at": (datetime.now(TAIPEI) + timedelta(minutes=2)).isoformat()},
+            {"captured_at": (NOW - timedelta(minutes=6)).isoformat()},
+            {"captured_at": (NOW + timedelta(minutes=2)).isoformat()},
         ]:
-            await self.error("routes", 422, "LOCATION_UNRELIABLE", **(sample | values))
+            await self.error("weather", 422, "LOCATION_UNRELIABLE", **(sample | values))
         for values in [
             {"area_id": "nchu"},
             {"lon": 185},
@@ -138,8 +140,10 @@ class OutdoorTests(IsolatedAsyncioTestCase):
             {"accuracy_m": 0},
             {"captured_at": "2026-10-30T11:00:00"},
         ]:
-            await self.error("routes", 422, "INVALID_QUERY", **(sample | values))
-        err = await self.error("routes", 422, "UNSUPPORTED_AREA", **(sample | {"lat": 25.1}))
+            await self.error("weather", 422, "INVALID_QUERY", **(sample | values))
+        err = await self.error(
+            "weather", 422, "UNSUPPORTED_AREA", **(sample | {"lat": 25.1})
+        )
         self.assertEqual(err["supported_areas"], list(AREAS))
 
     async def test_unknown_fields_or_missing_location(self):
@@ -149,7 +153,7 @@ class OutdoorTests(IsolatedAsyncioTestCase):
             {"area_id": "nchu", "user_id": "123"},
             {"area_id": "nchu", "lat": 24.1},
         ]:
-            await self.error("routes", 422, "INVALID_QUERY", **params)
+            await self.error("weather", 422, "INVALID_QUERY", **params)
         await self.error("weather", 422, "UNSUPPORTED_AREA", area_id="taipei")
         self.fetch.assert_not_called()
 
@@ -168,26 +172,20 @@ class OutdoorTests(IsolatedAsyncioTestCase):
             if route["kind"] == "out_and_back":
                 self.assertEqual(line, list(reversed(line)))
             self.assertEqual(route["distance_m"], meters)
-            self.assertTrue(route["source_url"] and route["verified_at"] and route["restrictions"])
-            self.assertTrue(all(AREAS[route["area_id"]].contains(lat, lon) for lon, lat in line))
+            self.assertTrue(
+                route["source_url"] and route["verified_at"] and route["restrictions"]
+            )
+            self.assertTrue(
+                all(AREAS[route["area_id"]].contains(lat, lon) for lon, lat in line)
+            )
         await self.error("routes/unknown", 404, "ROUTE_NOT_FOUND")
 
-    async def test_full_repetitions_and_nutrition_contract(self):
-        first = await self.ok("routes", area_id="nchu", distance_km=3, limit=1)
-        self.assertEqual(first["next_cursor"], 1)
-        route = first["items"][0]
-        self.assertEqual(
-            (route["route_id"], route["laps"], route["distance_km"]), ("nchu-lake", 8, 3.072)
-        )
-        for distance in [0.03, 2.37, 5, 100]:
-            items = (await self.ok("routes", area_id="nchu", distance_km=distance))["items"]
-            errors = [abs(route["distance_km"] - distance) for route in items]
-            self.assertEqual(errors, sorted(errors))
-            for r in items:
-                self.assertTrue(0 < r["distance_km"] <= 100)
-                self.assertEqual(r["distance_km"], r["distance_m"] * r["laps"] / 1000)
-        for distance in [0, 101, -1, "NaN"]:
-            await self.error("routes", 422, "INVALID_QUERY", area_id="nchu", distance_km=distance)
+    async def test_fixed_route_list_removed(self):
+        response = await self.client.get("routes", params={"area_id": "nchu"})
+        self.assertEqual(response.status_code, 404)
+        paths = (await self.client.get("http://test/openapi.json")).json()["paths"]
+        self.assertNotIn("/api/v1/routes", paths)
+        self.assertIn("/api/v1/routes/plan", paths)
 
     async def test_cwa_time_windows_and_district(self):
         slots = parse_cwa(cwa_fixture(), "南區")
@@ -209,7 +207,9 @@ class OutdoorTests(IsolatedAsyncioTestCase):
         self.assertEqual(data["source"], "CWA")
         self.assertEqual(data["rain_period_hours"], 3)
         self.assertNotIn("fixture-only", str(data))
-        self.assertEqual(self.fetch.call_args.kwargs["headers"]["Authorization"], "fixture-only")
+        self.assertEqual(
+            self.fetch.call_args.kwargs["headers"]["Authorization"], "fixture-only"
+        )
         self.assertNotIn("fixture-only", str(self.fetch.call_args.kwargs["params"]))
 
     async def test_meteo_preserves_zero_and_reports_missing(self):
@@ -218,7 +218,9 @@ class OutdoorTests(IsolatedAsyncioTestCase):
         data = await self.ok("weather", area_id="nchu")
         self.assertEqual(data["temperature_c"], 0)
         self.assertEqual(data["rain_pct"], 0)
-        self.assertEqual(set(data["missing_fields"]), {"wind_mps", "humidity_pct", "apparent_c"})
+        self.assertEqual(
+            set(data["missing_fields"]), {"wind_mps", "humidity_pct", "apparent_c"}
+        )
         later = await self.ok("weather", area_id="nchu", at="2026-12-15T11:00:00+08:00")
         self.assertEqual(later["condition"], "雷雨")
         self.assertEqual(later["rain_pct"], 70)
@@ -228,7 +230,11 @@ class OutdoorTests(IsolatedAsyncioTestCase):
 
     async def test_provider_only_receives_reference_position(self):
         await self.ok(
-            "weather", lat=24.1212345, lon=120.673344, accuracy_m=5, captured_at=NOW.isoformat()
+            "weather",
+            lat=24.1212345,
+            lon=120.673344,
+            accuracy_m=5,
+            captured_at=NOW.isoformat(),
         )
         params = self.fetch.call_args.kwargs["params"]
         self.assertEqual(params["latitude"], AREAS["nchu"].lat)
@@ -239,10 +245,16 @@ class OutdoorTests(IsolatedAsyncioTestCase):
     async def test_forecast_time_and_unavailable_slot(self):
         for at in ("2026-12-15T09:59:59+08:00", "2026-12-17T10:11:00+08:00"):
             await self.error("weather", 422, "FORECAST_RANGE", area_id="nchu", at=at)
-        await self.error("weather", 422, "INVALID_QUERY", area_id="nchu", at="2026-12-15T10:30")
+        await self.error(
+            "weather", 422, "INVALID_QUERY", area_id="nchu", at="2026-12-15T10:30"
+        )
         self.fetch.assert_not_called()
         await self.error(
-            "weather", 503, "WEATHER_UNAVAILABLE", area_id="nchu", at="2026-12-16T00:00:00Z"
+            "weather",
+            503,
+            "WEATHER_UNAVAILABLE",
+            area_id="nchu",
+            at="2026-12-16T00:00:00Z",
         )
 
     async def test_fallback_and_cooldown(self):
@@ -274,4 +286,4 @@ class OutdoorTests(IsolatedAsyncioTestCase):
             200, json={"hourly": {}}, request=httpx.Request("GET", METEO)
         )
         await self.error("weather", 503, "WEATHER_UNAVAILABLE", area_id="nchu")
-        self.assertTrue((await self.ok("routes", area_id="nchu"))["items"])
+        self.assertTrue((await self.ok("areas"))["items"])

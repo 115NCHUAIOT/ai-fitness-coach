@@ -83,14 +83,9 @@ header { border-bottom: 1px solid var(--line); background: var(--card) }
 .planner, .map-card { border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); overflow: hidden }
 .planner { padding: 20px }
 .small select { padding-left: 16px; font-size: 14px }
-#options { display: grid; gap: 12px; margin: 20px 0 24px }
-#options button { width: 100%; min-height: 88px; padding: 12px; justify-content: flex-start; text-align: left; border-radius: 16px; font-size: 16px; gap: 12px }
-#options button[aria-pressed=true] { background: var(--mint); border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green) }
-#options small { display: block; font-weight: 450; color: var(--muted); margin-top: 4px }
-#options strong { margin-left: auto; font-size: 14px; white-space: nowrap; color: var(--green) }
-#options svg, #outline svg { width: 48px; height: 48px; padding: 6px; color: var(--green); overflow: visible }
-#options polyline, #outline polyline { stroke: currentColor; fill: none; stroke-width: 7px; stroke-linejoin: round; stroke-linecap: round }
-#options circle, #outline circle { fill: #eea15d; stroke: #593216; stroke-width: 3px }
+#outline svg { width: 48px; height: 48px; padding: 6px; color: var(--green); overflow: visible }
+#outline polyline { stroke: currentColor; fill: none; stroke-width: 7px; stroke-linejoin: round; stroke-linecap: round }
+#outline circle { fill: #eea15d; stroke: #593216; stroke-width: 3px }
 .summary { border-top: 1px solid var(--line); padding-top: 18px }
 .summary p { font-size: 14px; color: var(--muted) }
 .total { color: var(--green); font-weight: 700; font-size: 20px; margin: 4px 0 }
@@ -126,7 +121,6 @@ footer { margin: 24px 0 calc(24px + env(safe-area-inset-bottom)); text-align: ce
   .metrics { order: 3; justify-content: space-between; width: 100%; padding-top: 12px; border-top: 1px solid #71907444 }
   .workspace { gap: 16px; grid-template-columns: 344px minmax(0, 1fr) }
   .planner { padding: 16px }
-  #options button { gap: 8px; padding: 10px; font-size: 15px }
 }
 @media (max-width: 760px) {
   .wrap { width: min(100% - 32px, 600px) }
@@ -149,8 +143,6 @@ footer { margin: 24px 0 calc(24px + env(safe-area-inset-bottom)); text-align: ce
   .metrics > div > span { font-size: 13px; gap: 4px }
   .metrics b { font-size: 17px }
   .workspace { grid-template-columns: 100%; margin-top: 16px }
-  #options { margin: 12px 0 16px; gap: 8px }
-  #options button { min-height: 68px }
   .summary { display: grid; grid-template-columns: 1fr auto; align-items: center; padding-top: 12px }
   .total { font-size: 16px }
   .total strong { font-size: 32px }
@@ -161,8 +153,7 @@ footer { margin: 24px 0 calc(24px + env(safe-area-inset-bottom)); text-align: ce
 @media (max-width: 400px) {
   .locations select { padding-left: 12px; padding-right: 28px; font-size: 14px }
   .locations .select svg:first-child, .metrics svg:not(.leaflet-zoom-animated) { display: none }
-  #options svg { width: 36px }
-  #options strong, .summary p { font-size: 13px }
+  .summary p { font-size: 13px }
   #copy { padding: 0 10px }
 }
 @media (prefers-color-scheme: dark) {

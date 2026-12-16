@@ -32,23 +32,12 @@ def check_browser(url):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.on("request", lambda request: urls.append(request.url))
         page.goto(url)
-        expect(page.locator("#name")).to_have_text("中興湖環湖步道")
+        expect(page.locator("#pick")).to_be_enabled()
         expect(page.locator("#forecast a")).to_be_visible(timeout=20000)
         expect(page.locator("#map .leaflet-tile-loaded").first).to_be_visible(timeout=15000)
-        expect(page.locator("#map .leaflet-overlay-pane path")).to_have_count(3)
+        expect(page.locator("#options")).to_have_count(0)
         page.wait_for_timeout(500)
         snapshot(page, "desktop")
-        page.locator("#distance").select_option("3")
-        expect(page.locator("#total")).to_have_text("3.072")
-        page.locator("#options button").nth(1).click()
-        expect(page.locator("#name")).to_have_text("興大園道折返")
-        page.locator("#copy").click()
-        expect(page.locator("#copy-status")).to_have_text("已複製路線資訊")
-        assert "興大園道折返" in page.evaluate("window.copiedRoute")
-        assert page.evaluate("window.plan.nutrition") == {
-            "occasion": "before_run",
-            "distance_km": 2.371,
-        }
         page.locator("#pick").click()
         page.locator("#map").click(position={"x": 200, "y": 150})
         pin = page.locator(".pin-icon").bounding_box()
@@ -61,7 +50,6 @@ def check_browser(url):
         page.locator("#confirm-pin").click()
         expect(page.locator("#pin-status")).to_contain_text("自訂出發點")
         assert page.evaluate("window.outdoor.location.source") == "map_pin"
-        assert page.evaluate("window.outdoor.candidates[0].straight_line_to_start_m") >= 0
         assert page.evaluate("window.outdoor.requested_distance_km") == 3
         page.locator("#plan-run").click()
         expect(page.locator("#plan-status")).to_contain_text("已顯示本次動態路線", timeout=60000)
@@ -80,7 +68,7 @@ def check_browser(url):
         assert page.evaluate("window.outdoor.location.source") == "manual_area"
         page.locator("#locate").click()
         expect(page.locator("#area")).to_have_value("kangqiao")
-        expect(page.locator("#name")).to_have_text("康橋西岸環線")
+        expect(page.locator("#pick")).to_be_enabled()
         page.wait_for_timeout(500)
         snapshot(page, "river")
         page.locator("#time").select_option(index=2)
@@ -91,7 +79,7 @@ def check_browser(url):
         assert all("lat=" not in u and "lon=" not in u for u in urls if "/api/v1/" in u)
         page.set_viewport_size({"width": 390, "height": 844})
         page.locator("#area").select_option("nchu")
-        expect(page.locator("#name")).to_have_text("中興湖環湖步道")
+        expect(page.locator("#pick")).to_be_enabled()
         page.wait_for_timeout(800)
         snapshot(page, "mobile")
         for width in (320, 375, 760, 768, 1024, 1280):
@@ -105,14 +93,13 @@ def check_browser(url):
           value: {getCurrentPosition: (_, fail) => fail({code: 1})}
         })""")
         page.reload()
-        expect(page.locator("#outline svg")).to_be_visible()
+        expect(page.locator("#map-status")).to_contain_text("底圖無法載入")
         expect(page.locator("#condition")).to_contain_text("無法使用")
         page.locator("#locate").click()
         expect(page.locator("#location-status")).to_contain_text("未授權")
         page.locator("#area").select_option("kangqiao")
-        expect(page.locator("#name")).to_have_text("康橋西岸環線")
-        page.locator("#options button").nth(1).click()
-        expect(page.locator("#total")).to_have_text("1.056")
+        expect(page.locator("#area")).to_have_value("kangqiao")
+        assert all("/api/v1/routes?" not in request_url for request_url in urls)
         assert not errors, errors
         browser.close()
 

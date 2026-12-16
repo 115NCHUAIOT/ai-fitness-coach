@@ -72,19 +72,7 @@
           <small>按下後會以出發點查詢 Open-Meteo 當下天氣，並將座標送至 Valhalla 計算步行路線。</small>
           <p id="plan-status" role="status"></p>
         </div>
-        <div class="row">
-          <b>興大參考路線</b>
-          <label class="select small">
-            <select id="distance" aria-label="興大參考路線距離">
-              <option value="">單次距離</option><option value="1">目標 1 km</option>
-              <option value="3">目標 3 km</option><option value="5">目標 5 km</option>
-              <option value="10">目標 10 km</option>
-            </select>
-            <svg aria-hidden="true"><use href="/icons.svg#ChevronDown"/></svg>
-          </label>
-        </div>
-        <div id="options"></div>
-        <div class="summary">
+        <div class="summary" hidden>
           <p>預計總距離</p>
           <div class="total"><strong id="total"></strong> km</div>
           <p id="repeats"></p>
@@ -106,7 +94,7 @@
           <button id="fit" title="顯示完整路線" aria-label="顯示完整路線"><svg aria-hidden="true"><use href="/icons.svg#Maximize2"/></svg></button>
           <div id="map-status" role="status"></div>
         </div>
-        <div class="details">
+        <div class="details" hidden>
           <h2 id="name"></h2>
           <p class="start"><svg aria-hidden="true"><use href="/icons.svg#Flag"/></svg><span id="start"></span></p>
           <p id="directions"></p>

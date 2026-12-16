@@ -71,10 +71,6 @@ class Page(BaseModel):
     limit: int = Field(20, ge=1, le=100)
 
 
-class RouteQuery(Location, Page):
-    distance_km: float | None = Field(None, gt=0, le=100)
-
-
 class Line(BaseModel):
     type: Literal["LineString"]
     coordinates: list[tuple[float, float]] = Field(min_length=3)
@@ -95,18 +91,6 @@ class Route(BaseModel):
     verification: str
     distance_m: int = Field(gt=0)
     geojson: Line
-
-
-class Candidate(Route):
-    laps: int
-    distance_km: float  # full planned distance, including all repetitions
-
-
-class Routes(BaseModel):
-    area: Area
-    items: list[Candidate]
-    next_cursor: int | None
-    retrieved_at: AwareDatetime
 
 
 def segment_m(a, b):
@@ -143,27 +127,3 @@ def get_route(route_id: str) -> Route:
     if route_id not in ROUTES:
         raise LookupProblem("ROUTE_NOT_FOUND", "找不到已核對的路線。", 404)
     return ROUTES[route_id]
-
-
-def find_running_routes(query: RouteQuery) -> Routes:
-    now = datetime.now(TAIPEI)
-    area = query.resolve(now)
-    candidates = []
-    for route in ROUTES.values():
-        if route.area_id != area.area_id:
-            continue
-        # Prefer whole repetitions so the route always ends at its marked start.
-        laps = round((query.distance_km or 0) * 1000 / route.distance_m)
-        laps = max(1, min(laps, 100_000 // route.distance_m))
-        candidates.append(
-            Candidate(**route.model_dump(), laps=laps, distance_km=route.distance_m * laps / 1000)
-        )
-    if query.distance_km:
-        candidates.sort(key=lambda r: (abs(r.distance_km - query.distance_km), r.laps))
-    end = query.cursor + query.limit
-    return Routes(
-        area=area,
-        items=candidates[query.cursor : end],
-        retrieved_at=now,
-        next_cursor=end if end < len(candidates) else None,
-    )

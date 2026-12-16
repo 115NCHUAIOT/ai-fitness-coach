@@ -1,37 +1,24 @@
-import { areaAt, locate, mealPreview, query } from "../api/outdoors.js";
-import { clearPin, drawMap, outline, showDevice } from "./map.js";
+import { areaAt, locate, query } from "../api/outdoors.js";
+import { clearPin, drawMap, initializeMap, showDevice } from "./map.js";
 
 const $ = id => document.getElementById(id);
-const area = $("area"), time = $("time"), distance = $("distance");
+const area = $("area"), time = $("time");
 const format = options => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", ...options });
 const stamp = format({ month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const clock = format({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const hour = 3600000;
-let areas, tileURL, selected, routeRequest, forecastRequest, locationAttempt = 0;
+let areas, tileURL, selected, forecastRequest, locationAttempt = 0;
 
-let watch = null, weatherData = null, weatherState = "loading", candidateRoutes = null;
+let watch = null, weatherData = null, weatherState = "loading";
 let originPoint = null;
 let locationSource = "manual_area", locationArea = null, locationTime = null;
-
-function startDistance(start) {
-  if (!originPoint) return null;
-  const radians = Math.PI / 180;
-  const [lat, lon] = originPoint;
-  const [startLon, startLat] = start;
-  const h = Math.sin((startLat - lat) * radians / 2) ** 2 +
-    Math.cos(lat * radians) * Math.cos(startLat * radians) * Math.sin((startLon - lon) * radians / 2) ** 2;
-  return Math.round(12742017.6 * Math.asin(Math.sqrt(Math.min(1, h))));
-}
 
 function publishContext() {
   document.dispatchEvent(new CustomEvent("pace:outdoor-context", {detail: {
     location: {area_id: locationArea, source: locationSource, captured_at: locationTime},
-    preview_area_id: area.value, requested_distance_km: Number(distance.value) || null,
+    preview_area_id: area.value, requested_distance_km: $("plan-km").valueAsNumber || null,
     departure_at: time.value || null, weather_status: locationArea ? weatherState : "unsupported",
     weather: locationArea ? weatherData : null,
-    candidates: locationArea ? candidateRoutes?.map(({start_point, ...candidate}) => ({
-      ...candidate, straight_line_to_start_m: startDistance(start_point)
-    })) ?? null : [],
   }}));
 }
 
@@ -122,7 +109,7 @@ function repetitions(r) {
 function selectRoute(route) {
   cancelPlanning();
   selected = route;
-  for (const el of $("options").children) el.setAttribute("aria-pressed", el.dataset.id === route.route_id);
+  document.querySelector(".summary").hidden = document.querySelector(".details").hidden = false;
   $("total").textContent = route.distance_km;
   $("repeats").textContent = repetitions(route);
   $("name").textContent = route.name;
@@ -135,15 +122,7 @@ function selectRoute(route) {
   $("copy-status").textContent = "";
   $("manual-copy").hidden = true;
   drawMap(route, tileURL);
-  // The host coach can consume the preview, without exposing a nutrition token.
-  if (route.dynamic) {
-    document.dispatchEvent(new CustomEvent("pace:dynamic-plan", {detail: route.plan}));
-    return;
-  }
-  document.dispatchEvent(new CustomEvent("pace:route-selected", {detail: {
-    route_id: route.route_id, area_id: route.area_id, laps: route.laps,
-    nutrition: mealPreview(route),
-  }}));
+  document.dispatchEvent(new CustomEvent("pace:dynamic-plan", {detail: route.plan}));
 }
 
 let planRequest = null;
@@ -202,52 +181,7 @@ $("plan-run").onclick = async () => {
     }
   }
 };
-$("plan-km").oninput = cancelPlanning;
-
-function routeButton(route) {
-  const button = document.createElement("button");
-  button.dataset.id = route.route_id;
-  const description = document.createElement("span");
-  const name = document.createElement("b");
-  name.textContent = route.name;
-  const info = document.createElement("small");
-  info.textContent = distance.value ? repetitions(route) : (route.kind === "loop" ? "環狀路線" : "原路折返");
-  description.append(name, info);
-  const km = document.createElement("strong");
-  km.textContent = route.distance_km + " km";
-  button.append(outline(route), description, km);
-  button.onclick = () => selectRoute(route);
-  return button;
-}
-
-async function loadRoutes() {
-  cancelPlanning();
-  candidateRoutes = null;
-  publishContext();
-  routeRequest?.abort();
-  const { signal } = routeRequest = new AbortController();
-  const params = {area_id: area.value};
-  if (distance.value) params.distance_km = distance.value;
-  $("workspace").hidden = $("load-error").hidden = true;
-  try {
-    const { items } = await query("routes", params, signal);
-    if (signal.aborted) return;
-    if (!items.length) throw new Error("empty");
-    $("options").replaceChildren(...items.map(routeButton));
-    $("workspace").hidden = false;
-    selectRoute(items[0]);
-    candidateRoutes = items.map(({route_id, name, start, distance_m, laps, distance_km,
-      restrictions, verified_at, source_url, geojson}) => ({route_id, name, start, start_point: geojson.coordinates[0], distance_m, laps,
-      distance_km, restrictions, verified_at, source_url}));
-    publishContext();
-  } catch {
-    if (!signal.aborted) {
-      candidateRoutes = [];
-      publishContext();
-      showError("暫時無法顯示這個區域的路線。");
-    }
-  }
-}
+$("plan-km").oninput = () => { cancelPlanning(); publishContext(); };
 
 function showError(message) {
   $("load-error").hidden = false;
@@ -255,10 +189,14 @@ function showError(message) {
 }
 
 function changeArea(message = "") {
-  candidateRoutes = null;
+  cancelPlanning();
+  selected = null;
+  document.querySelector(".summary").hidden = document.querySelector(".details").hidden = true;
+  $("workspace").hidden = false;
+  const previewArea = areas.find(item => item.area_id === area.value);
+  initializeMap([previewArea.lat, previewArea.lon], tileURL);
   $("location-status").textContent = message;
   loadWeather();
-  loadRoutes();
 }
 
 function setLocation(source, found, message, timestamp = null) {
@@ -354,7 +292,7 @@ document.addEventListener("pace:pin-confirmed", ({detail: point}) => {
   originPoint = [point.lat, point.lng];
   const found = areaAt(areas, point.lat, point.lng);
   const message = found ? "已設定出發點，附近路線屬於" + found.name + "。"
-    : "已設定出發點，可按「請教練規劃路線」。下方參考路線屬於原選區。";
+    : "已設定出發點，可按「請教練規劃路線」。";
   $("pin-status").textContent = "自訂出發點 " + point.lat.toFixed(5) + ", " + point.lng.toFixed(5);
   setLocation("map_pin", found, message, new Date().toISOString());
 });
@@ -404,9 +342,8 @@ area.onchange = () => {
   locationTime = null;
   changeArea();
 };
-distance.onchange = loadRoutes;
 time.onchange = $("refresh").onclick = loadWeather;
-$("retry").onclick = () => areas ? loadRoutes() : init();
+$("retry").onclick = init;
 // Refresh at the hour boundary as well as at the provider cache interval.
 let lastRefresh = Math.floor(Date.now() / 600000);
 setInterval(() => {

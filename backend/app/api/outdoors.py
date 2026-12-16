@@ -23,9 +23,6 @@ from ..services.routes import (
     LookupProblem,
     Page,
     Route,
-    RouteQuery,
-    Routes,
-    find_running_routes,
     get_route,
 )
 from ..services.weather import Weather, WeatherQuery, get_weather
@@ -122,11 +119,6 @@ def list_areas(page: Annotated[Page, Query()]) -> Result[Areas]:
             next_cursor=end if end < len(AREAS) else None,
         )
     )
-
-
-@router.get("/routes")
-def routes(query: Annotated[RouteQuery, Query()]) -> Result[Routes]:
-    return Result(data=find_running_routes(query))
 
 
 @router.get("/routes/{route_id}", responses={404: {"model": ErrorResult}})

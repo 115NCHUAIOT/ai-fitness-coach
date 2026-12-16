@@ -24,7 +24,7 @@
 
 獨立部署你的服務時，只掛入 backend.app.api.outdoors.router。Agent 可在另一個 FastAPI 應用掛入 backend.app.coach.api.router，並將 OUTDOORS_API_BASE_URL 設為你的服務網址。模型金鑰由 Agent 的執行環境管理。獨立展示入口 app.py 將兩個模組掛在同一個程序，Agent 透過 ASGI HTTP transport 呼叫戶外 API。實際拆成兩個服務後，相同 HTTP 契約會透過網路執行。原 POST /api/v1/run-plans/preview 保留為 Agent 的相容入口並標為 deprecated。
 
-動態服務支援路由服務涵蓋區域，畫面下方仍可瀏覽興大參考路線。地圖傳回的事件為 pace:dynamic-plan，detail 含 geojson、distance_m、distance_km、laps、snap_m、route_id、weather、agent、target_km、layout 及 source。這次新增的 dynamic route_id 是該次預覽識別，後續採用需保存並驗證這份預覽。
+動態服務支援路由服務涵蓋區域。頁面載入地圖後，可直接選點並要求 Agent 規劃。地圖傳回的事件為 pace:dynamic-plan，detail 含 geojson、distance_m、distance_km、laps、snap_m、route_id、weather、agent、target_km、layout 及 source。這次新增的 dynamic route_id 是該次預覽識別，後續採用需保存並驗證這份預覽。
 
 ### 模型設定
 
@@ -60,7 +60,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 
 1. 開啟 [慢跑地圖](http://127.0.0.1:8001/)，預設為手動選區「中興大學與興大園道」。換成「興大康橋水岸公園」可查看河濱路線。
 2. 按「定位一次」或「開始即時定位」並授權後，地圖會標出裝置位置與精度範圍。「停止定位」會解除位置監聽。也可以按「地圖選點」，點選地圖或拖曳橘點後按「設為出發點」。瀏覽器須在 localhost、127.0.0.1 或 HTTPS 上使用。拒絕、超時、範圍外或精度不足時，保留原選區並提示改用手動選區。
-3. 選出發時間與目標 3 km。中興湖會顯示 384 m × 8 圈，總計 3.072 km。切換路線後，可複製走法和里程。地圖右上方按鈕可回到完整路線。
+3. 在地圖選擇出發點，輸入目標公里數後按「請教練規劃路線」。取得動態路線後可複製走法與實際里程，地圖右上方按鈕可回到完整路線。
 4. 在 [Swagger](http://127.0.0.1:8001/docs) 查看模型與試用 API。只有公開區域、預報與路線的唯讀展示，沒有登入、寫入資料或代呼叫營養服務。
 
 ### 環境設定
@@ -91,16 +91,15 @@ from backend.app.api.outdoors import router
 app.include_router(router, dependencies=[Depends(require_session)])
 ```
 
-所有 API 都使用 GET。成功回傳 `{"data": ..., "request_id": "..."}`，失敗回傳 `{"error":{"code":"...", "message":"...", "retryable":false}, "request_id":"..."}`。欄位型別以 [OpenAPI](http://127.0.0.1:8001/openapi.json) 為準。清單可傳 `cursor` 和 `limit`，預設每頁 20 筆，上限 100 筆。下一頁使用 `next_cursor`，null 表示已到底。
+天氣與地區查詢使用 GET，當下天氣、動態路由與 Agent 規劃使用 POST。成功回傳 `{"data": ..., "request_id": "..."}`，失敗回傳 `{"error":{"code":"...", "message":"...", "retryable":false}, "request_id":"..."}`。欄位型別以 [OpenAPI](http://127.0.0.1:8001/openapi.json) 為準。清單可傳 `cursor` 和 `limit`，預設每頁 20 筆，上限 100 筆。下一頁使用 `next_cursor`，null 表示已到底。
 
 | 呼叫範例 | 回傳重點 |
 | --- | --- |
 | [GET /api/v1/areas](http://127.0.0.1:8001/api/v1/areas) | `items` 包含 area_id、名稱、區域參考點及 bounds，順序為西、南、東、北，西南含、東北不含。另有 tile_url。 |
 | [GET /api/v1/weather?area_id=nchu](http://127.0.0.1:8001/api/v1/weather?area_id=nchu) | 可另帶 `at`。回傳 condition、temperature_c、apparent_c、rain_pct、rain_period_hours、humidity_pct、wind_mps 與資料時效。 |
-| [GET /api/v1/routes?area_id=nchu&distance_km=3](http://127.0.0.1:8001/api/v1/routes?area_id=nchu&distance_km=3) | items 內含路線詳細資料、建議重複次數 laps 和規劃總里程 distance_km。 |
 | [GET /api/v1/routes/nchu-lake](http://127.0.0.1:8001/api/v1/routes/nchu-lake) | 單次路徑 geojson（LineString，經度在前）、distance_m、起點、走法、限制、核對日期、來源及 OSM way ID。 |
 
-天氣與路線清單的地點參數二選一。
+GET /weather 的地點參數二選一。
 
 - 手動區域 `area_id=nchu` 或 `area_id=kangqiao`。隨附網頁在裝置上比對範圍，只有區域代碼送進 API。
 - 已取得授權的呼叫端也可以傳完整 `lat`、`lon`、`accuracy_m`、`captured_at`。採樣不得早於 5 分鐘前或晚於伺服器時間 30 秒以上，精度需大於 0 且不超過 150 公尺。直接帶座標的呼叫端與反向代理須關閉或遮蔽 query 日誌。
@@ -109,7 +108,6 @@ app.include_router(router, dependencies=[Depends(require_session)])
 
 - 有效區間為 `[valid_at, valid_until)`。氣象署降雨採所在 3 小時區段，Open-Meteo 的降雨及天氣代碼使用該小時結束時的資料。零降雨與缺值不同，`missing_fields` 列出缺少的欄位。
 - 同程序按區域及來源快取整份預報 10 分鐘，查詢失敗後等 30 秒才重試該來源。更新失敗時最多沿用取得未滿 1 小時且涵蓋指定時段的資料。請一併顯示 `source`、`retrieved_at`、`cached`、`stale`、`fallback`。
-- `distance_km` 查詢值大於 0 且不超過 100。省略時為一圈或一趟完整往返。指定後取各路線最接近目標的整數圈／趟，依總距離差排序，總里程上限 100 km。起點與使用者之間的移動距離不計入。
 
 | 錯誤 | 呼叫端處理 |
 | --- | --- |
@@ -120,7 +118,7 @@ app.include_router(router, dependencies=[Depends(require_session)])
 
 ### 教練如何取得環境與路線資料
 
-同頁的教練介面可在載入戶外模組前訂閱 `pace:outdoor-context`。每次選點、選區、調整距離、收到預報或路線時，事件會提供當次完整快照。教練在使用者要求規劃時讀取最新快照。
+同頁的教練介面可在載入戶外模組前訂閱 `pace:outdoor-context`。每次選點、選區、調整距離、收到預報時，事件會提供當次完整快照。教練在使用者要求規劃時讀取最新快照。
 
 ```js
 let outdoors;
@@ -130,35 +128,13 @@ document.addEventListener("pace:outdoor-context", event => { outdoors = event.de
 | 欄位 | 意義 |
 | --- | --- |
 | location | 經裝置比對的 area_id、來源 manual_area / map_pin / once / live 及採樣或選點時間。區域無法確認時 area_id 為 null。 |
-| requested_distance_km、departure_at | 使用者的目標公里數與出發時間。null 分別代表單次路線與現在。 |
+| requested_distance_km、departure_at | 使用者的目標公里數與出發時間。距離讀取目標公里數欄位，出發時間 null 代表現在。 |
 | weather、weather_status | 出發時段的區域預報、來源、有效時間及缺值。狀態為 loading、ready、unavailable 或 unsupported。 |
-| candidates | 已核對的候選 route_id、名稱、起點、限制、來源、單次公尺數、圈數及總公里數。straight_line_to_start_m 是出發點至路線起點的直線距離，手動選區時為 null。清單載入中為 null。 |
-| preview_area_id | 目前畫面展示的區域。位置超出範圍時，事件回傳空候選與空預報。 |
+| preview_area_id | 目前畫面展示的區域。位置超出範圍時，事件中的區域預報為 null。 |
 
-戶外模組提供候選與資料時效。教練可依天氣、距離偏好、到起點的距離與路線限制說明選擇，最後以 route_id 向主後端核對。精確座標只用於本機地圖和距離計算。處理來自瀏覽器的快照時，主後端可依 area_id 及出發時間重新查詢下列 services。實際模型呼叫由主站教練層負責。
+動態規劃由前端呼叫 Agent API。pace:outdoor-context 提供畫面位置與預報摘要，pace:dynamic-plan 事件提供本次規劃的實際路線與總里程。與營養模組整合時，採用本次規劃回傳的 distance_km 並依情境設定 occasion。
 
-### 教練工具與營養預覽
-
-程序內直接呼叫同步 service。非同步 Agent 可用 `asyncio.to_thread` 執行會等待外部網路的 `get_weather`。輸入及輸出模型可用 `model_json_schema()` 取得結構。
-
-```python
-from backend.app.services.routes import RouteQuery, find_running_routes, get_route
-from backend.app.services.weather import WeatherQuery, get_weather
-
-forecast = get_weather(WeatherQuery(area_id="nchu"))
-options = find_running_routes(RouteQuery(area_id="nchu", distance_km=3))
-chosen = options.items[0]  # 示範第一筆，實際要對應使用者選擇
-route = get_route(chosen.route_id)
-preview = {"occasion": "before_run", "distance_km": route.distance_m * chosen.laps / 1000}
-```
-
-頁面首次顯示候選和切換路線時會送出 `document` 的 `pace:route-selected` 事件，`event.detail` 範例如下。
-
-```json
-{"route_id":"nchu-lake","area_id":"nchu","laps":8,"nutrition":{"occasion":"before_run","distance_km":3.072}}
-```
-
-此事件只代表預覽。教練層應以後端候選重新核對 route_id、area_id 及 laps，將 `nutrition` 的兩個欄位送到[營養模組](https://github.com/115NCHUAIOT/ai-fitness-nutrition/blob/main/INTEGRATION.md)的 `POST /api/meal-plans/preview`。跑完依實際情境改傳 `after_run`，有確認里程時優先用實際值。營養 token 留在伺服器，保存菜單仍需使用者確認。本頁不呼叫保存端點。
+GET /api/v1/routes 固定清單端點已移除。GET /api/v1/routes/{route_id} 仍提供既有固定路線的單筆資料，動態規劃使用 POST /api/v1/routes/plan。
 
 ## 路線核對與授權
 
