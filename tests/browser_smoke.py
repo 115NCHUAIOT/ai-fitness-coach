@@ -134,6 +134,68 @@ def check_module_reuse(page):
     }""")
 
 
+def check_gps_distance_measurement(page, context):
+    """Exercise the pure distance filter and the real page using simulated positions."""
+    page.evaluate("""async () => {
+        const {createGpsDistanceTracker, gpsDistanceMeters} = await import("/src/modules/gps-distance.js");
+        const originalNow = Date.now;
+        const start = originalNow();
+        let now = start;
+        Date.now = () => now;
+        try {
+            const tracker = createGpsDistanceTracker();
+            tracker.start();
+            const make = (latitude, seconds, accuracy = 5) => {
+                now = start + seconds * 1000;
+                return {coords:{latitude,longitude:120.6743,accuracy},timestamp:now};
+            };
+            const a = tracker.append(make(24.1211,0));
+            if (!a.accepted || a.distance_m !== 0) throw Error("GPS anchor");
+            const jitter = tracker.append(make(24.12111,1));
+            if (jitter.accepted || jitter.distance_m !== 0) throw Error("GPS stationary drift");
+            const move = tracker.append(make(24.1214,7));
+            if (!move.accepted || Math.abs(move.distance_m - gpsDistanceMeters([24.1211,120.6743],[24.1214,120.6743])) > .2) throw Error("GPS distance");
+            const jump = tracker.append(make(24.13,8));
+            if (jump.reason !== "speed" || jump.distance_m !== move.distance_m) throw Error("GPS jump");
+            const poor = tracker.append(make(24.1215,9,60));
+            if (poor.reason !== "accuracy" || poor.distance_m !== move.distance_m) throw Error("GPS accuracy");
+            const duplicate = tracker.append(make(24.1215,9));
+            if (duplicate.reason !== "duplicate") throw Error("duplicate timestamp");
+            const move2 = tracker.append(make(24.1217,14));
+            if (move2.distance_m < 66 || move2.distance_m > 67) throw Error("cumulative GPS distance");
+            const gap = tracker.append(make(24.122,50));
+            if (gap.segments.length !== 2 || gap.distance_m !== move2.distance_m) throw Error("GPS gap");
+            tracker.stop();
+            tracker.start();
+            const resume = tracker.append(make(24.1225,51));
+            if (resume.segments.length !== 3 || resume.distance_m !== move2.distance_m) throw Error("pause/resume distance");
+            tracker.reset();
+            if (tracker.snapshot().distance_m !== 0 || tracker.snapshot().segments.length) throw Error("GPS reset");
+        } finally {
+            Date.now = originalNow;
+        }
+    }""")
+
+    context.set_geolocation({"latitude": 24.1211, "longitude": 120.6743, "accuracy": 5})
+    page.locator("#gps-distance-start").click()
+    expect(page.locator("#gps-distance-status")).to_contain_text("定位已就緒")
+    expect(page.locator("#gps-distance-meters")).to_have_text("0")
+    page.wait_for_timeout(3500)
+    context.set_geolocation({"latitude": 24.12129, "longitude": 120.67436, "accuracy": 5})
+    expect(page.locator("#gps-distance-status")).to_contain_text("GPS 測距中")
+    expect(page.locator("#gps-distance-meters")).to_have_text("22")
+    expect(page.locator("#map .gps-track")).to_be_visible()
+    expect(page.locator(".running-route")).to_be_visible()
+    page.locator("#gps-distance-stop").click()
+    context.set_geolocation({"latitude": 24.1217, "longitude": 120.6743, "accuracy": 5})
+    expect(page.locator("#gps-distance-meters")).to_have_text("22")
+    page.locator("#gps-distance-reset").click()
+    expect(page.locator("#gps-distance-meters")).to_have_text("0")
+    expect(page.locator("#map .gps-track")).to_have_count(0)
+    expect(page.locator(".running-route")).to_be_visible()
+    context.set_geolocation({"latitude": 24.1171, "longitude": 120.6741, "accuracy": 25})
+
+
 def check_route_preview(page):
     page.evaluate("""async () => {
         const {createRoutePreview} = await import("/src/modules/route-preview.js");
@@ -232,6 +294,7 @@ def check_browser(url):
         context.set_geolocation({"latitude": 24.1171, "longitude": 120.6741, "accuracy": 25})
         expect(page.locator(".device-position")).to_have_count(0)
         expect(page.locator(".running-route")).to_be_visible()
+        check_gps_distance_measurement(page, context)
         page.locator("#locate").click()
         expect(page.locator("#area")).to_have_value("kangqiao")
         expect(page.locator("#pick")).to_be_enabled()

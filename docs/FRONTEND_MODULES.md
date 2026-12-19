@@ -31,6 +31,7 @@ Render 地圖示範服務使用 `backend.app.frontend_app:app`，同網域代理
 | web/src/api/facilities.js | 附近設施查詢 |
 | web/src/modules/route-preview.js | Agent 回傳路線的可展開詳細地圖 |
 | web/src/modules/run-recorder.js | GPS 位置監聽、排隊傳送及跑步紀錄 UI 介面 |
+| web/src/modules/gps-distance.js | 裝置端距離計算、定位品質與速度過濾、分段軌跡 |
 | web/src/modules/running-map.css | 地圖及設施標記樣式 |
 | web/src/modules/route-preview.css | 詳細路線預覽樣式 |
 
@@ -118,6 +119,29 @@ document.querySelector("#coach-plan").append(createRoutePreview(candidate));
 展開時載入底圖、路線及沿途圖示，可搜尋附近設施、回到完整路線。收合時釋放地圖與未完成請求，底圖失敗時使用路線輪廓。此元件只使用既有路線資料。
 
 ## GPS 實際跑步紀錄
+
+### 雲端地圖的 GPS 測距測試
+
+從 [雲端慢跑地圖](https://pace-weather-map.onrender.com/) 登入後，按 **開始測距**。當畫面顯示定位已就緒，就可以攜手機在戶外走動。畫面顯示累積實際移動距離（公尺）、目前 GPS 誤差及紫色軌跡。按停止測距可保留結果並暫停監聽，繼續測距時會開始新的軌跡段，按歸零清除結果。測試距離資料保存在當前頁面的記憶體，移動的 GPS 點無須上傳至服務。
+
+計算使用 Haversine 地表距離加總，依 PACE 既有跑步 GPS 紀錄的取樣限制，精度大於 35 公尺、重複或無效時間戳、異常高速跳點及小幅定位抖動不計入。超過 30 秒的定位中斷會開始新軌跡段，避免將失去訊號時的直線距離算進總距離。實際測試建議保持頁面在前景並在戶外移動足夠距離。
+
+其他前端可以匯入純計算模組，使用已授權的 GPS 樣本：
+
+```js
+import {createGpsDistanceTracker} from "/src/modules/outdoors.js";
+
+const measurement = createGpsDistanceTracker();
+measurement.start();
+// 在 createLocationTracker 的定位成功 callback 中更新
+function onGpsFix(position) {
+  const data = measurement.append(position);
+  map.drawTrack(data.segments);
+  // data.distance_m 為累積公尺，data.accuracy_m 為 GPS 誤差
+}
+```
+
+### 正式運動紀錄整合
 
 地圖的 `map.drawTrack(segments)` 接受獨立軌跡段陣列，座標格式為 [緯度, 經度]。暫停前後分成不同 segment 可避免畫出錯誤直線。
 

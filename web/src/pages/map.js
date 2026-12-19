@@ -99,3 +99,7 @@ export function drawMap(route, url) {
   fit.hidden = false;
   map.drawRoute(route);
 }
+
+export function drawGpsTrack(segments) {
+  if (map && fallback.hidden) map.drawTrack(segments);
+}

@@ -81,6 +81,17 @@ header { border-bottom: 1px solid var(--line); background: var(--card) }
 
 .workspace { display: grid; grid-template-columns: minmax(360px, 34%) minmax(0, 1fr); gap: 24px; margin-top: 24px; align-items: start }
 .planner, .map-card { border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); overflow: hidden }
+.gps-distance-panel { padding: 16px; border-block: 1px solid var(--line); background: var(--paper); }
+.gps-distance-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+.gps-distance-heading h2 { font-size: 15px; }
+.gps-distance-meter { font-size: 14px; color: var(--green); }
+.gps-distance-meter strong { font-size: 36px; line-height: 1.2; letter-spacing: -.035em; }
+.gps-distance-quality { text-align: right; white-space: nowrap; }
+.gps-distance-quality span { display: block; font-size: 12px; color: var(--muted); }
+.gps-distance-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.gps-distance-actions button { padding-inline: 12px; font-size: 14px; }
+#gps-distance-start { color: white; background: #007650; border-color: #007650; }
+#gps-distance-status { color: var(--muted); font-size: 12px; margin-top: 8px; min-height: 1.6em; }
 .planner { padding: 20px }
 .small select { padding-left: 16px; font-size: 14px }
 #outline svg { width: 48px; height: 48px; padding: 6px; color: var(--green); overflow: visible }

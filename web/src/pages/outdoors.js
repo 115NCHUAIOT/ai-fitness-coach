@@ -1,6 +1,7 @@
 import { areaAt, locate, query, planRoute, weatherAtPosition, supportsLocalPosition, createLocationTracker, validFix }
   from "../modules/outdoors.js?v=autolocation1";
-import { clearPin, drawMap, initializeMap, showDevice, showRouteFacilities } from "./map.js?v=autolocation1";
+import { clearPin, drawMap, initializeMap, showDevice, showRouteFacilities, drawGpsTrack } from "./map.js?v=gps-distance1";
+import { setupGpsDistance } from "./gps-distance.js?v=gps-distance1";
 
 const $ = id => document.getElementById(id);
 const area = $("area"), time = $("time");
@@ -248,6 +249,7 @@ function setLocation(source, found, message, timestamp = null) {
 }
 
 function stopDevice() {
+  gpsTest.stop();
   lookupSerial++;
   tracker.stopTracking();
   $("windows-locate").disabled = false;
@@ -371,6 +373,20 @@ function toggleRouteTracking() {
     }[error.code] || "暫時無法取得位置。";
   });
 }
+
+const gpsTest = setupGpsDistance({
+  tracker,
+  beforeStart: stopDevice,
+  onPosition(position, center) {
+    const {latitude, longitude, accuracy} = position.coords;
+    showDevice([latitude, longitude], accuracy, center);
+  },
+  onTrack: drawGpsTrack,
+  onActive(active) {
+    $("locate").disabled = $("live").disabled = $("windows-locate").disabled = active;
+    $("location-status").textContent = active ? "GPS 測距中，請保持地圖頁開啟。" : "GPS 測距已停止。";
+  },
+});
 
 $("locate").onclick = () => deviceLookup(false);
 $("windows-locate").onclick = () => deviceLookup(false, true);
