@@ -7,7 +7,7 @@
 
 ## 天氣、定位與地圖路線
 
-組員可直接使用 [Render 雲端 Swagger API](https://pace-weather-route.onrender.com/docs)，在 Authorize 輸入團隊測試 Token 後呼叫戶外工具。完整契約請見 [Agent 串接指南](docs/AGENT_INTEGRATION.md)。
+組員可直接使用 [Render 雲端慢跑地圖](https://pace-weather-map.onrender.com/) 輸入團隊測試 Token 登入，體驗定位、地圖及路線規劃。亦可開啟 [雲端 Swagger API](https://pace-weather-route.onrender.com/docs)，在 Authorize 輸入同一 Token 呼叫戶外工具。完整契約請見 [Agent 串接指南](docs/AGENT_INTEGRATION.md)。
 
 Windows 在專案根目錄執行 `.\start-local.cmd`，開啟 [慢跑地圖](http://127.0.0.1:8001/) 或 [API 文件](http://127.0.0.1:8001/docs)。可自動定位、追蹤裝置位置、查詢出發時段天氣、規劃慢跑路線、比較地形和沿途設施，以及顯示附近的公廁與便利商店。
 

@@ -4,6 +4,8 @@
 
 ## 雲端測試頁
 
+測試網址：[PACE 雲端慢跑地圖](https://pace-weather-map.onrender.com/)。開啟後輸入團隊測試 Token、允許瀏覽器定位，即可使用慢跑地圖。手機可直接使用 Chrome 或 Safari 開啟此 HTTPS 網址。
+
 Render 地圖示範服務使用 `backend.app.frontend_app:app`，同網域代理已部署的戶外工具 API，以 HTTPS 提供地圖、定位、路線與附近設施。開啟測試頁後，輸入與 Swagger 相同的團隊 Bearer Token 即可登入；瀏覽器透過有效期 12 小時的 HttpOnly 工作階段 Cookie 使用既有 `/api/v1/` 路徑。後端代理把 Bearer Token 加入對戶外服務的請求。前端模組和 JS 檔案不需包含 API 金鑰。
 
 | Render 設定 | 值 |
