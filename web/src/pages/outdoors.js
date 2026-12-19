@@ -445,6 +445,7 @@ async function init() {
     changeArea();
     supportsLocalPosition().then(enabled => { $("windows-locate").hidden = !enabled; });
     deviceLookup(false, false, true);
+    $("gps-distance-start").disabled = false;
   } catch {
     $("condition").textContent = "未取得區域";
     showError("區域載入失敗，請檢查連線。");
