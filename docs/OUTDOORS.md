@@ -45,7 +45,7 @@ ROUTE_AGENT_MODEL 留空時，畫面會顯示「規則式教練」並依天氣�
 
 戶外服務使用 VALHALLA_BASE_URL 設定路由服務網址，預設為 https://valhalla1.openstreetmap.de。Valhalla 採公共測試服務，帶 X-Client-Id，最多嘗試三次並間隔一秒。正式公開服務可改用自架 Valhalla。路線會吸附至附近步行道路，起點距離須在 100 公尺內，路徑終點距起點 15 公尺內，總里程誤差最多 25%，實際值如實呈現。沒有合適路徑時回傳錯誤。環線可能包含重疊路段，通行狀態以現場標示為準。
 
-Open-Meteo 接收取至小數點後兩位的出發座標，Valhalla 接收精確座標。模型只接收目標公里數與天氣。一次規劃的天氣與路徑都由後端查詢。這些依賴逾時或回傳無效資料時，頁面顯示錯誤並保留上次預覽。
+Open-Meteo 接收取至小數點後兩位的出發座標，Valhalla 接收精確座標。Open-Meteo 天氣無法使用時，改由 [MET Norway Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation) 提供逐時預報並標示來源。海拔資料無法取得時改查 [Open Topo Data Mapzen](https://www.opentopodata.org/datasets/mapzen/)。模型只接收目標公里數與天氣。一次規劃的天氣與路徑都由後端查詢。這些依賴逾時或回傳無效資料時，頁面顯示錯誤並保留上次預覽。
 
 ## 本機展示
 

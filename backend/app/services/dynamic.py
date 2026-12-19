@@ -10,6 +10,8 @@ import httpx
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from ..integrations.forecast import METEO, WMO
+from ..integrations.open_meteo import get_open_meteo
+from ..integrations.weather_fallback import met_norway_weather
 from .routes import Line, LookupProblem, segment_m
 from .route_profile import candidate_score, enrich_candidates
 
@@ -48,7 +50,7 @@ def forecast_weather(req):
         raise LookupProblem("FORECAST_RANGE", "請選擇未來 48 小時內的出發時間。")
     hour = int(at.timestamp()) // 3600 * 3600
     try:
-        response = httpx.get(
+        response = get_open_meteo(
             METEO,
             params={
                 "latitude": round(req.lat, 2),
@@ -59,7 +61,6 @@ def forecast_weather(req):
             },
             timeout=8,
         )
-        response.raise_for_status()
         data = response.json()["hourly"]
         i = data["time"].index(hour)
         t, p = float(data["temperature_2m"][i]), float(data["precipitation"][i])
@@ -80,14 +81,17 @@ def forecast_weather(req):
         IndexError,
         AttributeError,
     ):
-        raise LookupProblem(
-            "WEATHER_UNAVAILABLE", "暫時無法取得指定時段預報。", 503
-        ) from None
+        try:
+            return met_norway_weather(req.lat, req.lon, at)
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError):
+            raise LookupProblem(
+                "WEATHER_UNAVAILABLE", "暫時無法取得指定時段預報。", 503
+            ) from None
 
 
 def current_weather(req):
     try:
-        response = httpx.get(
+        response = get_open_meteo(
             METEO,
             params={
                 "latitude": round(req.lat, 2),
@@ -97,7 +101,6 @@ def current_weather(req):
             },
             timeout=8,
         )
-        response.raise_for_status()
         data = response.json()["current"]
         stamp = datetime.fromtimestamp(data["time"], UTC)
         temp, rain = float(data["temperature_2m"]), float(data["precipitation"])
@@ -114,10 +117,13 @@ def current_weather(req):
             "precipitation_mm": rain,
             "condition": WMO[data["weather_code"]],
         }
-    except (httpx.HTTPError, KeyError, ValueError, OverflowError, TypeError, OSError):
-        raise LookupProblem(
-            "WEATHER_UNAVAILABLE", "出發點的當下天氣暫時無法取得，請稍後重試。", 503
-        ) from None
+    except (httpx.HTTPError, KeyError, ValueError, OverflowError, TypeError, OSError, AttributeError):
+        try:
+            return met_norway_weather(req.lat, req.lon, datetime.now(UTC), current=True)
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError):
+            raise LookupProblem(
+                "WEATHER_UNAVAILABLE", "出發點的當下天氣暫時無法取得，請稍後重試。", 503
+            ) from None
 
 
 def waypoint(req, radius_m, bearing):

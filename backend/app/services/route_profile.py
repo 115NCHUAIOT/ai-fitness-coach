@@ -1,13 +1,10 @@
 """Bounded terrain and public-facility summaries for candidate running routes."""
 from concurrent.futures import ThreadPoolExecutor
-from math import isfinite
-
 import httpx
 
+from ..integrations.elevation import elevation_profile
 from .routes import segment_m
 from .facilities import route_facilities
-
-ELEVATION_URL = "https://api.open-meteo.com/v1/elevation"
 
 
 def sample_path(coordinates, maximum=60):
@@ -39,17 +36,7 @@ def terrain(coordinates, laps):
     if len(points) < 2:
         return None
     try:
-        response = httpx.get(ELEVATION_URL, params={
-            "latitude": ",".join(f"{p[1]:.5f}" for p in points),
-            "longitude": ",".join(f"{p[0]:.5f}" for p in points),
-        }, timeout=4)
-        response.raise_for_status()
-        heights = response.json()["elevation"]
-        if (len(heights) != len(points) or any(
-            not isinstance(h, (int, float)) or not isfinite(h) or not -500 <= h <= 9000
-            for h in heights
-        )):
-            return None
+        heights, source = elevation_profile(tuple((lon, lat) for lon, lat, _ in points))
         grades = [
             abs(right - left) * 100 / (b[2] - a[2])
             for a, b, left, right in zip(points, points[1:], heights, heights[1:])
@@ -60,9 +47,9 @@ def terrain(coordinates, laps):
             "ascent_m": round(sum(max(0, b - a) for a, b in zip(heights, heights[1:])) * laps, 1),
             "max_grade_pct": round(max(grades), 1) if grades else None,
             "sample_spacing_m": round(points[1][2], 1),
-            "source": "Open-Meteo / Copernicus DEM (90 m)",
+            "source": source,
         }
-    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError, OverflowError):
         return None
 
 

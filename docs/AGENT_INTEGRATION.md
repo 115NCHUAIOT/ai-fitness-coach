@@ -4,6 +4,15 @@
 
 ## 1. 啟動服務
 
+### 雲端服務（組員串接）
+
+- Swagger：[pace-weather-route.onrender.com/docs](https://pace-weather-route.onrender.com/docs)
+- OpenAPI：[pace-weather-route.onrender.com/openapi.json](https://pace-weather-route.onrender.com/openapi.json)
+- Agent 工具基底網址：`https://pace-weather-route.onrender.com/api/v1`
+- 私下取得團隊 Bearer Token，並依下方 Token 驗證方式呼叫。免費實例閒置後，第一次請求可能需要約一分鐘啟動。
+
+### 本機開發
+
 在 `codex/weather-route` 分支的專案根目錄執行（Windows PowerShell）。
 
 ```powershell
@@ -95,7 +104,7 @@ app.include_router(router, dependencies=[Depends(require_session)])
 }
 ```
 
-溫度單位 °C，該筆氣象資料的降水量單位 mm。詳細區域預報另外提供體感、降雨機率、風速等欄位，詳見 [OUTDOORS.md](OUTDOORS.md)。
+溫度單位 °C，該筆氣象資料的降水量單位 mm。主要來源 Open-Meteo 無法取得資料時，使用 [MET Norway Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation) 的逐時預報作為備援，`precipitation_mm` 是該預報時段下一小時的預估降水量，source 標明 MET Norway。詳細區域預報另外提供體感、降雨機率、風速等欄位，詳見 [OUTDOORS.md](OUTDOORS.md)。
 
 ### 2.2 路線與地形
 
@@ -130,7 +139,7 @@ app.include_router(router, dependencies=[Depends(require_session)])
 
 路徑來自 Valhalla pedestrian routing。後端驗證路網起點距出發點最多 100 公尺、終點距路線起點最多 15 公尺、實際距離與目標相差最多 25%。候選依距離偏差、海拔爬升、坡度與公廁/商店供給排序。送給前端時保留原始 GeoJSON 與設施資訊，Agent 可以對候選重新評估。
 
-`terrain` 使用 Open-Meteo 海拔服務的 Copernicus DEM 估計值。坡度及累積爬升來自抽樣，不代表每一小段步道的實測結果。缺少地形或所有設施來源時，對應欄位是 null。若沿途沒有查到設施，則數量為 0。設施資料來自多個來源，`source` 可能標示部分結果、前次快取或某類設施暫時無法取得。Agent 應以這項資訊判斷資料完整程度，避免將暫時缺漏解釋為沿途沒有設施。位置與開放狀態仍需以現場為準。
+`terrain` 使用 Open-Meteo 海拔服務的 Copernicus DEM 估計值，無法取得時採 [Open Topo Data 的 Mapzen DEM](https://www.opentopodata.org/datasets/mapzen/)。同一候選路線的海拔均使用同一來源。坡度及累積爬升來自抽樣，不代表每一小段步道的實測結果。缺少地形或所有設施來源時，對應欄位是 null。若沿途沒有查到設施，則數量為 0。設施資料來自多個來源，`source` 可能標示部分結果、前次快取或某類設施暫時無法取得。Agent 應以這項資訊判斷資料完整程度，避免將暫時缺漏解釋為沿途沒有設施。位置與開放狀態仍需以現場為準。
 
 ### 2.3 附近設施
 
@@ -163,7 +172,7 @@ app.include_router(router, dependencies=[Depends(require_session)])
 import os
 import httpx
 
-BASE = os.getenv("OUTDOORS_TOOL_BASE", "http://127.0.0.1:8002/api/v1")
+BASE = os.getenv("OUTDOORS_TOOL_BASE", "https://pace-weather-route.onrender.com/api/v1")
 TOKEN = os.getenv("OUTDOORS_API_TOKEN", "")
 
 async def outdoor_tool(client, path, payload):

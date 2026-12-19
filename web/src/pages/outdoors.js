@@ -105,7 +105,11 @@ async function loadWeather() {
     if (w.stale) notes.push("更新失敗，顯示較早快取");
     else if (w.cached) notes.push("快取");
     if (w.missing_fields?.length) notes.push("— 表示缺資料");
-    $("forecast").replaceChildren(link(w.source === "CWA" ? "中央氣象署・臺中市南區" : "Open-Meteo", w.source_url || "https://open-meteo.com/"),
+    const metNorway = w.source?.startsWith("MET Norway");
+    if (metNorway) notes.push("逐時預報備援");
+    const provider = w.source === "CWA" ? "中央氣象署・臺中市南區" : metNorway ? "MET Norway" : "Open-Meteo";
+    const providerUrl = w.source_url || (metNorway ? "https://api.met.no/" : "https://open-meteo.com/");
+    $("forecast").replaceChildren(link(provider, providerUrl),
       " ・ " + notes.join(" ・ "));
   } catch {
     if (signal.aborted) return;
