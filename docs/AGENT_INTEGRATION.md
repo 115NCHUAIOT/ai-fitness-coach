@@ -10,6 +10,7 @@
 - OpenAPI：[pace-weather-route.onrender.com/openapi.json](https://pace-weather-route.onrender.com/openapi.json)
 - Agent 工具基底網址：`https://pace-weather-route.onrender.com/api/v1`
 - 私下取得團隊 Bearer Token，並依下方 Token 驗證方式呼叫。免費實例閒置後，第一次請求可能需要約一分鐘啟動。
+- 地圖測試前端使用同一團隊 Token 登入，部署方式及模組見 [前端模組指南](FRONTEND_MODULES.md)。
 
 ### 本機開發
 

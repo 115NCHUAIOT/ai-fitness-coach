@@ -2,6 +2,22 @@
 
 所有地圖與定位功能可透過 ES modules 使用。前端頁面可自訂版面，地圖模組只要求獨立容器、Leaflet 與資料。每個地圖與定位實例均可自行建立和釋放。
 
+## 雲端測試頁
+
+Render 地圖示範服務使用 `backend.app.frontend_app:app`，同網域代理已部署的戶外工具 API，以 HTTPS 提供地圖、定位、路線與附近設施。開啟測試頁後，輸入與 Swagger 相同的團隊 Bearer Token 即可登入；瀏覽器透過有效期 12 小時的 HttpOnly 工作階段 Cookie 使用既有 `/api/v1/` 路徑。後端代理把 Bearer Token 加入對戶外服務的請求。前端模組和 JS 檔案不需包含 API 金鑰。
+
+| Render 設定 | 值 |
+| --- | --- |
+| Branch | codex/weather-route |
+| Runtime | Python 3 |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `uvicorn backend.app.frontend_app:app --host 0.0.0.0 --port $PORT --no-access-log` |
+| Health Check Path | `/healthz` |
+| OUTDOORS_API_BASE_URL | `https://pace-weather-route.onrender.com` |
+| OUTDOORS_API_TOKEN | 與戶外工具服務的團隊 Token 相同，透過 Render Environment 設定 |
+
+兩個 Render 免費服務閒置後可能各自休眠。第一次開啟地圖，以及第一次從前端查詢後端時，可能需要等待啟動。瀏覽器需允許此 HTTPS 網址取得裝置定位。若頁面已過期，重新開啟測試頁並登入即可。
+
 ## 資源與入口
 
 | 路徑 | 提供功能 |
