@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Fitness Coach · 飲食與食物熱量辨識</title>
+  <link rel="stylesheet" href="/src/styles/food.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <nav class="main-nav" aria-label="主導覽">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>AI Fitness Coach</span>
+      </div>
+      <div class="nav-links">
+        <span class="nav-item disabled" title="整併主站後啟用">首頁</span>
+        <span class="nav-item disabled" title="整併主站後啟用">慢跑</span>
+        <a class="nav-item active" href="/food.html" aria-current="page">飲食</a>
+        <span class="nav-item disabled" title="整併主站後啟用">紀錄</span>
+      </div>
+    </nav>
+
+    <main class="content">
+      <header class="page-header">
+        <div>
+          <h1>食物拍照與熱量估計</h1>
+          <p class="subtitle">拍照或上傳餐點照片，檢視並修正份量後再保存為正式飲食紀錄。</p>
+        </div>
+        <div class="account-box" id="account-box">
+          <span id="user-badge" class="status-pill">未登入</span>
+          <button type="button" class="btn btn-secondary" id="btn-login-yunrou">登入展示帳號（允柔）</button>
+          <button type="button" class="btn btn-secondary" id="btn-login-runner2">切換跑者二號</button>
+          <button type="button" class="btn btn-ghost hidden" id="btn-logout">登出</button>
+        </div>
+      </header>
+
+      <div id="global-alert" class="alert hidden" role="status" aria-live="polite"></div>
+
+      <section class="grid-two">
+        <!-- 拍照與上傳區 -->
+        <article class="card">
+          <h2>1. 拍照或選擇餐點照片</h2>
+          <p class="helper-text">支援 JPEG、PNG、WebP（單張上限 10 MB）。照片僅能估計外觀份量，非精確秤重。</p>
+
+          <div class="camera-controls">
+            <button type="button" class="btn btn-secondary" id="btn-open-camera">開啟相機</button>
+            <button type="button" class="btn btn-primary hidden" id="btn-capture-photo">拍攝照片</button>
+            <button type="button" class="btn btn-ghost hidden" id="btn-close-camera">關閉相機</button>
+            <label class="btn btn-secondary file-label" for="food-file-input">
+              選擇圖片檔
+              <input id="food-file-input" type="file" accept="image/jpeg,image/png,image/webp" />
+            </label>
+          </div>
+
+          <video id="camera-preview" class="media-preview hidden" playsinline muted></video>
+          <canvas id="camera-canvas" class="hidden"></canvas>
+          <img id="selected-preview" class="media-preview hidden" alt="已選擇的餐點預覽圖" />
+
+          <div class="upload-actions">
+            <button type="button" class="btn btn-primary" id="btn-upload-analyze" disabled>上傳並開始辨識</button>
+            <button type="button" class="btn btn-ghost hidden" id="btn-stop-poll">停止輪詢</button>
+          </div>
+
+          <div id="job-status-box" class="status-box hidden">
+            <div>
+              <strong>辨識狀態：</strong>
+              <span id="job-status-text"></span>
+            </div>
+            <div id="job-error-row" class="hidden">
+              <p id="job-error-msg" class="error-text"></p>
+              <button type="button" class="btn btn-secondary" id="btn-retry-job">重試辨識</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- 辨識結果與修正保存區 -->
+        <article class="card">
+          <div class="card-title-row">
+            <h2>2. 檢視、修正份量與確認</h2>
+            <span id="analysis-version-badge" class="status-pill hidden"></span>
+          </div>
+
+          <div id="analysis-empty" class="empty-state">
+            尚未載入辨識結果。請先於左側拍照／上傳圖片，或直接於下方手動補登一餐。
+          </div>
+
+          <div id="analysis-editor" class="hidden">
+            <div id="analysis-notice" class="notice-banner"></div>
+
+            <div class="totals-bar" id="analysis-totals"></div>
+
+            <div id="analysis-items-list" class="items-list"></div>
+
+            <div class="editor-toolbar">
+              <button type="button" class="btn btn-secondary" id="btn-add-editor-item">+ 新增品項</button>
+              <button type="button" class="btn btn-secondary" id="btn-recalculate">套用修正並重算</button>
+              <button type="button" class="btn btn-ghost" id="btn-delete-image">僅刪除原圖</button>
+            </div>
+
+            <div class="confirm-row">
+              <select id="meal-type-select" aria-label="餐別">
+                <option value="breakfast">早餐</option>
+                <option value="lunch">午餐</option>
+                <option value="dinner">晚餐</option>
+                <option value="snack">點心／補給</option>
+                <option value="meal" selected>一般餐點</option>
+              </select>
+              <input id="meal-note-input" type="text" maxlength="200" placeholder="備註（選填，如：跑後補充）" />
+              <button type="button" class="btn btn-primary" id="btn-confirm-meal">確認保存這餐</button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- 手動補登一餐 -->
+      <section class="card">
+        <h2>3. 手動補登飲食紀錄（不經拍照）</h2>
+        <form id="manual-meal-form" class="manual-form">
+          <div class="manual-grid">
+            <label>
+              食物名稱
+              <input id="manual-name" type="text" list="food-ref-list" required placeholder="例如：白飯、無糖豆漿" />
+              <datalist id="food-ref-list"></datalist>
+            </label>
+            <label>
+              份量（克 / ml）
+              <input id="manual-grams" type="number" min="1" max="5000" step="1" value="150" required />
+            </label>
+            <label>
+              熱量 kcal（可留空自動查表）
+              <input id="manual-kcal" type="number" min="0" step="0.1" placeholder="留空查食材表" />
+            </label>
+            <label>
+              蛋白質 g
+              <input id="manual-protein" type="number" min="0" step="0.1" placeholder="選填" />
+            </label>
+            <label>
+              碳水 g
+              <input id="manual-carbs" type="number" min="0" step="0.1" placeholder="選填" />
+            </label>
+            <label>
+              脂肪 g
+              <input id="manual-fat" type="number" min="0" step="0.1" placeholder="選填" />
+            </label>
+          </div>
+          <button type="submit" class="btn btn-secondary">保存手動飲食紀錄</button>
+        </form>
+      </section>
+
+      <!-- 已保存飲食紀錄 -->
+      <section class="card">
+        <div class="card-title-row">
+          <h2>4. 我的已保存飲食紀錄</h2>
+          <button type="button" class="btn btn-ghost" id="btn-refresh-meals">重新整理</button>
+        </div>
+        <div id="meals-list" class="meals-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/src/pages/food.js"></script>
+</body>
+</html>
