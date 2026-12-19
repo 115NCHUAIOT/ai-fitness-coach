@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="/src/modules/running-map.css?v=modules1">
   <link rel="stylesheet" href="/src/styles/outdoors.css?v=gps-distance1">
   <script defer src="/vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="/src/pages/outdoors.js?v=gps-distance2"></script>
+  <script type="module" src="/src/pages/outdoors.js?v=gps-follow2"></script>
 </head>
 <body>
   <header>
@@ -102,7 +102,7 @@
             <button id="gps-distance-stop" type="button" disabled>停止測距</button>
             <button id="gps-distance-reset" type="button" disabled>歸零</button>
           </div>
-          <p id="gps-distance-status" role="status">請在戶外取得 GPS 定位後開始移動，紫色軌跡會顯示在地圖上。</p>
+          <p id="gps-distance-status" role="status">請在戶外取得 GPS 定位後開始移動，紫色實線為實際軌跡，虛線為未量測區間。</p>
         </section>
         <section id="facilities" aria-label="附近設施" hidden>
           <div class="facility-tools">

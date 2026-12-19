@@ -1,7 +1,7 @@
 // Adapter for the current PACE page. New UIs can import createRunningMap directly.
 import { outline } from "./outline.js";
 import { setupFacilities } from "./facilities.js?v=run-gps1";
-import { createRunningMap } from "../modules/running-map.js?v=autolocation1";
+import { createRunningMap } from "../modules/running-map.js?v=gps-follow2";
 
 const canvas = document.querySelector("#map");
 const fallback = document.querySelector("#outline");
@@ -100,6 +100,6 @@ export function drawMap(route, url) {
   map.drawRoute(route);
 }
 
-export function drawGpsTrack(segments) {
-  if (map && fallback.hidden) map.drawTrack(segments);
+export function drawGpsTrack(segments, fit = false, gaps = []) {
+  if (map && fallback.hidden) map.drawTrack(segments, {fit, gaps});
 }

@@ -1,4 +1,4 @@
-import { createRunningMap, facilityIcon, query, searchNearby } from "./outdoors.js?v=run-gps1";
+import { createRunningMap, facilityIcon, query, searchNearby } from "./outdoors.js?v=gps-follow2";
 import { outline } from "../pages/outline.js";
 
 // A lazy, independent map for a saved plan. It never calls the route planner.

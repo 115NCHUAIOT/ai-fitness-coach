@@ -46,8 +46,10 @@ export function createRunningMap({container, leaflet: L, tileUrl, center, zoom =
   tiles.addTo(map);
   const routeLayer = L.layerGroup().addTo(map);
   const facilityLayer = L.layerGroup().addTo(map);
+  const gapLayer = L.layerGroup().addTo(map);
   const trackLayer = L.layerGroup().addTo(map);
   let bounds, pin, device, accuracyCircle;
+  let trackPaths = [];
   let facilityMarkers = [];
   let facilityAttributions = [];
   const observer = new ResizeObserver(() => {
@@ -67,16 +69,35 @@ export function createRunningMap({container, leaflet: L, tileUrl, center, zoom =
     routeLayer.clearLayers();
   }
 
-  function drawTrack(segments, {fit = false} = {}) {
-    trackLayer.clearLayers();
-    const points = segments.flat();
-    for (const segment of segments) {
-      if (segment.length > 1) L.polyline(segment, {className:"gps-track",color:"#773bcc",
-        weight:5, opacity:0.9, interactive:false}).addTo(trackLayer);
-      else if (segment.length) L.circleMarker(segment[0], {className:"gps-track",radius:4,
-        color:"#773bcc",fillOpacity:1}).addTo(trackLayer);
+  function drawTrack(segments, {fit = false, gaps = []} = {}) {
+    // Keep existing Leaflet paths instead of recreating every segment per GPS fix.
+    const previous = trackPaths;
+    trackPaths = [];
+    const nonempty = segments.filter(segment => segment.length);
+    nonempty.forEach((segment, index) => {
+      const line = segment.length > 1;
+      const layer = previous[index];
+      if (line && layer instanceof L.Polyline) {
+        layer.setLatLngs(segment);
+        trackPaths.push(layer);
+      } else if (!line && layer instanceof L.CircleMarker) {
+        layer.setLatLng(segment[0]);
+        trackPaths.push(layer);
+      } else {
+        if (layer) trackLayer.removeLayer(layer);
+        const replacement = line
+          ? L.polyline(segment, {className:"gps-track", color:"#773bcc", weight:5, opacity:0.9, interactive:false})
+          : L.circleMarker(segment[0], {className:"gps-track", radius:4, color:"#773bcc", fillOpacity:1, interactive:false});
+        trackPaths.push(replacement.addTo(trackLayer));
+      }
+    });
+    for (const layer of previous.slice(nonempty.length)) trackLayer.removeLayer(layer);
+    gapLayer.clearLayers();
+    for (const gap of gaps) {
+      if (gap.length === 2) L.polyline(gap, {className:"gps-gap", color:"#773bcc",
+        weight:4, opacity:0.65, dashArray:"6 7", interactive:false}).addTo(gapLayer);
     }
-    if (fit && points.length) map.fitBounds(L.latLngBounds(points), {padding:[30,30],maxZoom:18,animate:false});
+    if (fit && nonempty.length) map.fitBounds(L.latLngBounds(segments.flat()), {padding:[30,30],maxZoom:18,animate:false});
   }
 
   function drawRoute(route) {
@@ -103,15 +124,20 @@ export function createRunningMap({container, leaflet: L, tileUrl, center, zoom =
   }
 
   function updatePosition(position, {center = false} = {}) {
-    clearPosition();
-    if (!position) return;
+    if (!position) return clearPosition();
     const {latitude, longitude, accuracy} = position.coords;
     const point = [latitude, longitude];
-    accuracyCircle = L.circle(point, {radius:accuracy, color:"#3174be", weight:1, interactive:false}).addTo(map);
-    device = L.circleMarker(point, {className:"device-position", radius:7, fillOpacity:1, color:"white", fillColor:"#1266be"})
-      .addTo(map).bindTooltip("裝置位置");
+    if (device) {
+      device.setLatLng(point);
+      accuracyCircle.setLatLng(point).setRadius(accuracy);
+    } else {
+      accuracyCircle = L.circle(point, {radius:accuracy, color:"#3174be", weight:1, interactive:false}).addTo(map);
+      device = L.circleMarker(point, {className:"device-position", radius:7, fillOpacity:1, color:"white", fillColor:"#1266be"})
+        .addTo(map).bindTooltip("裝置位置");
+    }
     if (center === "follow") {
-      if (!map.getBounds().pad(-0.15).contains(point)) map.panTo(point, {animate:false});
+      const offset = map.latLngToContainerPoint(point).distanceTo(map.getSize().divideBy(2));
+      if (offset > 8) map.panTo(point, {animate:false});
     } else if (center) {
       if (accuracy > 150) map.fitBounds(accuracyCircle.getBounds(), {padding:[14,14], maxZoom:16, animate:false});
       else map.setView(point, Math.max(16,map.getZoom()), {animate:false});

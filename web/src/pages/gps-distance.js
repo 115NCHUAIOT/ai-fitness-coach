@@ -1,5 +1,5 @@
 // Page adapter; measuring and filtering GPS fixes is handled in the reusable module.
-import { createGpsDistanceTracker } from "../modules/gps-distance.js?v=gps-distance1";
+import { createGpsDistanceTracker } from "../modules/gps-distance.js?v=gps-follow2";
 import { validFix } from "../api/location.js?v=modules1";
 
 export function setupGpsDistance({tracker, beforeStart, onPosition, onTrack, onActive}) {
@@ -19,7 +19,7 @@ export function setupGpsDistance({tracker, beforeStart, onPosition, onTrack, onA
     start.textContent = data.points ? "繼續測距" : "開始測距";
     stop.disabled = !data.active;
     reset.disabled = data.active || !data.points;
-    if (refreshTrack) onTrack(data.segments);
+    if (refreshTrack) onTrack(data.segments, false, data.gaps);
     onActive(data.active);
   }
 
@@ -49,10 +49,11 @@ export function setupGpsDistance({tracker, beforeStart, onPosition, onTrack, onA
       render(update, update.accepted);
       const messages = {
         anchor: "定位已就緒，開始走動後會累計公尺數。",
+        gap: "GPS 定位已恢復，訊號中斷期間未計入距離。",
         moving: "GPS 測距中，紫色線為實際移動軌跡。",
         accuracy: "定位誤差大於 35 m，等待較精準的位置。",
         stationary: "等待足夠實際位移，以避免靜止時的 GPS 抖動。",
-        speed: "偵測到不合理的定位跳動，已略過。",
+        speed: "定位瞬間跳動，等待下一次可靠位置。",
         timestamp: "定位資料無效或已過期，正在等待更新。",
       };
       if (update.reason === "limit") return stopMeasurement("已達本次測距上限。");

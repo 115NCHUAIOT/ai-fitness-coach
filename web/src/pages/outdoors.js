@@ -1,7 +1,7 @@
 import { areaAt, locate, query, planRoute, weatherAtPosition, supportsLocalPosition, createLocationTracker, validFix }
-  from "../modules/outdoors.js?v=autolocation1";
-import { clearPin, drawMap, initializeMap, showDevice, showRouteFacilities, drawGpsTrack } from "./map.js?v=gps-distance1";
-import { setupGpsDistance } from "./gps-distance.js?v=gps-distance1";
+  from "../modules/outdoors.js?v=gps-follow2";
+import { clearPin, drawMap, initializeMap, showDevice, showRouteFacilities, drawGpsTrack } from "./map.js?v=gps-follow2";
+import { setupGpsDistance } from "./gps-distance.js?v=gps-follow2";
 
 const $ = id => document.getElementById(id);
 const area = $("area"), time = $("time");

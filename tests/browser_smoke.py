@@ -87,7 +87,11 @@ def check_module_reuse(page):
             const places = await searchNearby(...center);
             if (!places.places.some(place => place.kind === "wc")) throw Error("missing WC");
             first.drawRoute(route);
+            first.drawTrack([[center,[24.1212,120.6744]],[[24.1215,120.6747]]],
+                {gaps:[[[24.1212,120.6744],[24.1215,120.6747]]]});
+            if (!containers[0].querySelector(".gps-gap")) throw Error("missing GPS gap");
             first.drawTrack([[center,[24.1212,120.6744]]]);
+            if (containers[0].querySelector(".gps-gap")) throw Error("stale GPS gap");
             first.showFacilities(places.places);
             let receive, stopped;
             const geo = {
@@ -164,13 +168,23 @@ def check_gps_distance_measurement(page, context):
             const move2 = tracker.append(make(24.1217,14));
             if (move2.distance_m < 66 || move2.distance_m > 67) throw Error("cumulative GPS distance");
             const gap = tracker.append(make(24.122,50));
-            if (gap.segments.length !== 2 || gap.distance_m !== move2.distance_m) throw Error("GPS gap");
+            if (gap.segments.length !== 2 || gap.gaps.length !== 1 || gap.distance_m !== move2.distance_m) throw Error("GPS gap");
             tracker.stop();
             tracker.start();
             const resume = tracker.append(make(24.1225,51));
-            if (resume.segments.length !== 3 || resume.distance_m !== move2.distance_m) throw Error("pause/resume distance");
+            if (resume.segments.length !== 3 || resume.gaps.length !== 1 || resume.distance_m !== move2.distance_m) throw Error("pause/resume distance");
             tracker.reset();
-            if (tracker.snapshot().distance_m !== 0 || tracker.snapshot().segments.length) throw Error("GPS reset");
+            if (tracker.snapshot().distance_m !== 0 || tracker.snapshot().segments.length || tracker.snapshot().gaps.length) throw Error("GPS reset");
+            tracker.start();
+            tracker.append(make(24.1211,52));
+            const fast = tracker.append(make(24.12123,53));
+            if (!fast.accepted || fast.distance_m < 14 || fast.segments.length !== 1) throw Error("fast GPS movement");
+            const faster = tracker.append(make(24.12143,54));
+            if (!faster.accepted || faster.segments[0].length !== 3) throw Error("GPS accuracy allowance");
+            const spike = tracker.append(make(24.13,55));
+            if (spike.accepted || spike.reason !== "speed") throw Error("GPS outlier");
+            const recover = tracker.append(make(24.12168,56));
+            if (!recover.accepted || recover.segments.length !== 1 || recover.gaps.length) throw Error("GPS recovery");
         } finally {
             Date.now = originalNow;
         }
@@ -186,9 +200,15 @@ def check_gps_distance_measurement(page, context):
     expect(page.locator("#gps-distance-meters")).to_have_text("22")
     expect(page.locator("#map .gps-track")).to_be_visible()
     expect(page.locator(".running-route")).to_be_visible()
+    # A second movement at about 15 m/s should extend the existing path.
+    page.wait_for_timeout(2600)
+    context.set_geolocation({"latitude": 24.12164, "longitude": 120.67447, "accuracy": 5})
+    expect(page.locator("#gps-distance-meters")).to_have_text("63")
+    expect(page.locator("#map .gps-track")).to_have_count(1)
+    expect(page.locator("#map .gps-gap")).to_have_count(0)
     page.locator("#gps-distance-stop").click()
     context.set_geolocation({"latitude": 24.1217, "longitude": 120.6743, "accuracy": 5})
-    expect(page.locator("#gps-distance-meters")).to_have_text("22")
+    expect(page.locator("#gps-distance-meters")).to_have_text("63")
     page.locator("#gps-distance-reset").click()
     expect(page.locator("#gps-distance-meters")).to_have_text("0")
     expect(page.locator("#map .gps-track")).to_have_count(0)

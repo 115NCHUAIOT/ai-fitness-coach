@@ -6,6 +6,7 @@ export function createRunRecorder({api, onUpdate, onPosition, onStatus, tracker 
   let tail = Promise.resolve();
   let enabled = false;
   let segments = [];
+  let gaps = [];
   let metrics = {distance_m:0, points:0};
   let segment = null;
   let pending = 0;
@@ -13,8 +14,9 @@ export function createRunRecorder({api, onUpdate, onPosition, onStatus, tracker 
   function setSnapshot(data) {
     metrics = data;
     segments = (data.segments || []).map(points => points.slice());
+    gaps = (data.gaps || []).map(points => points.slice());
     segment = null;
-    onUpdate({...metrics, segments});
+    onUpdate({...metrics, segments, gaps});
   }
 
   async function stop() {
@@ -35,7 +37,7 @@ export function createRunRecorder({api, onUpdate, onPosition, onStatus, tracker 
     metrics = result;
     segment = null;
     enabled = true;
-    onUpdate({...metrics,segments});
+    onUpdate({...metrics,segments,gaps});
     onStatus("GPS 定位中…");
     tracker.startTracking(position => {
       if (attempt !== generation || !validFix(position)) return;
@@ -56,10 +58,13 @@ export function createRunRecorder({api, onUpdate, onPosition, onStatus, tracker 
               segment = data.point.segment;
             }
             segments.at(-1).push(data.point.position);
+            if (data.gap) gaps.push(data.gap);
           }
-          onUpdate({...metrics,segments});
+          onUpdate({...metrics,segments,gaps});
           if (attempt === generation) {
             onStatus(data.reason === "accuracy" ? "定位誤差過大，等待更準確的位置。"
+              : data.reason === "speed" ? "定位瞬間跳動，等待下一次可靠位置。"
+              : data.gap ? "GPS 定位已恢復，虛線區間未計入距離。"
               : data.reason === "limit" ? "GPS 已達紀錄上限。"
               : "GPS 紀錄中 · 誤差約 " + Math.round(accuracy) + " 公尺");
           }
@@ -87,5 +92,5 @@ export function createRunRecorder({api, onUpdate, onPosition, onStatus, tracker 
   }
 
   return {start, stop, setSnapshot, get enabled() {return enabled;},
-    get snapshot() {return {...metrics,segments};}};
+    get snapshot() {return {...metrics,segments,gaps};}};
 }

@@ -124,7 +124,7 @@ document.querySelector("#coach-plan").append(createRoutePreview(candidate));
 
 從 [雲端慢跑地圖](https://pace-weather-map.onrender.com/) 登入後，按 **開始測距**。當畫面顯示定位已就緒，就可以攜手機在戶外走動。畫面顯示累積實際移動距離（公尺）、目前 GPS 誤差及紫色軌跡。按停止測距可保留結果並暫停監聽，繼續測距時會開始新的軌跡段，按歸零清除結果。測試距離資料保存在當前頁面的記憶體，移動的 GPS 點無須上傳至服務。
 
-計算使用 Haversine 地表距離加總，依 PACE 既有跑步 GPS 紀錄的取樣限制，精度大於 35 公尺、重複或無效時間戳、異常高速跳點及小幅定位抖動不計入。超過 30 秒的定位中斷會開始新軌跡段，避免將失去訊號時的直線距離算進總距離。實際測試建議保持頁面在前景並在戶外移動足夠距離。
+計算使用 Haversine 地表距離加總，依 PACE 既有跑步 GPS 紀錄的取樣限制，精度大於 35 公尺、重複或無效時間戳、異常高速跳點及小幅定位抖動不計入。速度合理上限為 20 m/s（72 km/h），另依兩點定位誤差增加最多 15 公尺容許值。超過 30 秒的定位中斷會開始新軌跡段，避免將失去訊號時的直線距離算進總距離。合理的短暫中斷以紫色虛線顯示，並持續跟隨即時定位。實際測試建議保持頁面在前景並在戶外移動足夠距離。
 
 其他前端可以匯入純計算模組，使用已授權的 GPS 樣本：
 
@@ -136,7 +136,7 @@ measurement.start();
 // 在 createLocationTracker 的定位成功 callback 中更新
 function onGpsFix(position) {
   const data = measurement.append(position);
-  map.drawTrack(data.segments);
+  map.drawTrack(data.segments, {gaps: data.gaps});
   // data.distance_m 為累積公尺，data.accuracy_m 為 GPS 誤差
 }
 ```
