@@ -6,7 +6,7 @@ import httpx
 from fastapi import APIRouter, Request
 
 from ..api.outdoors import ErrorResult, OutdoorRoute, Result
-from ..services.dynamic import RunRequest
+from ..services.dynamic import PreviewRequest
 from .planner import plan_run
 
 router = APIRouter(
@@ -19,7 +19,7 @@ router = APIRouter(
 
 @router.post("/run-plans/preview", deprecated=True)
 @router.post("/coach/run-plans/preview")
-async def preview_run(body: RunRequest, request: Request):
+async def preview_run(body: PreviewRequest, request: Request):
     base_url = os.getenv("OUTDOORS_API_BASE_URL", "").strip()
     # Standalone demos exercise the same HTTP contract through ASGI.
     # A separately deployed outdoor service uses its configured network URL.

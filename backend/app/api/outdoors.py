@@ -1,7 +1,7 @@
 """Mount this router with the host application's session dependency."""
 
 import os
-from typing import Annotated, Generic, TypeVar
+from typing import Annotated, Generic, Literal, TypeVar
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -9,22 +9,26 @@ from fastapi import APIRouter, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from ..services.dynamic import (
+    ForecastPosition,
     Position,
     RoutingRequest,
     current_weather,
+    forecast_weather,
     plan_pedestrian_route,
 )
 from ..services.routes import (
     AREAS,
     Area,
+    Line,
     LookupProblem,
     Page,
     Route,
     get_route,
 )
+from ..services.route_profile import nearby_facilities
 from ..services.weather import Weather, WeatherQuery, get_weather
 
 T = TypeVar("T")
@@ -58,7 +62,9 @@ class OutdoorRoute(APIRoute):
                 return await handler(request)
             except RequestValidationError:
                 # Avoid echoing the original input (including location) in a 422.
-                problem = LookupProblem("INVALID_QUERY", "請確認區域、定位資料、距離或時間格式。")
+                problem = LookupProblem(
+                    "INVALID_QUERY", "請確認區域、定位資料、距離或時間格式。"
+                )
             except LookupProblem as exc:
                 problem = exc
             error = Problem(
@@ -67,7 +73,8 @@ class OutdoorRoute(APIRoute):
             if problem.code in ("UNSUPPORTED_AREA", "LOCATION_UNRELIABLE"):
                 error.supported_areas = list(AREAS)
             return JSONResponse(
-                ErrorResult(error=error).model_dump(exclude_none=True), status_code=problem.status
+                ErrorResult(error=error).model_dump(exclude_none=True),
+                status_code=problem.status,
             )
 
         return handle
@@ -87,6 +94,61 @@ class Areas(BaseModel):
     tile_url: str | None
 
 
+class CoordinateWeather(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    source: str
+    valid_at: AwareDatetime
+    temperature_c: float
+    precipitation_mm: float
+    condition: str
+
+
+class Terrain(BaseModel):
+    min_m: float
+    max_m: float
+    ascent_m: float
+    max_grade_pct: float | None
+    sample_spacing_m: float
+    source: str
+
+
+class Facility(BaseModel):
+    point: tuple[float, float]
+    kind: Literal["wc", "shop"]
+    name: str
+    distance: int
+    hours: str
+    fee: str
+
+
+class RouteFacilities(BaseModel):
+    toilets: int
+    shops: int
+    corridor_m: int
+    source: str
+    places: list[Facility]
+
+
+class RouteCandidate(BaseModel):
+    geojson: Line
+    distance_m: int
+    distance_km: float
+    snap_m: int
+    laps: Literal[1, 2]
+    terrain: Terrain | None = None
+    facilities: RouteFacilities | None = None
+
+
+class RoutePlan(RouteCandidate):
+    alternatives: list[RouteCandidate] = Field(default_factory=list, max_length=1)
+
+
+class NearbyFacilities(BaseModel):
+    places: list[Facility]
+    source: str
+    radius_m: int
+
+
 def public_tile_url():
     # Never interpolate private API credentials into the browser configuration.
     url = os.getenv("MAP_TILE_URL", "").strip()
@@ -99,14 +161,24 @@ def public_tile_url():
     return None
 
 
+@router.post("/weather/forecast", responses={503: {"model": ErrorResult}})
+def forecast_at_position(body: ForecastPosition) -> Result[CoordinateWeather]:
+    return Result[CoordinateWeather](data=forecast_weather(body))
+
+
 @router.post("/weather/current", responses={503: {"model": ErrorResult}})
-def weather_at_position(body: Position):
-    return Result(data=current_weather(body))
+def weather_at_position(body: Position) -> Result[CoordinateWeather]:
+    return Result[CoordinateWeather](data=current_weather(body))
 
 
 @router.post("/routes/plan", responses={503: {"model": ErrorResult}})
-def route_at_position(body: RoutingRequest):
-    return Result(data=plan_pedestrian_route(body, body.strategy))
+def route_at_position(body: RoutingRequest) -> Result[RoutePlan]:
+    return Result[RoutePlan](data=plan_pedestrian_route(body, body.strategy))
+
+
+@router.post("/facilities/nearby", responses={503: {"model": ErrorResult}})
+def facilities_at_position(body: Position) -> Result[NearbyFacilities]:
+    return Result[NearbyFacilities](data=nearby_facilities(body.lat, body.lon))
 
 
 @router.get("/areas")

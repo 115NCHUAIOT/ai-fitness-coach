@@ -1,0 +1,140 @@
+# 戶外前端模組串接
+
+所有地圖與定位功能可透過 ES modules 使用。前端頁面可自訂版面，地圖模組只要求獨立容器、Leaflet 與資料。每個地圖與定位實例均可自行建立和釋放。
+
+## 資源與入口
+
+| 路徑 | 提供功能 |
+| --- | --- |
+| web/src/modules/outdoors.js | 公開匯入入口 |
+| web/src/modules/running-map.js | 地圖實例、路線、實際軌跡、定位、設施圖示及選點 |
+| web/src/api/location.js | 裝置單次 / 即時定位、選用本機 Windows 備援 |
+| web/src/api/outdoors.js | routes、weather、areas 等 API 呼叫 |
+| web/src/api/facilities.js | 附近設施查詢 |
+| web/src/modules/route-preview.js | Agent 回傳路線的可展開詳細地圖 |
+| web/src/modules/run-recorder.js | GPS 位置監聽、排隊傳送及跑步紀錄 UI 介面 |
+| web/src/modules/running-map.css | 地圖及設施標記樣式 |
+| web/src/modules/route-preview.css | 詳細路線預覽樣式 |
+
+主站應提供 `web/src/`、`web/vendor/` 目錄中的靜態資源，並將 `/api/v1/` 轉接至戶外 API 或直接掛入其 router。下列範例以專案內建的靜態路徑為例。
+
+```html
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/src/modules/running-map.css">
+<link rel="stylesheet" href="/src/modules/route-preview.css">
+<script src="/vendor/leaflet/leaflet.js"></script>
+<div id="running-map" style="height:400px"></div>
+<details id="coach-plan"><summary>查看詳細路線</summary></details>
+```
+
+## 初始化、定位、設施與路線
+
+```js
+import {
+  createRunningMap, createLocationTracker, validFix,
+  query, searchNearby, routeCandidates, weatherAtPosition,
+} from "/src/modules/outdoors.js";
+
+const {tile_url} = await query("areas", {});
+const map = createRunningMap({
+  container: document.getElementById("running-map"),
+  leaflet: window.L,
+  tileUrl: tile_url,
+  center: [23.7, 120.9], // 尚未定位時的地圖視野
+  zoom: 8,
+});
+const tracker = createLocationTracker();
+let position = null;
+
+tracker.getOnce(fix => {
+  if (!validFix(fix)) return;
+  position = fix.coords;
+  map.updatePosition(fix, {center: true});
+}, error => console.warn(error.message));
+
+// 接到使用者確認規劃動作後，使用定位產生路線
+async function plan(distanceKm) {
+  if (!position || position.accuracy > 150) throw Error("請先取得準確定位");
+  const route = await routeCandidates({
+    latitude: position.latitude, longitude: position.longitude,
+    distanceKm, strategy: {layout: "circuit", laps: 1},
+  });
+  map.drawRoute(route);
+  map.showFacilities(route.facilities?.places || [], {alongRoute: true});
+  return route;
+}
+
+async function nearby() {
+  const {lat, lng} = map.getCenter();
+  const {places} = await searchNearby(lat, lng);
+  map.showFacilities(places);
+}
+
+// 由宿主的開始跑步按鈕呼叫
+function followPosition() {
+  tracker.startTracking(fix => {
+    if (validFix(fix)) map.updatePosition(fix, {center: true});
+  }, console.warn);
+}
+
+// 離開畫面時釋放
+// tracker.stopTracking();
+// map.destroy();
+```
+
+天氣可呼叫 `weatherAtPosition({latitude, longitude, departureAt})`；`departureAt` 省略時查現在。現有獨立展示用的 `planRoute` 呼叫原有教練預覽入口，正式 Agent 可直接呼叫工具 API 並將結果傳給地圖。
+
+## 顯示 Agent 規劃的詳細地圖
+
+```js
+import {createRoutePreview} from "/src/modules/route-preview.js";
+
+// candidate 為 /routes/plan 的 data，或其中一筆 alternatives
+document.querySelector("#coach-plan").append(createRoutePreview(candidate));
+```
+
+展開時載入底圖、路線及沿途圖示，可搜尋附近設施、回到完整路線。收合時釋放地圖與未完成請求，底圖失敗時使用路線輪廓。此元件只使用既有路線資料。
+
+## GPS 實際跑步紀錄
+
+地圖的 `map.drawTrack(segments)` 接受獨立軌跡段陣列，座標格式為 [緯度, 經度]。暫停前後分成不同 segment 可避免畫出錯誤直線。
+
+```js
+map.drawTrack([[[24.1211, 120.6743], [24.1213, 120.6745]]]);
+```
+
+`createRunRecorder` 是可共用的瀏覽器 GPS 控制器。跑步紀錄組提供持久化、距離與配速計算 API 後可接上此介面。控制器會送出有效 GPS 位置、依序處理回應、更新地圖，並在暫停或離開時停止監聽及等候佇列完成。
+
+```js
+import {createRunRecorder} from "/src/modules/outdoors.js";
+
+const recorder = createRunRecorder({
+  api: async (path, body) => {
+    const response = await fetch("/api/" + path, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      credentials: "same-origin", body: JSON.stringify(body),
+    });
+    if (!response.ok) throw Error("GPS 紀錄失敗");
+    return response.json();
+  },
+  onUpdate: data => map.drawTrack(data.segments),
+  onPosition: fix => map.updatePosition(fix),
+  onStatus: message => console.log(message),
+});
+
+// recorder.setSnapshot(previousData); // 載入先前紀錄
+// await recorder.start(runId);
+// await recorder.stop();
+```
+
+預期的宿主 API 契約（相容完整 PACE 版，可調整傳入的 api adapter）：
+
+- POST `run/{runId}/gps/start`，body 為 {}，回傳 `session`、`distance_m`、`points`、配速等當前統計。
+- POST `run/{runId}/gps`，body 包含 session、latitude、longitude、accuracy、timestamp（毫秒），回傳上述統計及 accepted、reason； accepted 為 true 時包含 point.segment、point.position（[緯度, 經度]）。
+- 歷史快照包含統計及 `segments`；跑步紀錄服務負責持久化、會話授權、有效取樣、分段距離及平均配速計算。
+
+宿主應在跑步暫停、完成或頁面卸載時呼叫 stop。純戶外服務提供地圖、定位與 GPS 控制器，持久化跑步紀錄由宿主提供。
+
+## 獨立展示
+
+`app:app` 提供完整地圖範例與原有規則式教練預覽，`backend.app.outdoor_app:app` 則提供可供 Agent 使用的純工具 API。裝置定位預設在地圖初始化後自動請求；定位失敗可以手動選區、選點或重試。Windows 本機備援只適用使用者自己的電腦，手機須使用裝置本身的定位。

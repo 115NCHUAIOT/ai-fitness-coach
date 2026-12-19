@@ -96,7 +96,7 @@ class Route(BaseModel):
 def segment_m(a, b):
     lon1, lat1, lon2, lat2 = map(radians, (*a, *b))
     h = sin((lat2 - lat1) / 2) ** 2 + cos(lat1) * cos(lat2) * sin((lon2 - lon1) / 2) ** 2
-    return 2 * 6371008.8 * asin(sqrt(h))
+    return 2 * 6371008.8 * asin(sqrt(min(1, max(0, h))))
 
 
 def load_routes():

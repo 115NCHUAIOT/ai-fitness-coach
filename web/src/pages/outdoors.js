@@ -1,5 +1,6 @@
-import { areaAt, locate, query } from "../api/outdoors.js";
-import { clearPin, drawMap, initializeMap, showDevice } from "./map.js";
+import { areaAt, locate, query, planRoute, weatherAtPosition, supportsLocalPosition, createLocationTracker, validFix }
+  from "../modules/outdoors.js?v=autolocation1";
+import { clearPin, drawMap, initializeMap, showDevice, showRouteFacilities } from "./map.js?v=autolocation1";
 
 const $ = id => document.getElementById(id);
 const area = $("area"), time = $("time");
@@ -7,18 +8,22 @@ const format = options => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Tai
 const stamp = format({ month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const clock = format({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const hour = 3600000;
-let areas, tileURL, selected, forecastRequest, locationAttempt = 0;
+let areas, tileURL, selected, forecastRequest;
 
-let watch = null, weatherData = null, weatherState = "loading";
+const tracker = createLocationTracker();
+let weatherData = null, weatherState = "loading";
+let followingRoute = false;
 let originPoint = null;
+let lookupSerial = 0;
 let locationSource = "manual_area", locationArea = null, locationTime = null;
 
 function publishContext() {
   document.dispatchEvent(new CustomEvent("pace:outdoor-context", {detail: {
     location: {area_id: locationArea, source: locationSource, captured_at: locationTime},
+    origin: originPoint ? {lat:originPoint[0], lon:originPoint[1]} : null,
     preview_area_id: area.value, requested_distance_km: $("plan-km").valueAsNumber || null,
-    departure_at: time.value || null, weather_status: locationArea ? weatherState : "unsupported",
-    weather: locationArea ? weatherData : null,
+    departure_at: time.value || null, weather_status: locationArea || originPoint ? weatherState : "unsupported",
+    weather: locationArea || originPoint ? weatherData : null,
   }}));
 }
 
@@ -57,8 +62,8 @@ function weatherValues(w = {}) {
   const metric = (value, unit) => value == null ? "—" : Number(value.toFixed(1)) + unit;
   $("temp").textContent = metric(w.temperature_c, "°");
   $("feels").textContent = w.source ? "體感 " + metric(w.apparent_c, "°C") : "";
-  $("rain").textContent = metric(w.rain_pct, "%");
-  $("rain-label").textContent = w.rain_period_hours === 3 ? "3 小時降雨機率" : "降雨機率";
+  $("rain").textContent = w.precipitation_mm != null ? metric(w.precipitation_mm, " mm") : metric(w.rain_pct, "%");
+  $("rain-label").textContent = w.precipitation_mm != null ? "降雨量" : w.rain_period_hours === 3 ? "3 小時降雨機率" : "降雨機率";
   $("humidity").textContent = metric(w.humidity_pct, "%");
   $("wind").textContent = metric(w.wind_mps, " m/s");
   $("condition").textContent = w.condition || "天氣缺值";
@@ -76,20 +81,31 @@ async function loadWeather() {
   weatherValues({condition: "查詢預報中…"});
   $("forecast").textContent = "";
   $("refresh").disabled = true;
+  if (!originPoint && !area.value) {
+    weatherState = "unsupported";
+    weatherValues({condition:"請先定位"});
+    $("forecast").textContent = "請取得目前位置或選擇地圖起點，才能查詢出發地天氣。";
+    $("refresh").disabled = false;
+    publishContext();
+    return;
+  }
   try {
-    const w = await query("weather", params, signal);
+    const w = originPoint
+      ? await weatherAtPosition({latitude:originPoint[0], longitude:originPoint[1], departureAt:time.value || null}, {signal})
+      : await query("weather", params, signal);
     if (signal.aborted) return;
     weatherData = w;
     weatherState = "ready";
     publishContext();
     weatherValues(w);
-    const period = stamp.format(new Date(w.valid_at)) + "–" + clock.format(new Date(w.valid_until));
-    const notes = [period + " 預報", stamp.format(new Date(w.retrieved_at)) + " 取得"];
+    const period = stamp.format(new Date(w.valid_at)) + (w.valid_until ? "–" + clock.format(new Date(w.valid_until)) : "");
+    const notes = [period + (time.value ? " 預報" : " 天氣")];
+    if (w.retrieved_at) notes.push(stamp.format(new Date(w.retrieved_at)) + " 取得");
     if (w.fallback) notes.push("氣象署此時段無資料，改用備援");
     if (w.stale) notes.push("更新失敗，顯示較早快取");
     else if (w.cached) notes.push("快取");
-    if (w.missing_fields.length) notes.push("— 表示缺資料");
-    $("forecast").replaceChildren(link(w.source === "CWA" ? "中央氣象署・臺中市南區" : "Open-Meteo", w.source_url),
+    if (w.missing_fields?.length) notes.push("— 表示缺資料");
+    $("forecast").replaceChildren(link(w.source === "CWA" ? "中央氣象署・臺中市南區" : "Open-Meteo", w.source_url || "https://open-meteo.com/"),
       " ・ " + notes.join(" ・ "));
   } catch {
     if (signal.aborted) return;
@@ -114,7 +130,14 @@ function selectRoute(route) {
   $("repeats").textContent = repetitions(route);
   $("name").textContent = route.name;
   $("start").textContent = "起終點 · " + route.start;
-  $("directions").textContent = route.directions;
+  const terrain = route.terrain;
+  const amenities = route.facilities;
+  const profile = [
+    route.route_review,
+    terrain ? "海拔 " + terrain.min_m + "–" + terrain.max_m + " m，預估總爬升 " + terrain.ascent_m + " m，最大取樣坡度 " + (terrain.max_grade_pct ?? "未知") + "%（" + terrain.source + "）" : "地形資料未取得",
+    amenities ? "沿線 150 m 內公廁 " + amenities.toilets + " 處、便利商店 " + amenities.shops + " 處（" + amenities.source + "）" : "沿途設施資料未取得",
+  ].filter(Boolean).join("。");
+  $("directions").textContent = route.directions + " " + profile;
   $("restrictions").textContent = route.restrictions;
   $("source").replaceChildren(link(route.dynamic ? "步行路由服務" : "場地介紹", route.source_url), " ・ ",
     link("© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
@@ -122,6 +145,7 @@ function selectRoute(route) {
   $("copy-status").textContent = "";
   $("manual-copy").hidden = true;
   drawMap(route, tileURL);
+  showRouteFacilities(route.facilities?.places);
   document.dispatchEvent(new CustomEvent("pace:dynamic-plan", {detail: route.plan}));
 }
 
@@ -145,7 +169,7 @@ $("plan-run").onclick = async () => {
     return;
   }
   const [lat, lon] = originPoint;
-  if (watch !== null) {
+  if (tracker.tracking) {
     stopDevice();
     locationSource = "once";
     $("location-status").textContent = "已取用本次出發點並停止即時定位。";
@@ -153,21 +177,17 @@ $("plan-run").onclick = async () => {
   }
   const controller = planRequest = new AbortController();
   $("plan-run").disabled = true;
-  $("plan-status").textContent = "教練正在查詢出發點天氣與步行路網…";
+  $("plan-status").textContent = "正在查詢出發點天氣與步行路網…";
   try {
-    const response = await fetch("/api/v1/coach/run-plans/preview", {
-      method:"POST", headers:{"Content-Type":"application/json"}, signal:controller.signal,
-      body:JSON.stringify({lat, lon, distance_km:km}),
-    });
-    const json = await response.json();
-    if (!response.ok) throw new Error(json.error?.message || "規劃失敗，請重試。");
+    const p = await planRoute({latitude:lat, longitude:lon, distanceKm:km, departureAt:time.value || null},
+      {signal:controller.signal});
     if (controller.signal.aborted) return;
-    const p = json.data;
     const weather = p.weather;
+
     const style = p.layout === "return" ? "往返" : "環線";
-    selectRoute({...p, plan:p, dynamic:true, kind:"loop", name:"教練規劃 · " + style,
+    selectRoute({...p, plan:p, dynamic:true, kind:"loop", name:"路線規劃 · " + style,
       start:"距指定出發點約 " + p.snap_m + " 公尺的步行道路",
-      directions:p.agent + "依出發點當下天氣（" + weather.condition + "、" + weather.temperature_c +
+      directions:p.agent + "依出發時段天氣（" + weather.condition + "、" + weather.temperature_c +
         "°C）規劃" + style + "。目標 " + p.target_km + " km，沿圖示路線跑 " + p.laps + " 圈，共 " + p.distance_km + " km。",
       restrictions:"請依現場通行標誌與路況行進。", verification:"即時計算",
       source_url:"https://valhalla.openstreetmap.de/"});
@@ -194,89 +214,165 @@ function changeArea(message = "") {
   document.querySelector(".summary").hidden = document.querySelector(".details").hidden = true;
   $("workspace").hidden = false;
   const previewArea = areas.find(item => item.area_id === area.value);
-  initializeMap([previewArea.lat, previewArea.lon], tileURL);
+  $("mapRegionLabel").textContent = previewArea?.name || (originPoint ? "目前位置" : "尚未定位");
+  initializeMap(previewArea ? [previewArea.lat, previewArea.lon] : [23.7,120.95], tileURL, previewArea ? 16 : 7);
   $("location-status").textContent = message;
   loadWeather();
 }
 
 function setLocation(source, found, message, timestamp = null) {
+  const firstFix = !locationTime;
   cancelPlanning();
   if (source === "manual_area") originPoint = null;
   locationSource = source;
   locationTime = timestamp;
   locationArea = found?.area_id || null;
+  $("mapRegionLabel").textContent = found?.name || (originPoint ? "目前位置" : "尚未定位");
   if (found && found.area_id !== area.value) {
     area.value = found.area_id;
     changeArea(message);
   } else {
+    if (!found && originPoint && area.value) {
+      area.value = "";
+      changeArea(message);
+      return;
+    }
     $("location-status").textContent = message;
     publishContext();
+    if (originPoint && (source !== "live" || firstFix)) loadWeather();
   }
 }
 
 function stopDevice() {
-  locationAttempt++;
-  if (watch !== null) navigator.geolocation.clearWatch(watch);
-  watch = null;
+  lookupSerial++;
+  tracker.stopTracking();
+  $("windows-locate").disabled = false;
+  followingRoute = false;
   $("live").textContent = "開始即時定位";
   $("locate").disabled = false;
   showDevice(null);
 }
 
-function deviceLookup(live) {
+async function deviceLookup(live, windows = false, automatic = false) {
   stopDevice();
+  const lookup = lookupSerial;
   clearPin();
   originPoint = null;
-  if (!navigator.geolocation || !window.isSecureContext) {
+  area.value = "";
+  if (!windows && !tracker.supported()) {
     setLocation("unavailable", null, "此瀏覽器環境無法定位。請使用 HTTPS 或地圖選點。");
+    loadWeather();
     return;
   }
-  const attempt = locationAttempt;
   const source = live ? "live" : "once";
-  setLocation(source, null, "取得裝置位置中…");
+  setLocation(source, null, windows ? "正在取得 Windows 裝置位置…" : "取得裝置位置中…");
+  loadWeather();
   $("locate").disabled = true;
   const success = position => {
-    if (attempt !== locationAttempt) return;
+    $("windows-locate").disabled = false;
+    if (!live) $("locate").disabled = false;
+    if (!validFix(position)) {
+      originPoint = null;
+      area.value = "";
+      showDevice(null);
+      setLocation(source, null, "定位資料無效或已過期，請重試。");
+      loadWeather();
+      return;
+    }
     const {latitude, longitude, accuracy} = position.coords;
+    const label = windows ? "Windows 單次定位" : live ? "即時定位中" : "已取得裝置位置";
+    const precision = "，誤差約 " + Math.round(accuracy) + " 公尺。";
     let found, message;
     try {
       found = locate(areas, position);
-      message = (live ? "即時定位中" : "已依本次定位選區") +
-        "，誤差約 " + Math.round(accuracy) + " 公尺。";
-    } catch (error) {
-      message = error.message + " 下方顯示手動可選的展示區域。";
+      message = label + precision + "已依定位選區並設為出發點。";
+    } catch {
+      message = label + precision + (accuracy > 150
+        ? "藍圈為估計範圍。請按「地圖選點」，拖曳橘點後按「設為出發點」。"
+        : "已設為出發點，天氣將以目前位置查詢。");
     }
-    const age = Date.now() - position.timestamp;
-    if (age >= -30000 && age <= 300000 && Number.isFinite(accuracy) && accuracy > 0) {
-      showDevice([latitude, longitude], accuracy, true);
-    } else {
-      showDevice(null);
-    }
-    originPoint = age >= -30000 && age <= 300000 && accuracy > 0 && accuracy <= 150
-      ? [latitude, longitude] : null;
+    const point = [latitude, longitude];
+    originPoint = accuracy <= 150 ? point : null;
+    if (!originPoint) area.value = "";
     setLocation(source, found, message, new Date(position.timestamp).toISOString());
-    if (!live) $("locate").disabled = false;
+    if (!originPoint) loadWeather();
+    // A change of area resets the map. Recenter on the actual fix afterwards.
+    showDevice(point, accuracy, true);
   };
-  const failure = error => {
-    if (attempt !== locationAttempt) return;
+  const failure = async error => {
+    if (windows) {
+      stopDevice();
+      setLocation("unavailable", null, error.message);
+      return;
+    }
+    if (automatic && error.code !== 1 && await supportsLocalPosition()) {
+      if (lookup === lookupSerial) deviceLookup(false, true);
+      return;
+    }
+    if (lookup !== lookupSerial) return;
     const messages = {1:"未授權定位。", 2:"裝置暫時無法提供位置。", 3:"定位逾時。"};
     if (!live || error.code === 1) stopDevice();
     showDevice(null);
     originPoint = null;
-    setLocation(source, null, (messages[error.code] || "定位失敗。") + "可使用地圖選點。");
+    area.value = "";
+    const hint = error.code !== 1 && !$("windows-locate").hidden
+      ? "可改按「Windows 定位一次」，或使用地圖選點。" : "可使用地圖選點。";
+    setLocation(source, null, (messages[error.code] || "定位失敗。") + hint);
+    loadWeather();
   };
-  const options = {maximumAge: 0, timeout: 10000, enableHighAccuracy: true};
+  if (windows) {
+    $("windows-locate").disabled = true;
+    await tracker.getOnce(success, failure, {windows:true});
+    return;
+  }
   if (live) {
     $("live").textContent = "停止定位";
-    watch = navigator.geolocation.watchPosition(success, failure, options);
+    tracker.startTracking(success, failure);
   } else {
-    navigator.geolocation.getCurrentPosition(success, failure, options);
+    tracker.getOnce(success, failure);
   }
 }
 
+function toggleRouteTracking() {
+  const status = $("location-status");
+  const wasFollowing = followingRoute;
+  stopDevice();
+  if (wasFollowing) {
+    status.textContent = "已停止即時定位。";
+    return;
+  }
+  if (!tracker.supported()) {
+    status.textContent = "此瀏覽器無法取得位置。請以 HTTPS 開啟地圖。";
+    return;
+  }
+  followingRoute = true;
+  status.textContent = "正在取得即時位置…";
+  $("live").textContent = "停止定位";
+  tracker.startTracking(position => {
+    if (!validFix(position)) {
+      showDevice(null);
+      status.textContent = "定位資料已過期或無效，正在等待更新。";
+      return;
+    }
+    const {latitude, longitude, accuracy} = position.coords;
+    showDevice([latitude, longitude], accuracy, "follow");
+    status.textContent = "即時定位中 · 誤差約 " + Math.round(accuracy) + " 公尺";
+  }, error => {
+    if (error.code === 1) stopDevice();
+    else showDevice(null);
+    status.textContent = {
+      1: "未授權定位。可在瀏覽器設定中開啟位置權限。",
+      2: "暫時無法取得位置，正在等待更新。",
+      3: "定位逾時，正在等待更新。",
+    }[error.code] || "暫時無法取得位置。";
+  });
+}
+
 $("locate").onclick = () => deviceLookup(false);
+$("windows-locate").onclick = () => deviceLookup(false, true);
 $("live").onclick = () => {
-  if (watch === null) return deviceLookup(true);
+  if (followingRoute || (selected && !tracker.tracking)) return toggleRouteTracking();
+  if (!tracker.tracking) return deviceLookup(true);
   stopDevice();
   setLocation("manual_area", {area_id: area.value}, "已停止即時定位，下方顯示所選區域。");
 };
@@ -292,7 +388,7 @@ document.addEventListener("pace:pin-confirmed", ({detail: point}) => {
   originPoint = [point.lat, point.lng];
   const found = areaAt(areas, point.lat, point.lng);
   const message = found ? "已設定出發點，附近路線屬於" + found.name + "。"
-    : "已設定出發點，可按「請教練規劃路線」。";
+    : "已設定出發點，可按「規劃慢跑路線」。";
   $("pin-status").textContent = "自訂出發點 " + point.lat.toFixed(5) + ", " + point.lng.toFixed(5);
   setLocation("map_pin", found, message, new Date().toISOString());
 });
@@ -321,12 +417,14 @@ async function init() {
     const data = await query("areas");
     areas = data.items;
     tileURL = data.tile_url;
-    area.replaceChildren(...areas.map(a => new Option(a.name, a.area_id)));
+    area.replaceChildren(new Option("目前位置（自動定位）", ""), ...areas.map(a => new Option(a.name, a.area_id)));
     area.disabled = time.disabled = false;
     departureTimes();
     locationArea = area.value;
     $("live").disabled = $("locate").disabled = false;
     changeArea();
+    supportsLocalPosition().then(enabled => { $("windows-locate").hidden = !enabled; });
+    deviceLookup(false, false, true);
   } catch {
     $("condition").textContent = "未取得區域";
     showError("區域載入失敗，請檢查連線。");
@@ -334,6 +432,7 @@ async function init() {
 }
 
 area.onchange = () => {
+  if (!area.value) return deviceLookup(false);
   stopDevice();
   clearPin();
   originPoint = null;
@@ -342,7 +441,8 @@ area.onchange = () => {
   locationTime = null;
   changeArea();
 };
-time.onchange = $("refresh").onclick = loadWeather;
+time.onchange = () => {cancelPlanning();loadWeather();};
+$("refresh").onclick = loadWeather;
 $("retry").onclick = init;
 // Refresh at the hour boundary as well as at the provider cache interval.
 let lastRefresh = Math.floor(Date.now() / 600000);

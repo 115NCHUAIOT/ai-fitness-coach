@@ -7,7 +7,17 @@
 
 ## 天氣、定位與地圖路線
 
-Windows 在專案根目錄執行 `.\start-local.cmd`，開啟 [慢跑地圖](http://127.0.0.1:8001/) 或 [API 文件](http://127.0.0.1:8001/docs)。免金鑰即可試跑，詳見[啟動、資料來源與教練串接](docs/OUTDOORS.md)。
+Windows 在專案根目錄執行 `.\start-local.cmd`，開啟 [慢跑地圖](http://127.0.0.1:8001/) 或 [API 文件](http://127.0.0.1:8001/docs)。可自動定位、追蹤裝置位置、查詢出發時段天氣、規劃慢跑路線、比較地形和沿途設施，以及顯示附近的公廁與便利商店。
+
+Agent 組員可在虛擬環境啟動獨立戶外工具服務（免模型金鑰）。
+
+```bash
+python -m uvicorn backend.app.outdoor_app:app --host 127.0.0.1 --port 8002 --no-access-log
+```
+
+- [Agent HTTP API 與使用範例](docs/AGENT_INTEGRATION.md)
+- [前端地圖、定位、詳細路線及 GPS 模組](docs/FRONTEND_MODULES.md)
+- [本機展示、資料來源與詳細環境設定](docs/OUTDOORS.md)
 
 ## 倉庫
 

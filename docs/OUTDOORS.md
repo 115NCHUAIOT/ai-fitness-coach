@@ -1,12 +1,14 @@
 # 天氣、定位與慢跑路線
 
-第一階段提供臺中中興大學與興大康橋周邊的慢跑路線預覽。選擇出發時間和目標距離即可看到逐時預報、建議圈數、起終點、路線走法與使用限制。可在地圖選取出發點，或啟用前景即時定位查看裝置位置。
+戶外模組支援裝置自動定位、地圖選點、任意有效座標的天氣及步行路網規劃，並顯示候選路線、海拔、坡度及附近與沿途設施。中興大學與興大康橋保留為手動選區與固定路線展示資料。
+
+正式 Agent 的獨立工具服務與 HTTP 契約見 [Agent 串接指南](AGENT_INTEGRATION.md)。共用地圖、定位、詳細路線和 GPS 控制器見 [前端模組指南](FRONTEND_MODULES.md)。以下的教練模組為獨立本機展示範例。
 
 ## 動態規劃
 
-按「地圖選點」確認出發點，或取得一次裝置定位，輸入 0.5 至 21.1 公里後按「請教練規劃路線」。即時定位會在送出時停止，使用本次位置作為規劃起點。路線完成後顯示實際公里數、圈數、路網吸附距離與使用的教練模式。
+按「地圖選點」確認出發點，或取得一次裝置定位，輸入 0.5 至 21.1 公里後按「規劃慢跑路線」。即時定位會在送出時停止，使用本次位置作為規劃起點。路線完成後顯示實際公里數、圈數、海拔、坡度、沿途設施、路網吸附距離與使用的教練模式。
 
-前端呼叫 Agent 入口 POST /api/v1/coach/run-plans/preview，接受下列 JSON。
+獨立展示前端呼叫教練範例入口 POST /api/v1/coach/run-plans/preview，接受下列 JSON。
 
 ```json
 {"lat":24.1211,"lon":120.6743,"distance_km":3}
@@ -22,11 +24,11 @@
 | 路由 API | POST /api/v1/routes/plan，body 為 lat、lon、distance_km、strategy。strategy 包含 layout（circuit / return）和 laps（1 / 2），回傳實際距離及 GeoJSON |
 | 戶外服務 | backend/app/services/dynamic.py，執行天氣查詢與步行路網計算 |
 
-獨立部署你的服務時，只掛入 backend.app.api.outdoors.router。Agent 可在另一個 FastAPI 應用掛入 backend.app.coach.api.router，並將 OUTDOORS_API_BASE_URL 設為你的服務網址。模型金鑰由 Agent 的執行環境管理。獨立展示入口 app.py 將兩個模組掛在同一個程序，Agent 透過 ASGI HTTP transport 呼叫戶外 API。實際拆成兩個服務後，相同 HTTP 契約會透過網路執行。原 POST /api/v1/run-plans/preview 保留為 Agent 的相容入口並標為 deprecated。
+獨立工具服務可使用 backend.app.outdoor_app:app，或由主站掛入 backend.app.api.outdoors.router。其他組員的 Agent 直接呼叫戶外工具 API，模型金鑰由 Agent 執行環境管理。獨立展示入口 app.py 仍保留教練範例，可透過 ASGI HTTP transport 或 OUTDOORS_API_BASE_URL 呼叫相同戶外 API。原 POST /api/v1/run-plans/preview 保留為相容入口並標為 deprecated。
 
 動態服務支援路由服務涵蓋區域。頁面載入地圖後，可直接選點並要求 Agent 規劃。地圖傳回的事件為 pace:dynamic-plan，detail 含 geojson、distance_m、distance_km、laps、snap_m、route_id、weather、agent、target_km、layout 及 source。這次新增的 dynamic route_id 是該次預覽識別，後續採用需保存並驗證這份預覽。
 
-### 模型設定
+### 選用的本機教練範例模型設定
 
 在 Agent 的伺服器環境設定以下變數。本機整合展示使用專案根目錄 .env，儲存後重新啟動。
 
@@ -58,9 +60,9 @@ python -m pip install -r requirements.txt
 python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 ```
 
-1. 開啟 [慢跑地圖](http://127.0.0.1:8001/)，預設為手動選區「中興大學與興大園道」。換成「興大康橋水岸公園」可查看河濱路線。
+1. 開啟 [慢跑地圖](http://127.0.0.1:8001/)，頁面載入後會自動請求裝置定位。亦可手動選取「中興大學與興大園道」或「興大康橋水岸公園」後選點。
 2. 按「定位一次」或「開始即時定位」並授權後，地圖會標出裝置位置與精度範圍。「停止定位」會解除位置監聽。也可以按「地圖選點」，點選地圖或拖曳橘點後按「設為出發點」。瀏覽器須在 localhost、127.0.0.1 或 HTTPS 上使用。拒絕、超時、範圍外或精度不足時，保留原選區並提示改用手動選區。
-3. 在地圖選擇出發點，輸入目標公里數後按「請教練規劃路線」。取得動態路線後可複製走法與實際里程，地圖右上方按鈕可回到完整路線。
+3. 在地圖選擇出發點，輸入目標公里數後按「規劃慢跑路線」。取得動態路線後可複製走法與實際里程，地圖右上方按鈕可回到完整路線。附近設施可依公廁及便利商店分類搜尋。
 4. 在 [Swagger](http://127.0.0.1:8001/docs) 查看模型與試用 API。只有公開區域、預報與路線的唯讀展示，沒有登入、寫入資料或代呼叫營養服務。
 
 ### 環境設定
@@ -71,6 +73,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 | --- | --- |
 | `CWA_API_KEY` | [氣象署會員授權碼](https://opendata.cwa.gov.tw/devManual/description)。只由後端透過 Authorization header 發送到 [F-D0047-073](https://opendata.cwa.gov.tw/dataset/forecast/F-D0047-073)。有設定時優先查臺中市南區預報，康橋採北端起點作代表。 |
 | `MAP_TILE_URL` | 可選的 [Geoapify 公開圖磚網址](https://apidocs.geoapify.com/docs/maps/map-tiles/)，例如 `https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=<公開圖磚金鑰>`。網址會傳至前端，限用已限定網域與圖磚用途的公開 key。勿放後端密鑰。 |
+| `PACE_WINDOWS_LOCATION` | Windows 本機備援定位，設為 1 時只接受 loopback 本機展示的定位請求。 |
 
 未設定氣象署授權碼時，使用 [Open-Meteo 逐時預報](https://open-meteo.com/en/docs)，僅傳區域公開參考點。氣象署失敗或該時段完全無資料時，會依序嘗試同來源有效快取、Open-Meteo。個別欄位缺值保留 null，不將兩個來源混成一筆。課堂展示採 [Open-Meteo 非商業使用方案](https://open-meteo.com/en/terms)。
 
@@ -78,7 +81,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 
 ## 與主站整合
 
-使用完整的本機流程時，main.py 會掛入戶外 router 和 Agent router。分工整合時，主站教練負責掛入 Agent router，你的服務負責掛入戶外 router；透過 OUTDOORS_API_BASE_URL 連接。前端的動態規劃呼叫 Agent API。
+使用完整的本機展示時，main.py 會掛入戶外 router 和教練範例 router。分工整合時，可由 Agent 組員呼叫獨立戶外服務的 REST API，資料格式與使用方式見 [Agent 串接指南](AGENT_INTEGRATION.md)。
 
 
 `app.py` 是獨立展示入口。已有 FastAPI 主站時，只需掛入 router，沿用主站登入驗證。保留 `seeds/` 和 `web/` 路徑。主站需自行載入環境設定並提供前端靜態資源，別把獨立展示的根目錄掛載蓋到主站其他頁面。
@@ -128,8 +131,9 @@ document.addEventListener("pace:outdoor-context", event => { outdoors = event.de
 | 欄位 | 意義 |
 | --- | --- |
 | location | 經裝置比對的 area_id、來源 manual_area / map_pin / once / live 及採樣或選點時間。區域無法確認時 area_id 為 null。 |
+| origin | 已確認出發點的 lat、lon，尚未確認時為 null。 |
 | requested_distance_km、departure_at | 使用者的目標公里數與出發時間。距離讀取目標公里數欄位，出發時間 null 代表現在。 |
-| weather、weather_status | 出發時段的區域預報、來源、有效時間及缺值。狀態為 loading、ready、unavailable 或 unsupported。 |
+| weather、weather_status | 出發時段位置或區域的預報、來源、有效時間及缺值。狀態為 loading、ready、unavailable 或 unsupported。 |
 | preview_area_id | 目前畫面展示的區域。位置超出範圍時，事件中的區域預報為 null。 |
 
 動態規劃由前端呼叫 Agent API。pace:outdoor-context 提供畫面位置與預報摘要，pace:dynamic-plan 事件提供本次規劃的實際路線與總里程。與營養模組整合時，採用本次規劃回傳的 distance_km 並依情境設定 occasion。
@@ -148,7 +152,7 @@ GET /api/v1/routes 固定清單端點已移除。GET /api/v1/routes/{route_id} �
 | 康橋河畔折返 | 1,056 m | [興大康橋](https://travel.taichung.gov.tw/zh-tw/Attractions/Intro/1141/)，[399256080](https://www.openstreetmap.org/way/399256080) 原路折返 |
 
 - 路線幾何含 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 資料。衍生路線資料庫 `seeds/routes.geojson` 依 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。
-- 互動地圖使用 [Leaflet 1.9.4](https://github.com/Leaflet/Leaflet/blob/v1.9.4/LICENSE) 及 jsDelivr，附完整性雜湊。圖示取自 Lucide 0.468.0，選取部分圖示轉為 SVG sprite，[授權聲明](../web/lucide-license.txt)。
+- 互動地圖使用本機隨附的 [Leaflet 1.9.4](../web/vendor/leaflet/LICENSE)。圖示取自 Lucide 0.468.0，選取部分圖示轉為 SVG sprite，[授權聲明](../web/lucide-license.txt)。
 
 ## 驗證
 
@@ -156,11 +160,13 @@ GET /api/v1/routes 固定清單端點已移除。GET /api/v1/routes/{route_id} �
 python -m unittest discover -v
 ```
 
-上述測試離線執行，使用固定的氣象署與 Open-Meteo 範例回應。瀏覽器測試另需安裝 Chrome 與 Playwright，會啟動暫時的本機服務、連線公開圖磚及天氣服務，以模擬座標測試位置，不會使用裝置真實位置。
+上述測試離線執行，使用固定的氣象署、Open-Meteo 及路由範例回應。瀏覽器測試另需安裝 Chrome 與 Playwright，會啟動暫時的本機服務，使用測試圖磚及氣象路由回應驗證地圖操作與模組重用，並以模擬座標測試位置。
 
 ```sh
 python -m pip install playwright
 python -m tests.browser_smoke
 ```
+
+若要改用實際的公開圖磚、路由及氣象服務，在 PowerShell 設定 `$env:LIVE_OUTDOORS="1"` 後執行相同瀏覽器測試。
 
 驗證正式氣象署授權時請在本機配置 `CWA_API_KEY`，重新啟動服務並查詢 `/api/v1/weather?area_id=nchu`，確認回傳 `source="CWA"`、`fallback=false` 及正確時段。沒有授權碼時，免金鑰流程的測試成功不代表氣象署已連線。

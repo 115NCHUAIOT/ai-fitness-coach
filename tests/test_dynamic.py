@@ -12,6 +12,7 @@ from backend.app.services.dynamic import (
     Strategy,
     plan_pedestrian_route,
 )
+from backend.app.services.route_profile import candidate_score, corridor_distance, sample_path
 from backend.app.services.routes import LookupProblem
 
 REQUEST = RunRequest(lat=24.1211, lon=120.6743, distance_km=3)
@@ -79,6 +80,8 @@ class DynamicTests(TestCase):
         with (
             patch("backend.app.services.dynamic.httpx.Client") as factory,
             patch("backend.app.services.dynamic.sleep"),
+            patch("backend.app.services.route_profile.terrain", return_value=None),
+            patch("backend.app.services.route_profile.facilities", return_value=None),
         ):
             factory.return_value.__enter__.return_value = client
             result = plan_pedestrian_route(REQUEST, Strategy(layout="circuit", laps=1))
@@ -93,6 +96,16 @@ class DynamicTests(TestCase):
             ]
             with self.assertRaises(LookupProblem):
                 plan_pedestrian_route(REQUEST, Strategy(layout="circuit", laps=1))
+
+    def test_terrain_and_facility_distance(self):
+        coordinates = [[120.6743,24.1211], [120.675,24.122], [120.6743,24.1211]]
+        self.assertGreater(len(sample_path(coordinates)), 2)
+        self.assertAlmostEqual(corridor_distance(coordinates[0], coordinates), 0)
+        near = {"distance_km":3, "terrain":{"ascent_m":8,"max_grade_pct":2},
+                "facilities":{"toilets":1,"shops":1}}
+        steep = {"distance_km":3, "terrain":{"ascent_m":60,"max_grade_pct":15},
+                 "facilities":{"toilets":0,"shops":0}}
+        self.assertLess(candidate_score(near, 3), candidate_score(steep, 3))
 
 
 class CoachApiTests(IsolatedAsyncioTestCase):
@@ -146,7 +159,9 @@ class CoachApiTests(IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(result["distance_km"], 3.02)
                 self.assertEqual(get_weather.call_args.args[0].lat, REQUEST.lat)
-                self.assertEqual(agent.call_args.args[1], weather)
+                self.assertEqual(agent.call_args.args[1], {
+                    **weather, "valid_at": weather["valid_at"].replace("+00:00", "Z")
+                })
                 self.assertEqual(
                     routing.call_args.args[0].distance_km, REQUEST.distance_km
                 )

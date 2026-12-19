@@ -1,8 +1,10 @@
 """Optional live smoke test. Run from the project root with python -m tests.browser_smoke."""
 
 import os
+import base64
 import socket
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from threading import Thread
 
@@ -10,6 +12,153 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from app import app
+
+
+def stub_network(page):
+    """Deterministic browser fixtures. Set LIVE_OUTDOORS=1 to use actual providers."""
+    pixel = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+    page.route("https://tile.openstreetmap.org/**",
+               lambda route: route.fulfill(content_type="image/gif", body=pixel))
+    weather = {"source": "Open-Meteo", "valid_at": datetime.now(timezone.utc).isoformat(),
+               "temperature_c": 22, "precipitation_mm": 0, "condition": "多雲"}
+    page.route("**/api/v1/weather**",
+               lambda route: route.fulfill(json={"data": weather, "request_id": "test"}))
+
+    def plan(route):
+        body = route.request.post_data_json
+        lat, lon = body["lat"], body["lon"]
+        place = {"point": [lat, lon], "kind": "wc", "name": "公廁",
+                 "distance": 0, "hours": "", "fee": ""}
+        result = {
+            "route_id": "dynamic-test", "weather": weather, "agent": "規則式教練",
+            "layout": "circuit", "target_km": body["distance_km"], "laps": 1,
+            "distance_m": 3020, "distance_km": 3.02, "snap_m": 0,
+            "geojson": {"type": "LineString", "coordinates": [
+                [lon, lat], [lon + .005, lat + .005], [lon, lat]]},
+            "source": "Valhalla / OpenStreetMap", "alternatives": [],
+            "terrain": {"min_m": 50, "max_m": 65, "ascent_m": 15,
+                        "max_grade_pct": 3, "source": "test"},
+            "facilities": {"toilets": 1, "shops": 0, "corridor_m": 150,
+                           "source": "test", "places": [place]},
+        }
+        route.fulfill(json={"data": result, "request_id": "test"})
+    page.route("**/api/v1/coach/run-plans/preview", plan)
+
+
+def check_facilities(page):
+    page.locator("#find-facilities").click()
+    expect(page.locator("#facility-status")).to_contain_text("興大周邊圖資")
+    rows = page.locator("#facility-list button")
+    distances = [int(s.split()[0]) for s in rows.locator("span").all_text_contents()]
+    assert distances == sorted(distances) and distances[-1] <= 1000
+    assert page.locator(".facility-marker.shop").count() > 0
+    for kind in ("wc", "shop"):
+        expect(page.locator(f".facility-marker.{kind} svg").first).to_be_visible()
+        expect(page.locator(f"#facility-list svg.{kind}").first).to_be_visible()
+    page.get_by_role("checkbox", name="便利商店").uncheck()
+    expect(page.locator(".facility-marker.shop")).to_have_count(0)
+    expect(rows.first).to_contain_text("公廁")
+    rows.first.click()
+    expect(page.locator(".leaflet-popup-content")).to_contain_text("距搜尋中心")
+    page.locator("#clear-facilities").click()
+    expect(page.locator(".facility-marker")).to_have_count(0)
+    expect(page.locator("#facility-list")).to_be_hidden()
+    expect(page.locator(".leaflet-popup-content")).to_have_count(0)
+    page.get_by_role("checkbox", name="便利商店").check()
+
+
+def check_module_reuse(page):
+    """Mount the public modules in containers with no PACE page IDs."""
+    page.evaluate("""async () => {
+        const {createRunningMap, searchNearby, createLocationTracker, createRunRecorder} =
+            await import("/src/modules/outdoors.js?v=modules1");
+        const containers = [document.createElement("div"), document.createElement("div")];
+        const tileUrl = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+        const center = [24.1211, 120.6743];
+        const route = {geojson:{type:"LineString", coordinates:[[120.6743,24.1211],[120.675,24.122],[120.6743,24.1211]]}};
+        const maps = [];
+        try {
+            for (const container of containers) {
+                container.style.cssText = "width:300px;height:320px";
+                document.body.append(container);
+                maps.push(createRunningMap({container, leaflet:window.L, tileUrl, center}));
+            }
+            const [first, second] = maps;
+            const places = await searchNearby(...center);
+            if (!places.places.some(place => place.kind === "wc")) throw Error("missing WC");
+            first.drawRoute(route);
+            first.drawTrack([[center,[24.1212,120.6744]]]);
+            first.showFacilities(places.places);
+            let receive, stopped;
+            const geo = {
+                watchPosition(fn) { receive = fn; return 0; },
+                clearWatch(id) { stopped = id; },
+            };
+            const tracker = createLocationTracker({geolocation:geo, secure:true});
+            let count = 0;
+            tracker.startTracking(position => { count++; first.updatePosition(position); }, () => {});
+            receive({coords:{latitude:center[0],longitude:center[1],accuracy:20},timestamp:Date.now()});
+            tracker.stopTracking();
+            receive({coords:{latitude:24,longitude:120,accuracy:20},timestamp:Date.now()});
+            if (stopped !== 0 || tracker.tracking || count !== 1) throw Error("stale tracking");
+            if (!containers[0].querySelector(".running-route") ||
+                !containers[0].querySelector(".device-position") ||
+                !containers[0].querySelector(".facility-marker") ||
+                !containers[0].querySelector(".gps-track") ||
+                containers[1].querySelector(".running-route, .device-position, .facility-marker")) {
+                throw Error("map instances share state or missing layers");
+            }
+            first.destroy();
+            second.drawRoute(route);
+            if (!containers[1].querySelector(".running-route")) throw Error("second map stopped");
+            const calls = [];
+            let snapshot;
+            const recorder = createRunRecorder({
+                api: async (path, body) => {
+                    calls.push({path, body});
+                    if (path.endsWith("/start")) return {session:"test", distance_m:0, points:0};
+                    return {accepted:true, distance_m:42, points:1,
+                        point:{segment:1, position:[body.latitude,body.longitude]}};
+                },
+                tracker, onPosition:() => {}, onStatus:() => {}, onUpdate:data => {snapshot = data;},
+            });
+            await recorder.start("run-1");
+            receive({coords:{latitude:center[0],longitude:center[1],accuracy:20},timestamp:Date.now()});
+            await recorder.stop();
+            if (snapshot.distance_m !== 42 || snapshot.segments[0].length !== 1 ||
+                calls[1].body.session !== "test" || tracker.tracking) throw Error("GPS adapter failed");
+        } finally {
+            for (const map of maps) map.destroy();
+            for (const container of containers) container.remove();
+        }
+    }""")
+
+
+def check_route_preview(page):
+    page.evaluate("""async () => {
+        const {createRoutePreview} = await import("/src/modules/route-preview.js");
+        const stylesheet = document.createElement("link");
+        stylesheet.rel = "stylesheet";
+        stylesheet.href = "/src/modules/route-preview.css";
+        document.head.append(stylesheet);
+        const details = document.createElement("details");
+        details.id = "preview-test";
+        details.innerHTML = "<summary>Preview test</summary>";
+        details.append(createRoutePreview({
+            geojson:{type:"LineString",coordinates:[[120.6743,24.1211],[120.675,24.122],[120.6743,24.1211]]},
+            facilities:{corridor_m:150,toilets:1,shops:0,places:[
+                {point:[24.1211,120.6743],kind:"wc",name:"公廁",distance:0,hours:"",fee:""}
+            ]},
+        }));
+        document.body.append(details);
+    }""")
+    preview = page.locator("#preview-test")
+    preview.locator("summary").click()
+    expect(preview.locator(".running-route")).to_be_visible()
+    expect(preview.locator(".facility-marker.wc")).to_be_visible()
+    preview.locator("summary").click()
+    expect(preview.locator(".running-route")).to_have_count(0)
+    preview.evaluate("(element) => element.remove()")
 
 
 def check_browser(url):
@@ -21,6 +170,8 @@ def check_browser(url):
             viewport={"width": 1440, "height": 1000},
         )
         page = context.new_page()
+        if os.getenv("LIVE_OUTDOORS") != "1":
+            stub_network(page)
         page.add_init_script("""
             Object.defineProperty(navigator, 'clipboard', {
               value: { writeText: async text => { window.copiedRoute = text; } }
@@ -32,12 +183,25 @@ def check_browser(url):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.on("request", lambda request: urls.append(request.url))
         page.goto(url)
-        expect(page.locator("#pick")).to_be_enabled()
+        try:
+            expect(page.locator("#pick")).to_be_enabled()
+        except AssertionError:
+            raise AssertionError({
+                "errors": errors, "location": page.locator("#location-status").inner_text(),
+                "map": page.locator("#map-status").inner_text(),
+                "load": page.locator("#load-error").inner_text(),
+            })
+        expect(page.locator("#location-status")).to_contain_text("已取得裝置位置")
+        expect(page.locator("#mapRegionLabel")).to_contain_text("興大康橋")
         expect(page.locator("#forecast a")).to_be_visible(timeout=20000)
         expect(page.locator("#map .leaflet-tile-loaded").first).to_be_visible(timeout=15000)
         expect(page.locator("#options")).to_have_count(0)
         page.wait_for_timeout(500)
         snapshot(page, "desktop")
+        check_module_reuse(page)
+        check_route_preview(page)
+        check_facilities(page)
+        page.locator("#area").select_option("nchu")
         page.locator("#pick").click()
         page.locator("#map").click(position={"x": 200, "y": 150})
         pin = page.locator(".pin-icon").bounding_box()
@@ -53,7 +217,7 @@ def check_browser(url):
         assert page.evaluate("window.outdoor.requested_distance_km") == 3
         page.locator("#plan-run").click()
         expect(page.locator("#plan-status")).to_contain_text("已顯示本次動態路線", timeout=60000)
-        expect(page.locator("#name")).to_contain_text("教練規劃")
+        expect(page.locator("#name")).to_contain_text("路線規劃")
         assert 2.25 <= float(page.locator("#total").inner_text()) <= 3.75
         page.locator("#copy").click()
         expect(page.locator("#copy-status")).to_have_text("已複製路線資訊")
@@ -61,11 +225,13 @@ def check_browser(url):
         page.locator("#live").click()
         expect(page.locator("#location-status")).to_contain_text("即時定位中")
         context.set_geolocation({"latitude": 24.1211, "longitude": 120.6743, "accuracy": 35})
-        expect(page.locator("#area")).to_have_value("nchu")
+        expect(page.locator(".running-route")).to_be_visible()
+        expect(page.locator(".device-position")).to_be_visible()
         page.locator("#live").click()
         expect(page.locator("#location-status")).to_contain_text("已停止")
         context.set_geolocation({"latitude": 24.1171, "longitude": 120.6741, "accuracy": 25})
-        assert page.evaluate("window.outdoor.location.source") == "manual_area"
+        expect(page.locator(".device-position")).to_have_count(0)
+        expect(page.locator(".running-route")).to_be_visible()
         page.locator("#locate").click()
         expect(page.locator("#area")).to_have_value("kangqiao")
         expect(page.locator("#pick")).to_be_enabled()
@@ -75,7 +241,9 @@ def check_browser(url):
         expect(page.locator("#forecast a")).to_be_visible(timeout=20000)
         context.set_geolocation({"latitude": 25.03, "longitude": 121.55, "accuracy": 20})
         page.locator("#locate").click()
-        expect(page.locator("#location-status")).to_contain_text("超出")
+        expect(page.locator("#location-status")).to_contain_text("已設為出發點")
+        expect(page.locator("#area")).to_have_value("")
+        expect(page.locator("#mapRegionLabel")).to_have_text("目前位置")
         assert all("lat=" not in u and "lon=" not in u for u in urls if "/api/v1/" in u)
         page.set_viewport_size({"width": 390, "height": 844})
         page.locator("#area").select_option("nchu")
@@ -94,11 +262,12 @@ def check_browser(url):
         })""")
         page.reload()
         expect(page.locator("#map-status")).to_contain_text("底圖無法載入")
-        expect(page.locator("#condition")).to_contain_text("無法使用")
+        expect(page.locator("#condition")).to_contain_text("請先定位")
         page.locator("#locate").click()
         expect(page.locator("#location-status")).to_contain_text("未授權")
         page.locator("#area").select_option("kangqiao")
         expect(page.locator("#area")).to_have_value("kangqiao")
+        expect(page.locator("#condition")).to_contain_text("無法使用")
         assert all("/api/v1/routes?" not in request_url for request_url in urls)
         assert not errors, errors
         browser.close()
@@ -110,6 +279,8 @@ def snapshot(page, name):
 
 
 if __name__ == "__main__":
+    # Keep this public-map check independent of personal credentials.
+    os.environ.update(OPENAI_API_KEY="",ROUTE_AGENT_MODEL="",ROUTE_AGENT_API_KEY="",CWA_API_KEY="",OUTDOORS_API_BASE_URL="")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -121,7 +292,7 @@ if __name__ == "__main__":
                 if server.started:
                     break
                 time.sleep(0.05)
-            check_browser(f"http://127.0.0.1:{port}")
+            check_browser(f"http://127.0.0.1:{port}/map.html")
             print("Browser smoke passed")
         finally:
             server.should_exit = True

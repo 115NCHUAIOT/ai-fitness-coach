@@ -88,8 +88,12 @@ async def call_outdoor(api: httpx.AsyncClient, path: str, body: dict):
 
 
 async def plan_run(req: RunRequest, api: httpx.AsyncClient):
+    departure = getattr(req, "departure_at", None)
+    weather_body = {"lat": req.lat, "lon": req.lon}
+    if departure:
+        weather_body["departure_at"] = departure.isoformat()
     weather = await call_outdoor(
-        api, "/api/v1/weather/current", {"lat": req.lat, "lon": req.lon}
+        api, "/api/v1/weather/" + ("forecast" if departure else "current"), weather_body
     )
     if weather["condition"].startswith(("雷雨", "強雷雨")):
         raise LookupProblem("STORM", "出發點目前有雷雨，請延後戶外慢跑再規劃。")
@@ -97,11 +101,14 @@ async def plan_run(req: RunRequest, api: httpx.AsyncClient):
     result = await call_outdoor(
         api,
         "/api/v1/routes/plan",
-        {**req.model_dump(), "strategy": strategy.model_dump()},
+        {"lat": req.lat, "lon": req.lon, "distance_km": req.distance_km,
+         "strategy": strategy.model_dump()},
     )
     # Validate the path returned by a separately deployed outdoor service too.
     try:
         result["geojson"] = Line.model_validate(result["geojson"])
+        for candidate in result.get("alternatives", []):
+            candidate["geojson"] = Line.model_validate(candidate["geojson"])
     except (ValueError, KeyError, TypeError):
         raise LookupProblem(
             "OUTDOOR_API_UNAVAILABLE", "路由 API 回傳的路徑格式無效。", 503
@@ -114,4 +121,6 @@ async def plan_run(req: RunRequest, api: httpx.AsyncClient):
         "layout": strategy.layout,
         "target_km": req.distance_km,
         "source": "Valhalla / OpenStreetMap",
+        "route_review": "依距離、坡度、爬升及設施排序",
+        "candidate_count": 1 + len(result.get("alternatives", [])),
     }

@@ -1,0 +1,12 @@
+/* Only the markers owned by the reusable map renderer. */
+.pin-icon {
+  background:#cf611b; border:3px solid white; border-radius:50%;
+  box-shadow:0 0 0 2px #803800; box-sizing:border-box;
+}
+.facility-marker {
+  display:grid; place-items:center; background:#2364ae; color:white;
+  border-radius:50%; border:2px solid white; box-shadow:0 1px 5px #122b3866;
+  box-sizing:border-box;
+}
+.facility-marker.shop { background:#007a57; border-radius:9px }
+.facility-marker svg { pointer-events:none; display:block; width:20px; height:20px }

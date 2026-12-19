@@ -6,6 +6,39 @@ export async function query(path, params, signal) {
   return result.data;
 }
 
+// Route preview through the Agent; returns the documented plan with GeoJSON.
+export async function planRoute({latitude, longitude, distanceKm, departureAt = null}, {signal} = {}) {
+  const response = await fetch("/api/v1/coach/run-plans/preview", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    signal,
+    body:JSON.stringify({lat:latitude, lon:longitude, distance_km:distanceKm, departure_at:departureAt}),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error?.message || result.detail || "規劃失敗，請重試。");
+  return result.data;
+}
+
+export async function weatherAtPosition({latitude, longitude, departureAt = null}, {signal} = {}) {
+  const response = await fetch("/api/v1/weather/" + (departureAt ? "forecast" : "current"), {
+    method:"POST", headers:{"Content-Type":"application/json"}, signal,
+    body:JSON.stringify({lat:latitude, lon:longitude, ...(departureAt ? {departure_at:departureAt} : {})}),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error?.message || "無法取得出發地天氣");
+  return result.data;
+}
+
+export async function routeCandidates({latitude, longitude, distanceKm, strategy}, {signal} = {}) {
+  const response = await fetch("/api/v1/routes/plan", {
+    method:"POST", headers:{"Content-Type":"application/json"}, signal,
+    body:JSON.stringify({lat:latitude, lon:longitude, distance_km:distanceKm, strategy}),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error?.message || "無法規劃路線");
+  return result.data;
+}
+
 // Resolve on-device so browser coordinates do not appear in request URLs or logs.
 export function areaAt(areas, latitude, longitude) {
   return areas.find(({bounds: [west, south, east, north]}) =>

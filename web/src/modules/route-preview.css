@@ -1,0 +1,57 @@
+pace-route-preview {
+  display: block;
+  min-width: 0;
+  margin: 0 0 12px;
+}
+.route-preview-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.route-preview-tools button {
+  min-height: 36px;
+  padding: 5px 9px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.route-preview-map {
+  height: clamp(270px, 45vh, 390px);
+  width: 100%;
+  border: 1px solid var(--edge, var(--line, #d6ebe4));
+  border-radius: 13px;
+  isolation: isolate;
+  z-index: 0;
+}
+.route-preview-map svg.leaflet-zoom-animated {
+  width: auto;
+  height: auto;
+}
+.route-preview-map .leaflet-popup-content {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.route-preview-outline .trace {
+  width: 100%;
+  height: 180px;
+  background: var(--paper, #f5fcfa);
+  border-radius: 13px;
+}
+.route-preview-outline .trace polyline { stroke: #007650; stroke-width: 2; fill: none }
+.route-preview-outline .trace circle { fill: #eea15d; stroke: #593216; stroke-width: 2 }
+.route-preview-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.route-preview-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.route-preview-legend .wc { color: #2364ae }
+.route-preview-legend .shop { color: #007650 }
+.route-preview-status, .route-preview-facilities { display: block }
+.route-preview-status:empty, .route-preview-facilities:empty { display: none }

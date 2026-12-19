@@ -7,10 +7,11 @@ from time import sleep
 from typing import Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from ..integrations.forecast import METEO, WMO
 from .routes import Line, LookupProblem, segment_m
+from .route_profile import candidate_score, enrich_candidates
 
 
 class Position(BaseModel):
@@ -23,6 +24,10 @@ class RunRequest(Position):
     distance_km: float = Field(ge=0.5, le=21.1)
 
 
+class PreviewRequest(RunRequest):
+    departure_at: AwareDatetime | None = None
+
+
 class Strategy(BaseModel):
     model_config = ConfigDict(extra="forbid")
     layout: Literal["circuit", "return"]
@@ -31,6 +36,53 @@ class Strategy(BaseModel):
 
 class RoutingRequest(RunRequest):
     strategy: Strategy
+
+
+class ForecastPosition(Position):
+    departure_at: AwareDatetime
+
+
+def forecast_weather(req):
+    at = req.departure_at
+    if not -60 <= (at - datetime.now(UTC)).total_seconds() <= 48 * 3600:
+        raise LookupProblem("FORECAST_RANGE", "請選擇未來 48 小時內的出發時間。")
+    hour = int(at.timestamp()) // 3600 * 3600
+    try:
+        response = httpx.get(
+            METEO,
+            params={
+                "latitude": round(req.lat, 2),
+                "longitude": round(req.lon, 2),
+                "hourly": "temperature_2m,precipitation,weather_code",
+                "timeformat": "unixtime",
+                "forecast_days": 4,
+            },
+            timeout=8,
+        )
+        response.raise_for_status()
+        data = response.json()["hourly"]
+        i = data["time"].index(hour)
+        t, p = float(data["temperature_2m"][i]), float(data["precipitation"][i])
+        if not -80 <= t <= 65 or not 0 <= p <= 500:
+            raise ValueError
+        return {
+            "source": "Open-Meteo",
+            "valid_at": datetime.fromtimestamp(hour, UTC).isoformat(),
+            "temperature_c": t,
+            "precipitation_mm": p,
+            "condition": WMO[data["weather_code"][i]],
+        }
+    except (
+        httpx.HTTPError,
+        KeyError,
+        TypeError,
+        ValueError,
+        IndexError,
+        AttributeError,
+    ):
+        raise LookupProblem(
+            "WEATHER_UNAVAILABLE", "暫時無法取得指定時段預報。", 503
+        ) from None
 
 
 def current_weather(req):
@@ -84,7 +136,7 @@ def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
     target = req.distance_km * 1000 / strategy.laps
     radius = target / (4.7 if strategy.layout == "circuit" else 2.7)
     origin = {"lat": req.lat, "lon": req.lon}
-    best = None
+    candidates = []
     bearing = 50
     url = (
         os.getenv("VALHALLA_BASE_URL", "https://valhalla1.openstreetmap.de").rstrip("/")
@@ -105,6 +157,7 @@ def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
                     json={
                         "locations": [origin, *via, origin],
                         "costing": "pedestrian",
+                        "costing_options": {"pedestrian": {"use_hills": 0.2}},
                         "format": "osrm",
                         "shape_format": "geojson",
                         "directions_type": "none",
@@ -138,27 +191,29 @@ def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
                     bearing += 115
                     continue
                 error = abs(meters / target - 1)
-                if best is None or error < best[0]:
-                    best = error, meters, line, snap
-                if error <= 0.10:
+                if error <= 0.25 and not any(c["geojson"] == line for c in candidates):
+                    candidates.append({
+                        "geojson": line, "distance_m": round(meters),
+                        "distance_km": round(meters * strategy.laps / 1000, 3),
+                        "snap_m": round(snap), "laps": strategy.laps,
+                    })
+                if len(candidates) >= 2:
                     break
-                radius *= max(0.45, min(2, target / meters))
+                if error <= 0.10:
+                    bearing += 115
+                else:
+                    radius *= max(0.45, min(2, target / meters))
             except (httpx.HTTPError, ValueError, IndexError, KeyError, TypeError):
-                if best:
+                if candidates:
                     break
                 raise LookupProblem(
                     "ROUTER_UNAVAILABLE", "步行路由服務暫時無法使用。", 503
                 ) from None
-    if best is None or best[0] > 0.25:
+    if not candidates:
         raise LookupProblem(
             "NO_MATCHING_ROUTE",
             "附近找不到距離相近且能返回起點的步行路線。請移動出發點或調整距離。",
         )
-    _, meters, line, snap = best
-    return {
-        "geojson": line,
-        "distance_m": round(meters),
-        "distance_km": round(meters * strategy.laps / 1000, 3),
-        "snap_m": round(snap),
-        "laps": strategy.laps,
-    }
+    candidates = enrich_candidates(candidates)
+    candidates.sort(key=lambda c: candidate_score(c, req.distance_km))
+    return {**candidates[0], "alternatives": candidates[1:]}
