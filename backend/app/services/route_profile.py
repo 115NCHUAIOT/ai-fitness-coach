@@ -1,18 +1,13 @@
 """Bounded terrain and public-facility summaries for candidate running routes."""
-import json
 from concurrent.futures import ThreadPoolExecutor
-from math import cos, isfinite, radians, sqrt
-from pathlib import Path
+from math import isfinite
 
 import httpx
 
-from .routes import LookupProblem, segment_m
+from .routes import segment_m
+from .facilities import route_facilities
 
-ROOT = Path(__file__).resolve().parents[3]
-SNAPSHOT = ROOT / "web/src/api/facilities-data.json"
-CORRIDOR_M = 150
 ELEVATION_URL = "https://api.open-meteo.com/v1/elevation"
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 
 
 def sample_path(coordinates, maximum=60):
@@ -71,104 +66,10 @@ def terrain(coordinates, laps):
         return None
 
 
-def corridor_distance(point, coordinates):
-    """Approximate perpendicular distance in metres to mapped path segments."""
-    lon, lat = point
-    xscale = 111195 * cos(radians(lat))
-    yscale = 111195
-    best = float("inf")
-    for a, b in zip(coordinates, coordinates[1:]):
-        ax = ((a[0] - lon + 180) % 360 - 180) * xscale
-        ay = (a[1] - lat) * yscale
-        bx = ((b[0] - lon + 180) % 360 - 180) * xscale
-        by = (b[1] - lat) * yscale
-        dx, dy = bx - ax, by - ay
-        denominator = dx * dx + dy * dy
-        t = max(0, min(1, -(ax * dx + ay * dy) / denominator)) if denominator else 0
-        best = min(best, sqrt((ax + t * dx) ** 2 + (ay + t * dy) ** 2))
-    return best
-
-
-def facility_places(elements, distance_from, radius):
-    places = []
-    seen = set()
-    for item in elements:
-        tags = item.get("tags") or {}
-        if tags.get("access") in {"private", "no", "customers", "permit"}:
-            continue
-        kind = "wc" if tags.get("amenity") == "toilets" else "shop" if tags.get("shop") == "convenience" else None
-        if not kind:
-            continue
-        center = item.get("center", item)
-        lon, lat = float(center["lon"]), float(center["lat"])
-        if not (-180 <= lon <= 180 and -85 <= lat <= 85):
-            continue
-        key = (kind, round(lat, 5), round(lon, 5))
-        if key in seen:
-            continue
-        seen.add(key)
-        distance = distance_from((lon, lat))
-        if distance > radius:
-            continue
-        places.append({"point":[lat,lon], "kind":kind,
-                       "name":str(tags.get("name:zh") or tags.get("name") or tags.get("brand") or "")[:100],
-                       "distance":round(distance), "hours":str(tags.get("opening_hours") or "")[:120],
-                       "fee":str(tags.get("fee") or "")[:10]})
-    return sorted(places, key=lambda place:place["distance"])
-
-
-def overpass_facilities(around):
-    query = f'[out:json][timeout:4];(nwr{around}["amenity"="toilets"];nwr{around}["shop"="convenience"];);out center 400;'
-    response = httpx.post(OVERPASS_URL, data={"data":query}, timeout=5)
-    response.raise_for_status()
-    result = response.json()
-    if result.get("remark") or len(result["elements"]) >= 400:
-        raise ValueError("Incomplete facility results")
-    return result["elements"]
-
-
-def nearby_facilities(lat, lon):
-    try:
-        if 24.114 <= lat <= 24.126 and 120.671 <= lon <= 120.681:
-            snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
-            elements = snapshot["elements"]
-            source = f"興大周邊圖資（{snapshot['date']}）。"
-            if not (24.1161 <= lat <= 24.1219 and 120.674 <= lon <= 120.676):
-                source += "部分範圍超出本機圖資。"
-        else:
-            elements = overpass_facilities(f"(around:1100,{lat:.3f},{lon:.3f})")
-            source = "OpenStreetMap / Overpass"
-        places = facility_places(elements, lambda point: segment_m((lon, lat), point), 1000)
-        return {"places": places, "source": source, "radius_m": 1000}
-    except (OSError, httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError, OverflowError):
-        raise LookupProblem("FACILITIES_UNAVAILABLE", "附近設施資料暫時無法取得。", 503) from None
-
-
 def facilities(coordinates):
-    # Only claim local coverage when the full corridor fits the downloaded area.
-    inside = all(120.666 <= lon <= 120.684 and 24.109 <= lat <= 24.129
-                 for lon, lat in coordinates)
-    try:
-        if inside:
-            snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
-            elements = snapshot["elements"]
-            source = "OpenStreetMap 本機圖資 " + snapshot["date"]
-        else:
-            points = sample_path(coordinates, 80)
-            if not points:
-                return None
-            # Send rounded road samples, not a user's live location. Final matching
-            # uses the full geometry below. The enlarged search is only a prefilter.
-            pairs = ",".join(f"{lat:.3f},{lon:.3f}" for lon, lat, _ in points)
-            around = f"(around:450,{pairs})"
-            elements, source = overpass_facilities(around), "OpenStreetMap / Overpass"
-        places = facility_places(elements, lambda point: corridor_distance(point, coordinates), CORRIDOR_M)
-        counts = {"toilets": sum(place["kind"] == "wc" for place in places),
-                  "shops": sum(place["kind"] == "shop" for place in places)}
-        return {**counts, "corridor_m":CORRIDOR_M, "source":source,
-                "places":places[:50]}
-    except (OSError, httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError, OverflowError):
-        return None
+    # The external search uses rounded approximate road samples; final matching
+    # uses the full, exact geometry inside the facility service.
+    return route_facilities(coordinates, sample_path(coordinates, 80))
 
 
 def enrich_candidates(candidates):

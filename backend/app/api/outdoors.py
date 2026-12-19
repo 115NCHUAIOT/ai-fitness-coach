@@ -28,7 +28,7 @@ from ..services.routes import (
     Route,
     get_route,
 )
-from ..services.route_profile import nearby_facilities
+from ..services.facilities import nearby_facilities
 from ..services.weather import Weather, WeatherQuery, get_weather
 
 T = TypeVar("T")

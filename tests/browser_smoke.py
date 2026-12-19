@@ -280,7 +280,7 @@ def snapshot(page, name):
 
 if __name__ == "__main__":
     # Keep this public-map check independent of personal credentials.
-    os.environ.update(OPENAI_API_KEY="",ROUTE_AGENT_MODEL="",ROUTE_AGENT_API_KEY="",CWA_API_KEY="",OUTDOORS_API_BASE_URL="")
+    os.environ.update(OPENAI_API_KEY="",ROUTE_AGENT_MODEL="",ROUTE_AGENT_API_KEY="",CWA_API_KEY="",OUTDOORS_API_BASE_URL="",GEOAPIFY_API_KEY="")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]

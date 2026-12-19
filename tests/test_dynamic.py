@@ -12,7 +12,8 @@ from backend.app.services.dynamic import (
     Strategy,
     plan_pedestrian_route,
 )
-from backend.app.services.route_profile import candidate_score, corridor_distance, sample_path
+from backend.app.services.route_profile import candidate_score, sample_path
+from backend.app.services.facilities import corridor_distance
 from backend.app.services.routes import LookupProblem
 
 REQUEST = RunRequest(lat=24.1211, lon=120.6743, distance_km=3)

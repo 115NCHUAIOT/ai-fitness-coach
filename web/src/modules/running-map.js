@@ -49,6 +49,7 @@ export function createRunningMap({container, leaflet: L, tileUrl, center, zoom =
   const trackLayer = L.layerGroup().addTo(map);
   let bounds, pin, device, accuracyCircle;
   let facilityMarkers = [];
+  let facilityAttributions = [];
   const observer = new ResizeObserver(() => {
     if (!destroyed && !container.hidden) map.invalidateSize();
   });
@@ -132,10 +133,22 @@ export function createRunningMap({container, leaflet: L, tileUrl, center, zoom =
   function clearFacilities() {
     facilityLayer.clearLayers();
     facilityMarkers = [];
+    for (const credit of facilityAttributions) map.attributionControl.removeAttribution(credit);
+    facilityAttributions = [];
   }
 
-  function showFacilities(places, {alongRoute = false} = {}) {
+  function showFacilities(places, {alongRoute = false, source = ""} = {}) {
     clearFacilities();
+    for (const [name, credit] of [
+      ["Geoapify", '<a href="https://www.geoapify.com/">© Geoapify</a>'],
+      ["環境部環境管理署", '<a href="https://data.gov.tw/dataset/30794">環境部環境管理署</a>'],
+      ["臺中市政府環境保護局", '<a href="https://data.gov.tw/dataset/84010">臺中市政府環境保護局</a>'],
+    ]) {
+      if (source.includes(name)) {
+        map.attributionControl.addAttribution(credit);
+        facilityAttributions.push(credit);
+      }
+    }
     for (const place of places) {
       const {point, kind, distance, hours, fee} = place;
       const title = facilityTitle(place);

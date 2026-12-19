@@ -12,3 +12,4 @@ __pycache__/
 node_modules/
 .vercel/
 uploads/
+seeds/public-toilets-taiwan.json

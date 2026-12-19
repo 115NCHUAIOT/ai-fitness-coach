@@ -5,13 +5,13 @@ from unittest.mock import patch
 import httpx
 
 from backend.app.outdoor_app import app
-from backend.app.services.route_profile import nearby_facilities
+from backend.app.services.facilities import nearby_facilities
 from backend.app.services.routes import LookupProblem
 
 
 class FacilitiesTests(TestCase):
     def test_nearby_campus_uses_snapshot_and_sorts(self):
-        with patch("backend.app.services.route_profile.httpx.post") as provider:
+        with patch.dict("os.environ", {"GEOAPIFY_API_KEY": ""}), patch("backend.app.services.facilities.overpass_facilities") as provider:
             data = nearby_facilities(24.1211, 120.6743)
         provider.assert_not_called()
         self.assertEqual(data["radius_m"], 1000)

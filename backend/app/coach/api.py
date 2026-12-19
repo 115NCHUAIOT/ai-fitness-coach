@@ -31,6 +31,6 @@ async def preview_run(body: PreviewRequest, request: Request):
     async with httpx.AsyncClient(
         base_url=base_url or "http://outdoor.local",
         transport=transport,
-        timeout=35,
+        timeout=60,
     ) as api:
         return Result(data=await plan_run(body, api))

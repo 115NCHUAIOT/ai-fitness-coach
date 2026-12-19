@@ -145,7 +145,7 @@ function selectRoute(route) {
   $("copy-status").textContent = "";
   $("manual-copy").hidden = true;
   drawMap(route, tileURL);
-  showRouteFacilities(route.facilities?.places);
+  showRouteFacilities(route.facilities?.places, route.facilities?.source);
   document.dispatchEvent(new CustomEvent("pace:dynamic-plan", {detail: route.plan}));
 }
 

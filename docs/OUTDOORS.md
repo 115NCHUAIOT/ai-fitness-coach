@@ -74,10 +74,69 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 | `CWA_API_KEY` | [氣象署會員授權碼](https://opendata.cwa.gov.tw/devManual/description)。只由後端透過 Authorization header 發送到 [F-D0047-073](https://opendata.cwa.gov.tw/dataset/forecast/F-D0047-073)。有設定時優先查臺中市南區預報，康橋採北端起點作代表。 |
 | `MAP_TILE_URL` | 可選的 [Geoapify 公開圖磚網址](https://apidocs.geoapify.com/docs/maps/map-tiles/)，例如 `https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=<公開圖磚金鑰>`。網址會傳至前端，限用已限定網域與圖磚用途的公開 key。勿放後端密鑰。 |
 | `PACE_WINDOWS_LOCATION` | Windows 本機備援定位，設為 1 時只接受 loopback 本機展示的定位請求。 |
+| `GEOAPIFY_API_KEY` | 後端 Geoapify Places API 金鑰，用於主要線上附近及沿途設施查詢。 |
+| `MOENV_API_KEY` | 選用的環境部資料開放平臺金鑰，用於全國公廁圖資更新。 |
 
 未設定氣象署授權碼時，使用 [Open-Meteo 逐時預報](https://open-meteo.com/en/docs)，僅傳區域公開參考點。氣象署失敗或該時段完全無資料時，會依序嘗試同來源有效快取、Open-Meteo。個別欄位缺值保留 null，不將兩個來源混成一筆。課堂展示採 [Open-Meteo 非商業使用方案](https://open-meteo.com/en/terms)。
 
 底圖預設使用 [OpenStreetMap 標準圖磚](https://operations.osmfoundation.org/policies/tiles/)，只載入互動地圖需要的範圍。請保留來源標示、Referer 及瀏覽器快取。公開大量使用前請換成適用的圖磚方案。Leaflet 或底圖無法使用時仍顯示路線輪廓與走法。網路恢復後重新載入頁面。
+
+## 設施資料來源與設定
+
+附近設施查詢 `POST /api/v1/facilities/nearby` 及路線規劃 `POST /api/v1/routes/plan` 共用設施服務，兩個 API 的請求及回傳格式保持相容。
+
+| 模組 | 職責 |
+| --- | --- |
+| backend/app/services/facilities.py | 正規化、合併、去重、精確距離過濾與來源備援 |
+| backend/app/integrations/facility_providers.py | Geoapify、Overpass 介接及 15 分鐘快取；失敗時可使用最多 24 小時的既有結果 |
+| backend/app/integrations/public_toilets.py | 官方開放資料下載、更新與本機查詢 |
+
+公廁優先採用官方建檔座標與名稱，再合併 Geoapify 資訊。Geoapify 提供公廁與便利商店，服務無法取得完整結果時使用 Overpass 備援。興大本機圖資也會補充校園周邊。重複設施在短距離內合併，附近搜尋仍為 1000 公尺、沿途搜尋仍為 150 公尺。回傳的 `source` 會標示各來源、快取或部分資料缺漏。
+
+### Geoapify API Key 申請
+
+1. 進入 [Geoapify My Projects](https://myprojects.geoapify.com/)，使用免費帳號註冊並登入。
+2. 按 Create project，輸入專案名稱，例如 PACE。
+3. 進入 API keys 頁籤，複製自動產生的 API Key。免費方案不需信用卡。
+4. 在專案根目錄的本機 `.env` 增加一行：
+
+```dotenv
+GEOAPIFY_API_KEY=你的金鑰
+```
+
+5. 重新啟動服務，透過 Swagger 的 POST /api/v1/facilities/nearby 測試：
+
+```json
+{"lat":24.1211,"lon":120.6743}
+```
+
+6. 回應的 `data.source` 包含 Geoapify 時代表成功取得供應者資料。若顯示 Overpass、官方圖資或前次快取，請檢查 Geoapify 的金鑰及使用額度。
+
+Geoapify Places 依搜尋結果收取點數，免費方案目前每日 3,000 點數，詳見 [Places API 文件](https://apidocs.geoapify.com/docs/places/) 與 [官方申請指南](https://www.geoapify.com/get-started-with-maps-api/)。此金鑰只由後端使用，請勿加入公開圖磚網址或提交本機 .env。
+
+### 官方公廁資料更新
+
+隨附 `seeds/public-toilets-taichung.json` 是 2026-12-15 的臺中市政府環境保護局[建檔公廁開放資料](https://data.gov.tw/dataset/84010) 整理版，採政府資料開放授權條款第 1 版，含 6,099 筆有效建檔記錄。多個廁間可能共用一個位置，查詢時會做地理去重。
+
+可在專案根目錄更新臺中市圖資：
+
+```powershell
+python -m backend.app.integrations.public_toilets
+```
+
+若要使用環境部環境管理署 [全國公廁建檔資料 FAC_P_07](https://data.gov.tw/dataset/30794)，可同步全國資料至本機（每月更新，不必每次設施查詢都呼叫官方 API）：
+
+```powershell
+python -m backend.app.integrations.public_toilets --national
+```
+
+公開下載連結有共享額度限制。若出現額度不足，可在 [環境部開放資料平台](https://data.moenv.gov.tw/) 免費註冊申請自己的 API Key，於 `.env` 設定 `MOENV_API_KEY` 後重試。同步成功後使用本機全國圖資；下載失敗會保留原有資料。全國快取檔案 seeds/public-toilets-taiwan.json 已列入 Git 忽略清單。全國資料尚未同步時，臺中以外範圍由 Geoapify 或 Overpass 提供設施。
+
+也可以從環境部資料集頁面的歷史資料下載取得全國 CSV 或 JSON，再使用以下指令離線匯入：
+
+```powershell
+python -m backend.app.integrations.public_toilets --national-file "C:\path\to\FAC_P_07.csv"
+```
 
 ## 與主站整合
 

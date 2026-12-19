@@ -88,8 +88,8 @@ export function initializeMap(center, url, zoom = 16) {
   map.setView(center, zoom);
 }
 
-export function showRouteFacilities(places) {
-  if (map && fallback.hidden && places?.length) facilities?.loadRoutePlaces(places);
+export function showRouteFacilities(places, source) {
+  if (map && fallback.hidden && places) facilities?.loadRoutePlaces(places, source);
 }
 
 export function drawMap(route, url) {

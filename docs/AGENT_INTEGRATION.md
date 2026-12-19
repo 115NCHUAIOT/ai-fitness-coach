@@ -106,7 +106,7 @@ app.include_router(router, dependencies=[Depends(require_session)])
 
 路徑來自 Valhalla pedestrian routing。後端驗證路網起點距出發點最多 100 公尺、終點距路線起點最多 15 公尺、實際距離與目標相差最多 25%。候選依距離偏差、海拔爬升、坡度與公廁/商店供給排序。送給前端時保留原始 GeoJSON 與設施資訊，Agent 可以對候選重新評估。
 
-`terrain` 使用 Open-Meteo 海拔服務的 Copernicus DEM 估計值。坡度及累積爬升來自抽樣，不代表每一小段步道的實測結果。缺少地形或設施來源時，對應欄位是 null，Agent 應告知該項資料暫缺。若沿途沒有查到設施，則數量為 0。沿途設施位置與開放狀態仍需以現場為準。
+`terrain` 使用 Open-Meteo 海拔服務的 Copernicus DEM 估計值。坡度及累積爬升來自抽樣，不代表每一小段步道的實測結果。缺少地形或所有設施來源時，對應欄位是 null。若沿途沒有查到設施，則數量為 0。設施資料來自多個來源，`source` 可能標示部分結果、前次快取或某類設施暫時無法取得。Agent 應以這項資訊判斷資料完整程度，避免將暫時缺漏解釋為沿途沒有設施。位置與開放狀態仍需以現場為準。
 
 ### 2.3 附近設施
 
@@ -115,6 +115,8 @@ app.include_router(router, dependencies=[Depends(require_session)])
 ```
 
 回傳 `data.radius_m` 為 1000、`data.source` 為圖資來源，以及按照直線距離排序的 `data.places`。每一筆設施與路線內的 `facilities.places` 共用以下格式。
+
+附近及沿途查詢均合併官方公廁資料、Geoapify、必要時的 Overpass 備援及興大本機圖資，並移除重複設施。官方圖資可在網路失敗時獨立提供公廁；如果其他類別暫時無資料，`source` 會註明。只有沒有任何可用來源時才回傳 503。現有 JSON 格式、路線距離、搜尋半徑及設施種類維持相容。
 
 ```json
 {
@@ -188,6 +190,6 @@ async def running_context(lat, lon, distance_km, departure_at=None):
 | 503 | ROUTER_UNAVAILABLE | 延後重試，保留既有路線 |
 | 503 | FACILITIES_UNAVAILABLE | 提示設施資料暫缺 |
 
-戶外服務預設可使用 Open-Meteo、Valhalla 公共測試路由、OpenStreetMap/Overpass 與本機校園圖資。API Key 選配項目為 `CWA_API_KEY`（詳細區域預報）與 `MAP_TILE_URL`（公開圖磚網址）。Valhalla 可藉由 `VALHALLA_BASE_URL` 更換部署。模型金鑰由 Agent 組員的服務管理。瀏覽器定位需使用 HTTPS 或 localhost 並取得使用者授權，座標應透過 POST 傳送。
+戶外服務預設可使用 Open-Meteo、Valhalla 公共測試路由、臺中市政府公廁資料、OpenStreetMap/Overpass 與本機校園圖資。選配 `GEOAPIFY_API_KEY` 啟用主要線上設施服務，`MOENV_API_KEY` 可更新全國公廁資料，`CWA_API_KEY` 用於詳細區域預報，`MAP_TILE_URL` 用於公開圖磚。金鑰申請與資料更新方式見 [戶外服務說明](OUTDOORS.md#設施資料來源與設定)。Valhalla 可藉由 `VALHALLA_BASE_URL` 更換部署。模型金鑰由 Agent 組員的服務管理。瀏覽器定位需使用 HTTPS 或 localhost 並取得使用者授權，座標應透過 POST 傳送。
 
 前端如何直接顯示這些資料，請參考 [前端模組指南](FRONTEND_MODULES.md)。

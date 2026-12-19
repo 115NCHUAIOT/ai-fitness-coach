@@ -34,7 +34,7 @@ export function setupFacilities(map, canvas) {
     list.hidden = !places.length;
     const message = places.length ? `找到 ${places.length} 處，依距${result.alongRoute ? "路線" : "搜尋中心"}的直線距離排序。` : "此區查無符合的設施，試試移動地圖再搜尋。";
     status.textContent = selected.length ? message + (result.source || "") : "請選擇設施類別。";
-    map.showFacilities(places, {alongRoute:result.alongRoute});
+    map.showFacilities(places, {alongRoute:result.alongRoute, source:result.source});
     for (const [index, place] of places.entries()) {
       const {kind, distance} = place;
       const title = facilityTitle(place);
@@ -57,7 +57,7 @@ export function setupFacilities(map, canvas) {
     find.disabled = true;
     status.textContent = "搜尋附近設施中…";
     const request = pending = new AbortController();
-    const timer = setTimeout(() => request.abort(), 15000);
+    const timer = setTimeout(() => request.abort(), 30000);
     try {
       const {lat, lng} = map.getCenter();
       const data = await searchNearby(lat, lng, {signal:request.signal});
@@ -78,9 +78,9 @@ export function setupFacilities(map, canvas) {
   filters.forEach(input => input.onchange = display);
   return {
     clear,
-    loadRoutePlaces(places) {
+    loadRoutePlaces(places, source) {
       clear();
-      result = {places, alongRoute:true, source:" 距規劃路線 150 公尺內。"};
+      result = {places, alongRoute:true, source: " 距規劃路線 150 公尺內。" + (source || "")};
       reset.hidden = false;
       display();
     },

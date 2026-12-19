@@ -18,6 +18,8 @@
 
 主站應提供 `web/src/`、`web/vendor/` 目錄中的靜態資源，並將 `/api/v1/` 轉接至戶外 API 或直接掛入其 router。下列範例以專案內建的靜態路徑為例。
 
+設施 API 的 `source` 可能包含官方公廁、Geoapify、Overpass 與本機圖資，或標示部分資料暫缺。新前端應將這個欄位與設施清單一併顯示，依來源提供相應的 Geoapify、OpenStreetMap 及政府開放資料標示。
+
 ```html
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/src/modules/running-map.css">
@@ -60,14 +62,14 @@ async function plan(distanceKm) {
     distanceKm, strategy: {layout: "circuit", laps: 1},
   });
   map.drawRoute(route);
-  map.showFacilities(route.facilities?.places || [], {alongRoute: true});
+  map.showFacilities(route.facilities?.places || [], {alongRoute: true, source: route.facilities?.source || ""});
   return route;
 }
 
 async function nearby() {
   const {lat, lng} = map.getCenter();
-  const {places} = await searchNearby(lat, lng);
-  map.showFacilities(places);
+  const {places, source} = await searchNearby(lat, lng);
+  map.showFacilities(places, {source});
 }
 
 // 由宿主的開始跑步按鈕呼叫

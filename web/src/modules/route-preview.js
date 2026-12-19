@@ -93,9 +93,9 @@ class RoutePreview extends HTMLElement {
   showAlongRoute() {
     if (!this.map) return;
     const data = this.plan.facilities;
-    this.map.showFacilities(data?.places || [], {alongRoute:true});
+    this.map.showFacilities(data?.places || [], {alongRoute:true, source:data?.source || ""});
     this.facilities.textContent = data
-      ? `沿途 ${data.corridor_m} 公尺內 · 公廁 ${data.toilets} 處、便利商店 ${data.shops} 處`
+      ? `沿途 ${data.corridor_m} 公尺內 · 公廁 ${data.toilets} 處、便利商店 ${data.shops} 處${data.source ? " · " + data.source : ""}`
       : "沿途設施資料未取得，可搜尋目前地圖附近。";
   }
 
@@ -109,7 +109,7 @@ class RoutePreview extends HTMLElement {
     try {
       const {places,source} = await searchNearby(lat, lng, {signal:controller.signal});
       if (controller.signal.aborted) return;
-      this.map.showFacilities(places);
+      this.map.showFacilities(places, {source});
       this.facilities.textContent = `地圖中心 1 公里內共 ${places.length} 處設施 · ${source || "OpenStreetMap / Overpass"}`;
     } catch {
       if (!controller.signal.aborted) this.facilities.textContent = "設施搜尋失敗，請稍後再試。";
