@@ -76,6 +76,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 | `PACE_WINDOWS_LOCATION` | Windows 本機備援定位，設為 1 時只接受 loopback 本機展示的定位請求。 |
 | `GEOAPIFY_API_KEY` | 後端 Geoapify Places API 金鑰，用於主要線上附近及沿途設施查詢。 |
 | `MOENV_API_KEY` | 選用的環境部資料開放平臺金鑰，用於全國公廁圖資更新。 |
+| `OUTDOORS_API_TOKEN` | 獨立戶外服務的團隊 Bearer Token，部署至 Render 必須設定。原有本機展示可直接使用。 |
 
 未設定氣象署授權碼時，使用 [Open-Meteo 逐時預報](https://open-meteo.com/en/docs)，僅傳區域公開參考點。氣象署失敗或該時段完全無資料時，會依序嘗試同來源有效快取、Open-Meteo。個別欄位缺值保留 null，不將兩個來源混成一筆。課堂展示採 [Open-Meteo 非商業使用方案](https://open-meteo.com/en/terms)。
 

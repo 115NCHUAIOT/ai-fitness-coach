@@ -75,6 +75,7 @@ class OutdoorRoute(APIRoute):
             return JSONResponse(
                 ErrorResult(error=error).model_dump(exclude_none=True),
                 status_code=problem.status,
+                headers={"WWW-Authenticate": "Bearer"} if problem.status == 401 else None,
             )
 
         return handle

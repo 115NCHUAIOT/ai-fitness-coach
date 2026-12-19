@@ -4,9 +4,11 @@ from unittest.mock import patch
 
 import httpx
 
-from backend.app.outdoor_app import app
+from backend.app.outdoor_app import create_outdoor_app
 from backend.app.services.facilities import nearby_facilities
 from backend.app.services.routes import LookupProblem
+
+app = create_outdoor_app()
 
 
 class FacilitiesTests(TestCase):
@@ -23,6 +25,36 @@ class FacilitiesTests(TestCase):
 
 
 class OutdoorToolContractTests(IsolatedAsyncioTestCase):
+    async def test_token_protects_tools_and_keeps_docs_and_health_public(self):
+        protected = create_outdoor_app("test-only-token", require_token=True)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=protected),
+                                     base_url="http://outdoor") as client:
+            point = {"lat": 24.1211, "lon": 120.6743}
+            with patch("backend.app.api.outdoors.nearby_facilities") as provider:
+                for headers in ({}, {"Authorization": "Bearer incorrect"},
+                                {"Authorization": "Basic test-only-token"}):
+                    response = await client.post("/api/v1/facilities/nearby", json=point, headers=headers)
+                    self.assertEqual(response.status_code, 401)
+                    self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
+                    self.assertEqual(response.json()["error"]["code"], "UNAUTHORIZED")
+                provider.assert_not_called()
+                provider.return_value = {"places": [], "source": "test", "radius_m": 1000}
+                response = await client.post("/api/v1/facilities/nearby", json=point,
+                                             headers={"Authorization": "Bearer test-only-token"})
+                self.assertEqual(response.status_code, 200, response.text)
+                provider.assert_called_once()
+            response = await client.get("/api/v1/areas")
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual((await client.get("/healthz")).json(), {"status": "ok"})
+            self.assertEqual((await client.get("/docs")).status_code, 200)
+            schema = (await client.get("/openapi.json")).json()
+            self.assertEqual(schema["components"]["securitySchemes"]["OutdoorsBearer"]["scheme"], "bearer")
+            self.assertEqual(schema["paths"]["/api/v1/routes/plan"]["post"]["security"], [{"OutdoorsBearer": []}])
+
+    def test_render_requires_token_configuration(self):
+        with self.assertRaises(RuntimeError):
+            create_outdoor_app(require_token=True)
+
     async def test_agent_can_call_independent_tools_without_model_or_account(self):
         point = {"lat":24.1211,"lon":120.6743}
         weather = {"source":"Open-Meteo","valid_at":datetime.now(UTC).isoformat(),

@@ -16,7 +16,31 @@ python -m venv .venv
 - OpenAPI JSON：http://127.0.0.1:8002/openapi.json
 - 提供給 Agent 的服務基底網址：http://127.0.0.1:8002/api/v1
 
-若 Agent 是另一個程序，將服務基底網址設為上述網址。若在另一台電腦或容器，請依實際網路配置設定可達的服務網址。對外整合請由主站提供身分驗證並關閉精確座標的存取日誌。雲端部署由團隊後續安排。
+若 Agent 是另一個程序，將服務基底網址設定為戶外服務的實際網址。在 Render 雲端部署時，服務啟動必須設定 `OUTDOORS_API_TOKEN`。本機獨立 API 設定此變數後也會啟用驗證。Swagger 文件與基本健康檢查可公開開啟，所有 `/api/v1/` 工具均受 Token 保護。
+
+### Token 驗證
+
+組員只需要服務的 HTTPS 基底網址及管理者私下提供的戶外測試 Token。
+
+1. 開啟雲端服務的 `/docs`。
+2. 按 Swagger 右上角 **Authorize**，貼上 Token 本身，按 Authorize。
+3. 使用 Try it out 呼叫需要的工具。
+
+Agent 後端呼叫時在 HTTP 請求中加入 `Authorization: Bearer <token>`。將 Token 存在 Agent 伺服器端環境變數 `OUTDOORS_API_TOKEN`。如果收到 HTTP 401 / UNAUTHORIZED，請檢查或向管理者取得更新的 Token。個別氣象、設施供應者金鑰由戶外服務管理。
+
+### Render 部署（服務管理者）
+
+| 設定 | 值 |
+| --- | --- |
+| GitHub repository | 115NCHUAIOT/ai-fitness-coach |
+| Branch | codex/weather-route |
+| Runtime | Python 3 |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `uvicorn backend.app.outdoor_app:app --host 0.0.0.0 --port $PORT --no-access-log` |
+| Health Check Path | `/healthz` |
+| Instance | Free（閒置時服務會休眠） |
+
+在 Render 的 Environment 設定 CWA_API_KEY、GEOAPIFY_API_KEY 與 OUTDOORS_API_TOKEN 為秘密環境變數。Token 可使用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 產生並保存。免費方案可能需要額外等待冷啟動。
 
 已使用 FastAPI 的主站也可直接掛入 router：
 
@@ -40,7 +64,7 @@ app.include_router(router, dependencies=[Depends(require_session)])
 | get_area_weather | GET /api/v1/weather?area_id=nchu | 既有展示區域的詳細預報 |
 | get_saved_route | GET /api/v1/routes/{route_id} | 既有固定路線的單筆資料 |
 
-所有 POST 使用 `Content-Type: application/json`。成功的外層格式為 `{"data": ..., "request_id": "..."}`。
+所有 POST 使用 `Content-Type: application/json`，啟用 Token 驗證的服務使用 `Authorization: Bearer <token>`。成功的外層格式為 `{"data": ..., "request_id": "..."}`。
 
 ### 2.1 天氣
 
@@ -140,6 +164,7 @@ import os
 import httpx
 
 BASE = os.getenv("OUTDOORS_TOOL_BASE", "http://127.0.0.1:8002/api/v1")
+TOKEN = os.getenv("OUTDOORS_API_TOKEN", "")
 
 async def outdoor_tool(client, path, payload):
     response = await client.post(f"{BASE}/{path}", json=payload)
@@ -150,7 +175,8 @@ async def outdoor_tool(client, path, payload):
 
 async def running_context(lat, lon, distance_km, departure_at=None):
     position = {"lat": lat, "lon": lon}
-    async with httpx.AsyncClient(timeout=90) as client:
+    headers = {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
+    async with httpx.AsyncClient(timeout=120, headers=headers) as client:
         weather = await outdoor_tool(
             client, "weather/forecast" if departure_at else "weather/current",
             {**position, **({"departure_at": departure_at} if departure_at else {})}
@@ -184,6 +210,7 @@ async def running_context(lat, lon, distance_km, departure_at=None):
 
 | HTTP | code | Agent 處理 |
 | --- | --- | --- |
+| 401 | UNAUTHORIZED | 檢查 Bearer Token 或向管理者取得更新後的 Token |
 | 422 | INVALID_QUERY / FORECAST_RANGE | 修正輸入或出發時間 |
 | 422 | NO_MATCHING_ROUTE | 調整公里數、路型或起點後重新規劃 |
 | 503 | WEATHER_UNAVAILABLE | 提示天氣資料暫不可用 |

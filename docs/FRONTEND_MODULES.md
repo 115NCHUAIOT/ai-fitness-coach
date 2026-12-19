@@ -18,6 +18,8 @@
 
 主站應提供 `web/src/`、`web/vendor/` 目錄中的靜態資源，並將 `/api/v1/` 轉接至戶外 API 或直接掛入其 router。下列範例以專案內建的靜態路徑為例。
 
+部署於 Render 且啟用 Token 驗證時，由主站後端加入 Bearer Token 並代理 API 請求；前端 JavaScript 使用原同域 API 路徑即可，團隊 Token 放在伺服器端環境變數。
+
 設施 API 的 `source` 可能包含官方公廁、Geoapify、Overpass 與本機圖資，或標示部分資料暫缺。新前端應將這個欄位與設施清單一併顯示，依來源提供相應的 Geoapify、OpenStreetMap 及政府開放資料標示。
 
 ```html

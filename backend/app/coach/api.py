@@ -21,6 +21,7 @@ router = APIRouter(
 @router.post("/coach/run-plans/preview")
 async def preview_run(body: PreviewRequest, request: Request):
     base_url = os.getenv("OUTDOORS_API_BASE_URL", "").strip()
+    token = os.getenv("OUTDOORS_API_TOKEN", "").strip()
     # Standalone demos exercise the same HTTP contract through ASGI.
     # A separately deployed outdoor service uses its configured network URL.
     transport = (
@@ -32,5 +33,6 @@ async def preview_run(body: PreviewRequest, request: Request):
         base_url=base_url or "http://outdoor.local",
         transport=transport,
         timeout=60,
+        headers={"Authorization": f"Bearer {token}"} if base_url and token else {},
     ) as api:
         return Result(data=await plan_run(body, api))
