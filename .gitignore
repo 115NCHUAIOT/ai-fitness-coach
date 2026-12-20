@@ -45,3 +45,7 @@ whiteList.txt
 
 # Local certificate helper binaries
 /scripts/*/mkcert.exe
+
+go
+dp.md
+.gitignore
