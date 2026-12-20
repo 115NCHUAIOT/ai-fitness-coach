@@ -5,6 +5,22 @@
 - 主倉：<https://github.com/115NCHUAIOT/ai-fitness-coach.git>
 - 筆記：<https://hackmd.io/Eep5KbKmRgyBH-RWIys7Pg>
 
+## 天氣、定位與地圖路線
+
+組員可直接使用 [Render 雲端慢跑地圖](https://pace-weather-map.onrender.com/) 輸入團隊測試 Token 登入，體驗定位、地圖及路線規劃。亦可開啟 [雲端 Swagger API](https://pace-weather-route.onrender.com/docs)，在 Authorize 輸入同一 Token 呼叫戶外工具。完整契約請見 [Agent 串接指南](docs/AGENT_INTEGRATION.md)。
+
+Windows 在專案根目錄執行 `.\start-local.cmd`，開啟 [慢跑地圖](http://127.0.0.1:8001/) 或 [API 文件](http://127.0.0.1:8001/docs)。可自動定位、追蹤裝置位置、測試 GPS 實際移動公尺數、查詢出發時段天氣、規劃慢跑路線、比較地形和沿途設施，以及顯示附近的公廁與便利商店。
+
+Agent 組員可在虛擬環境啟動獨立戶外工具服務（免模型金鑰）。
+
+```bash
+python -m uvicorn backend.app.outdoor_app:app --host 127.0.0.1 --port 8002 --no-access-log
+```
+
+- [Agent HTTP API 與使用範例](docs/AGENT_INTEGRATION.md)
+- [前端地圖、定位、詳細路線及 GPS 模組](docs/FRONTEND_MODULES.md)
+- [本機展示、資料來源與詳細環境設定](docs/OUTDOORS.md)
+
 ## 倉庫
 
 | 倉庫 | 用途 | 連結 |

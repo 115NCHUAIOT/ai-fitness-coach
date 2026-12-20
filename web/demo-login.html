@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PACE · 雲端地圖測試</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, "Noto Sans TC", sans-serif; color: #174736; background: #f5fcf9 }
+    * { box-sizing: border-box }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px }
+    main { width: min(100%, 420px); padding: 30px; background: white; border: 1px solid #d6ebe4; border-radius: 24px; box-shadow: 0 16px 45px #17473613 }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.2rem }
+    svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2 }
+    h1 { font-size: 1.5rem; letter-spacing: .015em; margin: 24px 0 10px }
+    p { color: #4c7163; line-height: 1.7; margin: 0 0 24px }
+    label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 8px }
+    input, button { font: inherit; width: 100%; border-radius: 12px; padding: 12px 14px }
+    input { border: 1px solid #98bdad; background: #fbfefc; color: #174736 }
+    input:focus-visible { outline: 3px solid #8ed5b7; outline-offset: 2px }
+    button { margin-top: 14px; border: 0; background: #007650; color: white; font-weight: 700; cursor: pointer }
+    button:hover { background: #005d40 }
+    .message { color: #a13d2e; font-size: .9rem; margin-top: 12px; min-height: 1.2em }
+    .footer { font-size: .9rem; margin: 22px 0 0 }
+    a { color: #006747 }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><svg aria-hidden="true"><use href="/icons.svg#Footprints"/></svg> PACE</div>
+    <h1>慢跑地圖測試</h1>
+    <p>使用團隊測試 Token 登入，體驗裝置定位、智慧路線規劃和附近設施。</p>
+    <form action="/demo/login" method="post">
+      <label for="token">團隊測試 Token</label>
+      <input id="token" name="token" type="password" autocomplete="off" required>
+      <div class="message" role="status"><!-- LOGIN_MESSAGE --></div>
+      <button type="submit">進入地圖</button>
+    </form>
+    <p class="footer"><a href="/docs">查看戶外 API 文件</a></p>
+  </main>
+</body>
+</html>
