@@ -16,7 +16,7 @@
 | `feat/nutrition-mcp` | 營養菜單、資料庫 / MCP（nutrition，順陞） | 25 檔、+1767 | `nutrition/` 子樹（api、db、service、MCP server、migrations、seeds、tests） |
 | `icon` | **本次整合開發分支**（Shaun） | = main 起點（a951fe0） | 由上述三個分支合併 + 人像/視窗整合新增 |
 
-本地另有參考源碼（未版控）：`CyborAgent-main/`（對話框）、`CyborAssistant-main/`（人像，即 `Asststant`）。
+倉庫目前仍追蹤來源快照：`CyborAgent-main/`（對話框）、`CyborAssistant-main/`（人像，即 `Asststant`）；僅供比對，不作執行入口。新增 `.gitignore` 規則不會取消已追蹤檔案。
 
 ---
 

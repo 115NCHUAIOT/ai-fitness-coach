@@ -63,7 +63,7 @@ CyborAgent 與 CyborAssistant 是來源參考倉庫；本次需要的對話與�
 
 - 整合目標裝置：**PC 與 mobile**（同一套前端響應式，mobile 優先可觸及）。
 - 輔助開發：OpenAI Codex CLI（`codex`），UI 品質標準依 Impeccable 規範；開發細則與里程碑見 `plan.md`。
-- 來源參考碼放本機 `CyborAgent-main/`、`CyborAssistant-main/`（未版控，僅對照用）。
+- `CyborAgent-main/`、`CyborAssistant-main/` 目前仍是 Git 追蹤的來源快照，僅供對照，不是執行入口；`.gitignore` 不會自動取消已追蹤檔案。
 
 ### 介面操作預設（PC／Mobile）
 
