@@ -20,3 +20,25 @@ uploads/
 /app/data/
 whiteList.txt
 /config/config.yaml
+
+# Credentials, local secrets, and private certificates
+**/credentials.json
+**/client_secret*.json
+**/service-account*.json
+**/token.json
+**/secrets.json
+**/credentials.yaml
+**/credentials.yml
+**/secrets.yaml
+**/secrets.yml
+*.pem
+*.key
+*.p12
+*.pfx
+
+# User-generated personal data and runtime logs
+**/food_uploads/
+**/private_uploads/
+**/recordings/
+**/logs/
+*.log
