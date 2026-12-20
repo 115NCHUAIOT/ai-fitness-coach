@@ -4,23 +4,37 @@
 > 本機開發與測試先使用 SQLite，測試通過並完成本機驗收後才開始 D1 遷移／部署；不使用 PostgreSQL。food、nutrition、weather 目前仍是獨立應用：food 使用 `config/.env.food.example` 的 `FOOD_DATABASE_PATH` 與 `DATA_DIR`，nutrition 預設 `NUTRITION_DB=sqlite` 並使用 `NUTRITION_SQLITE_PATH`，weather 不需要資料庫。nutrition 獨立版已有 D1 REST 支援；下文整合版 D1 Gateway 是尚未實作的未來設計，本機測試不使用。
 
 > 技術棧：**主後端 Python（FastAPI）／前端 JavaScript（Vanilla JS）／SQLite（目前本機開發與測試；本機驗收後才以 Cloudflare D1 為目標）／本機 GPU 人像服務**。
-> 合併流程遵循 `readme.md`；本次整合分支改為 `icon`（readme 已同步更新）。
+> 合併流程遵循 `docs/readme.md`；本次整合分支改為 `icon`（readme 已同步更新）。
 
 ---
 
 > Phase 1 路徑整理已完成；Phase 2 的 CyborAssistant 首頁與 PC／mobile 資料面板已整合並通過本機瀏覽器版面測試。LLM/S2S/Avatar runtime 未設定，文字／語音與動態口型尚未驗證；CyborAgent tutor runtime 保留於 integrations，尚未接入健身教練流程。以下其餘里程碑與自動化仍為目標。
 
+## 本地內網測試：即時互動開發紀錄（2026-12-20）
+
+目標是讓內網測試者以文字或語音與既有可用人像互動，並在互動時看到地圖、運動距離、附近設施及食物營養資訊。此階段沿用本機 SQLite 與既有人像管線；D1 和公開部署不在本階段。
+
+1. **互動入口（進行中）**：主頁載入時即向瀏覽器要求定位，顯示結果並在失敗時提供重試；定位授權由瀏覽器決定，內網設備需 HTTPS。首次輸入非空文字、成功送出文字或開始語音回合時自動展開運動資料面板，以對話框進場動畫顯示；使用者收合後，再有新回合才重新開啟。面板可按需嵌入現有地圖，使用地圖原有距離及附近設施功能。保留飲食、營養獨立服務入口。人像回應沿用現有文字／語音管線，並未改變推論速度或保證延遲。
+2. **資料整合（待完成）**：讓對話意圖及 Agent 工具結果即時驅動地圖、食物營養、距離和設施卡片，加入載入、空資料、失敗、來源及更新時間；串接獨立食物與營養服務的認證及資料，避免僅依賴連結。定位必須由使用者授權；資料未取得時不得虛構。
+3. **內網端到端驗收（待完成）**：以主應用（`backend.main`）提供 HTTPS，讓測試設備信任本機 CA；驗證登入、安全 Cookie、WebSocket、麥克風與定位權限，以及各獨立服務的 HTTPS 與可達性。既有 `runWebLanHttps.sh` 僅啟動獨立 Assistant，不包含主應用地圖 API，不能視為整合驗收。記錄首字／首聲、面板及資料更新時間，測試中斷、插話、錯誤與 PC／手機版面，之後訂定並驗證延遲目標。
+
+**瀏覽器驗收紀錄（2026-12-20）**：以主應用、隔離的暫存登入資料庫與 Chrome 無頭瀏覽器測試 1280×800 及 390×844；模擬授權定位成功，輸入文字後面板自動展開並套用進場動畫，地圖 iframe 載入，未見頁面 JavaScript 錯誤。定位為模擬座標，尚未測真實設備權限或內網 HTTPS。測試時 `/api/config` 回報文字語音、人像、LiveTalking、S2S 與負載平衡均未就緒或未設定；送出訊息提示服務尚未就緒，未產生 AI 回覆，無法驗收聲音、口型、延遲或完整對話。手機尺寸下展開的浮動面板會遮住人像，需調整版面並在實機重驗。食物／營養與對話驅動資料仍待接線驗收。
+
+目前自動展開和地圖嵌入已實作；尚未做實機內網或 GPU 端到端驗收，食物／營養與 Agent 結果不會隨對話自動顯示。獨立食物／營養服務預設只監聽 loopback，從其他設備使用需另外配置安全的內網入口；HTTPS 主站不能直接依賴僅有 HTTP 的服務。
+
+---
+
 ## 1. 分支現況盤點
 
 | 分支 | 範圍（負責人） | 相對 main 規模 | 關鍵內容 |
 | --- | --- | --- | --- |
-| `main` / `dev` | 文件基線 | 僅 docs | `readme.md`、`design.md`、proposal |
-| `codex/weather-route` | 天氣、定位、地圖路線（weather，怡禎） | 71 檔、+7363 | `app/app.py`、`app/backend/app/main.py`（FastAPI 主入口）、outdoor services、`app/web/` 頁面與 Leaflet、tests |
-| `feat/food-calories` | 拍照、食物熱量（food，允柔） | 28 檔、+4995 | `app/backend/app/{repositories,services,workers,schemas}/food*`、`app/food_app.py`、`app/web/food.html`、migrations、tests |
-| `feat/nutrition-mcp` | 營養菜單、資料庫 / MCP（nutrition，順陞） | 25 檔、+1767 | `app/nutrition/` 子樹（api、db、service、MCP server、migrations、seeds、tests） |
+| `main` / `dev` | 文件基線 | 僅 docs | `docs/readme.md`、`design.md`、proposal |
+| `codex/weather-route` | 天氣、定位、地圖路線（weather，怡禎） | 71 檔、+7363 | `app/app.py`、`app/backend/main.py`（FastAPI 主入口）、outdoor services、`app/webUI/openStreet/` 頁面與 Leaflet、tests |
+| `feat/food-calories` | 拍照、食物熱量（food，允柔） | 28 檔、+4995 | `app/backend/{repositories,services,workers,schemas}/food*`、`app/foodApp.py`、`app/webUI/foodCaleries/food.html`、migrations、tests |
+| `feat/nutrition-mcp` | 營養菜單、資料庫 / MCP（nutrition，順陞） | 25 檔、+1767 | `app/nutrtion/` 子樹（api、db、service、MCP server、migrations、seeds、tests） |
 | `icon` | **本次整合開發分支**（Shaun） | = main 起點（a951fe0） | 由上述三個分支合併 + 人像/視窗整合新增 |
 
-倉庫目前仍追蹤來源快照：`app/integrations/cybor_agent/`（對話框）、`app/integrations/cybor_assistant/`（人像，即 `Asststant`）；僅供比對，不作執行入口。
+倉庫目前仍追蹤來源快照：`app/icon/aiTutor/`（對話框）、`app/icon/`（人像，即 `Asststant`）；僅供比對，不作執行入口。
 
 ---
 
@@ -52,9 +66,9 @@
 ### 3.2 每步驗收（最小集）
 
 - `git diff --check` 通過、無衝突標記殘留。
-- 後端可啟動：根目錄執行 `python install.py`，需要時執行 `cp config/.env.example config/.env`，再於 `app/` 執行 `.venv/bin/python -m uvicorn app:app`；本機 `GET /docs` 應回 200，地圖頁位於 `/map.html`。
-- 各模組 tests 可跑：`tests/`（codex）、`tests/test_food_calories.py`、`app/nutrition/tests/test_nutrition.py`。
-- 前端現況：主首頁使用 `app/integrations/cybor_assistant/proj/webUI/public/index.html`；`/map.html` 保留 weather/outdoors；運動資料面板連至獨立的 food/nutrition 服務。面板的自動展開、資料卡片與聊天後續流程仍屬目標。
+- 後端可啟動：根目錄執行 `python install.py`，需要時執行 `cp config/.env.example config/.env`，再於 `app/` 執行 `.venv/bin/python -m uvicorn backend.app:app`；本機 `GET /docs` 應回 200，地圖頁位於 `/map.html`。
+- 各模組 tests 可跑：`tests/`（codex）、`tests/testFoodCalories.py`、`app/backend/nutrtion/tests/testNutrition.py`。
+- 前端現況：主首頁使用 `app/webUI/icon/public/index.html`；`/map.html` 保留 weather/outdoors；運動資料面板連至獨立的 food/nutrition 服務。面板的自動展開、資料卡片與聊天後續流程仍屬目標。
 
 ### 3.3 預期衝突點
 
@@ -62,8 +76,8 @@
 | --- | --- | --- |
 | `config/requirements.txt` | 各分支都改 | 取並集，按模組分組註解；nutrition 獨立清單不動 |
 | `.gitignore` | 各分支各加行 | 取並集；保留來源與資產，忽略執行時資料 |
-| `app/web/index.html` / 導覽 | 各分支加入口頁 | 保留 codex 導覽骨架，food / nutrition 同模式掛入 |
-| `app/app.py` / `app/backend/app/main.py` | food 有獨立 `app/food_app.py` | 統一掛 router；獨立入口保留供本機除錯 |
+| `app/webUI/openStreet/index.html` / 導覽 | 各分支加入口頁 | 保留 codex 導覽骨架，food / nutrition 同模式掛入 |
+| `app/app.py` / `app/backend/main.py` | food 有獨立 `app/foodApp.py` | 統一掛 router；獨立入口保留供本機除錯 |
 
 ### 3.4 衝突處理原則
 
@@ -73,12 +87,12 @@
 ### 3.5 合併後主 app 結構
 
 ```
-app/app.py / app/backend/app/main.py
-├── router: coach          （app/backend/app/coach/api.py）
-├── router: outdoors       （app/backend/app/api/outdoors.py）
-├── router: location       （app/backend/app/services/windows_location.py）
+app/backend/app.py / app/backend/main.py
+├── router: coach          （app/backend/coach/api.py）
+├── router: outdoors       （app/backend/openStreet/api/outdoors.py）
+├── router: location       （app/backend/openStreet/services/windowsLocation.py）
 ├── router: food           （feat/food-calories 路由）
-├── router: nutrition      （app/nutrition/backend/nutrition/api.py）
+├── router: nutrition      （app/backend/nutrtion/nutritionCore/api.py）
 ├── router: auth           （新增，§5.3）
 ├── router: chat           （新增，§5.4：本地 LLM / DeepSeek 分流）
 ├── router: avatar-proxy   （新增，§5.5：轉發 /api/avatar/* 到本機 GPU 服務）
@@ -93,9 +107,9 @@ app/app.py / app/backend/app/main.py
 
 ### 4.1 AI 人像即時回應（F1）
 
-- 來源：`app/integrations/cybor_assistant/`（`proj/backend/service.py`、`proj/webUI/src/features/avatar/avatar.js`、`proj/webUI/src/main.js`）；對話框參照 `app/integrations/cybor_agent/`（輸入、Markdown 消毒、VAD、STT→LLM→TTS、插話）。
+- 來源：`app/backend/icon/`（Avatar／S2S 後端）、`app/backend/icon/webServer/`（WebUI API 代理）、`app/webUI/icon/`（前端）；對話框參照 `app/icon/aiTutor/` 上游快照（輸入、Markdown 消毒、VAD、STT→LLM→TTS、插話）。
 - 依 design.md §4.2/§4.3 搬移：
-  - 前端 → `app/web/src/components/avatar/`（待機、口型播放佇列、取消、同段音訊備援；根容器 + 生命週期，移除固定全域 ID）。
+  - 前端 → `app/webUI/openStreet/src/components/avatar/`（待機、口型播放佇列、取消、同段音訊備援；根容器 + 生命週期，移除固定全域 ID）。
   - 口型服務 → `avatar_service/`（獨立 Python 程序 + 獨立依賴清單，GPU 權重不入 Git）。
   - 語音 → 一條教練回答管線：本地 LLM → TTS → 口型，停用重複 s2s 推理；`/v1/realtime`（24 kHz PCM16）與舊 `/ws`（16 kHz）經 adapter 統一為 design.md §8.3 事件。
 - 即時回應要求：可隨時停止/插話；口型與音訊同段；降級模式（GPU 不可用）人像靜止、對話走 DeepSeek（§5.4）。
@@ -266,10 +280,36 @@ POST /auth/verify  { email, code }
 - **數碼安全**：8 位數字 10^8 空間，叠加白名單前置、5 分鐘限頻、5 次作廢、一碼一用；白名單極小可再降 6 位＋更嚴限頻（M7 前決定，預設 8 位）。
 - **Gmail**：需兩步驟驗證帳號之 app password；日限額 ~500 封夠用。
 - **DeepSeek key**：只存主後端 env。
-- **參考目錄**：`app/integrations/cybor_agent/`、`app/integrations/cybor_assistant/` 目前仍是 Git 追蹤的來源快照。
+- **參考目錄**：`app/icon/aiTutor/`、`app/icon/` 目前仍是 Git 追蹤的來源快照。
 - 合併期間只動「掛接、requirements、導覽、.env.example」；改別人模組先說明。
 
 
 ### 私有設定
 
 安裝程式僅在 `config/config.yaml` 不存在時複製 `config/config.yaml.example`；請在私有檔填入 Gmail 白名單、登入密鑰及 DeepSeek 金鑰。YAML 設定優先於環境變數；`install.py --check` 不會建立或修改檔案。語音辨識預設為中文（zh）。Edge TTS 預設關閉，啟用後會將文字傳送至 Microsoft 線上服務。ICON LIVE GPU 的端點與認證契約尚未提供，因此設定目前不會接線或呼叫。S2S 啟動腳本可用最後的命令列參數覆寫預設值，`WHISPER_COMPUTE` 可覆寫運算精度。
+
+
+## 2026-12-20 專案結構整理
+
+- 主後端由 `app/backend/app/` 移至 `app/backend/`，營養服務由 `backend/nutrition/` 移至 `app/nutrtion/nutritionCore/`。
+- CyborAssistant 執行中後端集中於 `app/backend/icon/`，前端留在 `app/webUI/icon/`；WebUI FastAPI 伺服器移至 `app/backend/icon/webServer/`。本機執行資產仍在 `app/icon/.runtime/`，CyborAgent 上游參考快照仍在 `app/icon/aiTutor/`。
+- 文件集中到 `docs/`，自有程式與啟動腳本檔名採 camelCase；上游快照、標準工具檔名及已套用的遷移名稱保留相容性。詳細入口見 [專案結構](structure.md)。
+
+## 模組分類調整
+
+- `app/backend/openStreet/`：地圖、路線、天氣、設施及相關種子圖資；瀏覽器介面位於 `app/webUI/openStreet/`。
+- `app/backend/foodCaleries/`：食物服務、API、worker、種子資料與遷移；飲食介面位於 `app/webUI/foodCaleries/`。
+- `app/backend/nutrtion/`：營養 API、MCP、遷移、種子與菜單資料。
+- `app/backend/icon/`：數位人、語音、口型與 WebUI API／登入代理後端。
+- `app/webUI/icon/`：數位人對話前端；`app/icon/` 僅保留本機執行資產與 CyborAgent 參考快照。
+- `app/webUI/dataWindow/`：資料面板的程式、樣式及測試；由 icon 伺服器提供原有資源網址。
+- 啟動腳本移至 `scripts/`，文件移至 `docs/`；主站登入和跨模組教練留在 `app/backend/`。搬移未重新命名已套用的 SQL 遷移檔。
+
+驗證：核心 58 項、營養 6 項、WebUI 59 項、WebUI 伺服器 26 項及口型 17 項測試通過；使用隔離資料庫的 Chrome 測試確認角色選擇、地圖、食物手動記錄與營養 MCP。以獨立連接埠驗證 `scripts/icon/runWeb.sh` 可提供資料視窗資源。`ty check` 的主要服務入口通過；檢查全部相關 Python 程式仍有 53 項既有型別或缺少依賴診斷。
+
+## WebUI 集中與 API／MCP 核對
+
+- GitHub `dev` 的 `fa45d02` 已包含食物 API 和營養 API／MCP 原始碼。本機先前的模組搬移調整過部分匯入與路徑；本輪以 SHA-256 記錄並核對 30 個既有 API、MCP 及相關服務檔案，內容均未改變，亦未提交或推送。
+- 網頁集中至 `app/webUI/icon/`、`openStreet/`、`foodCaleries/` 和 `dataWindow/`；主站仍由 `app/app.py` 提供，食物和營養服務保留既有入口。地圖與食物介面提供返回主站的導覽。
+- 驗證：核心 59 項、營養 6 項、WebUI 伺服器 26 項和口型 17 項通過；WebUI 測試中 57 項原先通過，另外兩項修正測試資源路徑後，WebRTC／WebSocket 測試重跑通過。實際 Chrome 驗證登入、人像切換、興大附近設施、手動飲食記錄、本機模擬照片辨識與確認保存，以及營養 MCP 查詢。
+- 使用隔離 WebUI 和口型服務，連接既有本機 S2S 與模型：男女角色各完成一次文字輸入，收到音訊及 HTTP 200 的 Wav2Lip 影片，瀏覽器觸發影片播放。這不代表以人耳確認聲線，亦不涵蓋實體麥克風、真實 GPS 或手機驗收。服務測試使用暫存資料庫；原有 S2S 程序未停止。

@@ -75,7 +75,7 @@ def main() -> int:
             check=True,
             env=pip_env,
         )
-    webui = ROOT / "app" / "integrations" / "cybor_assistant" / "proj" / "webUI"
+    webui = ROOT / "app" / "webUI" / "icon"
     if shutil.which("npm"):
         subprocess.run(["npm", "ci", "--ignore-scripts"], cwd=webui, check=True)
     else:

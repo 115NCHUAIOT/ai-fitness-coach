@@ -1,5 +1,7 @@
+# Direct login reads config/whiteList.txt; one Gmail address per line.
+# AUTH secret is optional; leaving it empty ends sessions on service restart.
 auth:
-  email_whitelist: []
+  email_whitelist: []  # Legacy setting; all login paths use whiteList.txt.
   secret: ""
   cookie_secure: true
   public_origin: ""

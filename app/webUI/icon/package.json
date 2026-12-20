@@ -1,0 +1,26 @@
+{
+  "name": "speech-to-speech-realtime-compat",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs ../dataWindow/*.test.mjs",
+    "test:agents:adapter": "node --test tests/agentsAdapter.test.mjs",
+    "test:agents:ws": "node --test tests/agentsWebsocket.test.mjs",
+    "test:agents:webrtc": "node --test tests/agentsWebrtc.test.mjs",
+    "test:audio-chunking": "node --test tests/audioChunking.test.mjs",
+    "test:avatar": "node --test tests/avatar.test.mjs",
+    "test:integration": "node --test tests/blockchainPublicSummary.test.mjs tests/blockchainConversation.test.mjs",
+    "test:agents": "npm run test:agents:adapter && npm run test:agents:ws && npm run test:agents:webrtc"
+  },
+  "dependencies": {
+    "@openai/agents": "0.14.3",
+    "hono": "4.13.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1"
+  }
+}

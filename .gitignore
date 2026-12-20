@@ -16,7 +16,7 @@ build/
 dist/
 output/
 uploads/
-/app/seeds/public-toilets-taiwan.json
+/app/backend/openStreet/seeds/public-toilets-taiwan.json
 /app/data/
 whiteList.txt
 /config/config.yaml
@@ -42,3 +42,6 @@ whiteList.txt
 **/recordings/
 **/logs/
 *.log
+
+# Local certificate helper binaries
+/scripts/*/mkcert.exe

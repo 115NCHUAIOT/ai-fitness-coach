@@ -1,0 +1,13 @@
+.git
+**/.git
+**/__pycache__
+**/*.py[cod]
+**/.venv
+**/venv
+**/node_modules
+**/.env
+**/.env.*
+icon/.runtime
+icon/aiTutor
+backend/icon/s2s
+backend/icon/tests

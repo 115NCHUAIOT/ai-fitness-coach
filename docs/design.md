@@ -8,10 +8,10 @@ AI Fitness Coach 是以對話為入口的慢跑教練網站，整合個人偏好
 
 ### 1.1 設計基準
 
-- 前端使用 HTML、CSS 與 Vanilla JavaScript ES modules；主後端使用 Python／FastAPI，在本機主機提供網站、API 與 WSS，透過 Cloudflare Tunnel 以 HTTPS 對外。未來部署目標的權威資料庫為 Cloudflare D1（SQLite 相容）；本機媒體與 GPU 服務留在主機內。
+- 前端使用 HTML、CSS 與 Vanilla JavaScript ES modules，靜態資產目標部署於 Cloudflare Pages；Python／FastAPI API 與 WSS 留在本機 GPU 主機，透過 Cloudflare Tunnel 的獨立 API hostname 對外。本機媒體與 GPU 服務不公開；驗收後的權威資料庫目標為 Cloudflare D1（SQLite 相容）。
 - 將 CyborAgent 的聊天／語音／Agent 與 CyborAssistant 的人像／口型所需程式併入主倉，改為主專案內部模組；整合版只使用一套回答與語音管線。
 - 第一階段完成計步與使用者動作感測以外的功能；第二階段再加入手機瀏覽器持續 GPS 與感測擴充。
-- 正式展示由本機主機提供，主機需保持開機及網路連線；Cloudflare Tunnel 不會代替主機或 GPU 運算。部署與有限開放要求見第 4.4 節。
+- 正式展示由 Cloudflare Pages 提供靜態前端、由本機主機提供 API 與 GPU 推理；主機需保持開機及網路連線。Cloudflare Tunnel 不會代替主機或 GPU 運算。部署與有限開放要求見第 4.4 節。
 
 ### 1.2 來源專案與整合責任
 
@@ -54,7 +54,7 @@ AI Fitness Coach 是以對話為入口的慢跑教練網站，整合個人偏好
 | 項目 | 決策 | 理由與取捨 |
 | --- | --- | --- |
 | 前端 | Vanilla JavaScript ES modules | 符合既有專案，拆分頁面、元件與 API client，避免拼接兩份完整 HTML |
-| 後端入口 | FastAPI 在同一台本機主機常駐；Cloudflare Tunnel 提供同源 HTTPS／WSS | GPU 需在本機運行；本機驗收後的結構化資料部署目標為 Cloudflare D1，見第 4.4 節 |
+| 前後端入口 | Cloudflare Pages 提供靜態前端；FastAPI 在本機 GPU 主機常駐，Cloudflare Tunnel 提供獨立 API hostname 的 HTTPS／WSS | GPU 需在本機運行；前後端分離需設定明確 API base、精確 CORS／Origin 與 session cookie；本機驗收後的結構化資料部署目標為 Cloudflare D1，見第 4.4 節 |
 | 傳輸 | REST 保存業務資料，WebSocket 傳送對話與語音事件 | 分開管理明確保存動作與即時串流；第一階段不加入 WebRTC |
 | Agent | 單一 FitnessCoachAgent，加上有型別的工具迴圈 | 文字與語音共用脈絡，數位人呈現同一份回答；不導入多 Agent 框架 |
 | 需求與用量控制 | 後端先做非 LLM 意圖篩選，再執行受限工作流程 | 無關請求以固定文字拒絕，不啟動 LLM／TTS／口型；所有模型呼叫共用預算 |
@@ -89,7 +89,7 @@ AI Fitness Coach 是以對話為入口的慢跑教練網站，整合個人偏好
 | 菜單與營養 MCP | 自建營養 server＋食材／食譜資料庫 | `get_nutrition_context`／`recommend_meal_plan` 等工具，見第 6、8 節 | 本機後端 MCP client；程序生命週期見第 4.4 節 | 無額外菜單 API 訂閱費；仍需整理食譜與篩選規則 |
 | 驗收後目標資料庫 | Cloudflare D1（SQLite 相容） | Cloudflare Worker D1 binding；FastAPI 經 D1 Gateway 呼叫 allowlisted 業務 API | Cloudflare Worker 與本機 FastAPI | 由 Cloudflare 管理；需驗證 binding、migration、配額、備份／匯出與恢復；無 PostgreSQL 服務 |
 | 照片保存 | 本機私有檔案儲存 | 瀏覽器經 FastAPI 上傳；後端驗證、產生不透明 image_ref，讀取需授權 | 後端 storage adapter | 檔案留在持久化資料目錄，容量／保留期限由主機管理；見第 9.3 節 |
-| 網站與 API | 本機 FastAPI + Cloudflare Tunnel | Tunnel 轉送 HTTPS／WSS 到本機 FastAPI | 單一主機與 hostname | 主機必須運行；Tunnel 不提供 GPU、資料庫或後端執行環境 |
+| 前端與 API | Cloudflare Pages 靜態前端＋本機 FastAPI API | 瀏覽器由 Pages 載入靜態檔，再經獨立 API hostname 的 Tunnel 呼叫 FastAPI | Pages hostname 與 API hostname 分離 | 主機必須運行；Tunnel 不提供 GPU、資料庫或後端執行環境 |
 | 背景作業（驗收後目標） | 本機 worker＋D1 job 狀態 | worker 經 D1 Gateway 領取／更新有限工作 | 同一主機上的 worker 程序；job 狀態在 D1 | 主機離線時本機工作暫停，重啟後以 D1 lease 恢復 |
 | 真人口型 | CyborAssistant 既有方向 | 自建 `/api/avatar/lipsync` adapter，見第 8.4 節 | 本機 GPU avatar service（僅 loopback） | GPU 資源由本機提供；權重、併發與成本依實測 |
 | 一次定位 | [瀏覽器 Geolocation API](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API) | `navigator.geolocation.getCurrentPosition()` | 前端 | 拒絕授權時改用手動選區 |
@@ -121,7 +121,8 @@ Gemini 免費層的內容可用於改善產品，展示限用非敏感測試資�
 ```mermaid
 flowchart TB
     User[使用者／手機瀏覽器]
-    Tunnel[Cloudflare Tunnel：HTTPS／WSS]
+    Pages[Cloudflare Pages：前端靜態資產]
+    Tunnel[Cloudflare Tunnel：API hostname HTTPS／WSS]
     Web[瀏覽器：JavaScript 主網站／對話／人像]
     API[本機 FastAPI：REST／Coach WS]
     Guard[ScopeGuard：需求篩選／配額／任務路由]
@@ -136,9 +137,8 @@ flowchart TB
     Models[LLM／STT／TTS／Vision 模型端點]
     Avatar[Avatar adapter → 本機 GPU avatar service]
     External[氣象／地圖資料]
-    User <--> Tunnel <--> API
-    API -->|提供靜態檔| Web
-    Web <--> API
+    User --> Pages --> Web
+    Web <--> Tunnel <--> API
     API --> Guard
     Guard --> Agent
     API <--> Voice
@@ -160,7 +160,7 @@ flowchart TB
     API --> Avatar
 ```
 
-圖中方塊表示邏輯責任；FastAPI、私有媒體目錄與 GPU 服務位於本機主機；D1 Gateway 與 D1 位於 Cloudflare。瀏覽器只經 Tunnel 存取 FastAPI，不直接存取 D1。
+圖中方塊表示邏輯責任；Pages 提供靜態前端；FastAPI、私有媒體目錄與 GPU 服務位於本機主機；D1 Gateway 與 D1 位於 Cloudflare。瀏覽器經 API hostname 的 Tunnel 存取 FastAPI，不直接存取 D1。
 
 ### 4.1 模組邊界
 
@@ -184,7 +184,7 @@ flowchart TB
 
 - 主 FastAPI 直接呼叫內部 Agent／語音 adapter，不再以另一套 CyborAgent WebSocket 服務作為必要依賴。
 - 前端元件使用根容器與生命週期方法，移除固定全域 ID、舊 demo 頁面、管理面板與重複音訊播放器。
-- 口型保留獨立本機服務，以隔離 GPU／推理依賴；綁定 loopback，不經 Cloudflare Tunnel 直接公開。主網站、FastAPI、私有媒體與 GPU 服務位於本機主機；結構化資料先使用本機 SQLite，本機驗收後目標為 Cloudflare D1。
+- 口型保留獨立本機服務，以隔離 GPU／推理依賴；綁定 loopback，不經 Cloudflare Tunnel 直接公開。前端目標由 Pages 提供；FastAPI、私有媒體與 GPU 服務位於本機主機。結構化資料先使用本機 SQLite，本機驗收後目標為 Cloudflare D1。
 - `THIRD_PARTY_NOTICES.md` 記錄來源倉庫、採用 commit、搬移路徑、授權及修改說明；程式碼、權重與素材分別確認授權並保留原有標示。
 - 程式碼與必要小型資產在主倉版控；權重、私密照片與大型影片不入 Git，另提供版本、取得方式與校驗值。
 - 依賴由主倉鎖定，避免同時安裝兩份重複或衝突的語音／模型環境；口型使用獨立依賴清單。
@@ -201,25 +201,26 @@ flowchart TB
 | 原專案帳號、固定 IP 與 WSL 路徑 | 改為環境變數，不沿用原作者環境 |
 | 人像影片不透明 | 素材去背／遮罩及同底色合成，不能只移除 CSS 邊框 |
 
-對照入口：CyborAgent 的 `app/integrations/cybor_agent/proj/ai-tutor/frontend/index.html`、`app/integrations/cybor_agent/proj/ai-tutor/backend/server.py`、`app/integrations/cybor_agent/proj/ai-tutor/backend/tutor.py`；CyborAssistant 的 `app/integrations/cybor_assistant/proj/webUI/src/features/avatar/avatar.js`、`app/integrations/cybor_assistant/proj/webUI/src/main.js` 與 `app/integrations/cybor_assistant/proj/backend/service.py`。
+對照入口：CyborAgent 上游快照的 `app/icon/aiTutor/frontend/index.html`、`app/icon/aiTutor/backend/server.py`、`app/icon/aiTutor/backend/tutor.py`；CyborAssistant 的前端位於 `app/webUI/icon/src/`，Avatar 後端位於 `app/backend/icon/service.py`，WebUI API 代理位於 `app/backend/icon/webServer/app.py`。
 
-### 4.4 未來 Cloudflare D1、本機 API 與 Tunnel 部署
+### 4.4 Cloudflare Pages、本機 API、Tunnel 與未來 D1 部署
 
-本節為本機測試通過並完成驗收後的遷移與部署設計，並非現有整合或本機測試流程。
+本節為部署目標設計，並非現有整合或本機測試流程。現行本機 UI 仍由 FastAPI 同源提供；Pages 發布前須建立靜態輸出目錄，並完成 API base、跨來源認證與 WSS 設定。
 
 Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite 檔。FastAPI 與 GPU 仍在本機主機；由 Cloudflare Worker 持有 D1 binding，提供受限的 D1 Gateway 給 FastAPI 呼叫。Cloudflare 官方建議外部應用透過 proxy Worker 存取 D1，而非將 D1 管理 REST API 當作逐筆應用查詢介面：<https://developers.cloudflare.com/d1/tutorials/build-an-api-to-access-d1/>。Cloudflare 亦支援 Python Worker 綁定 D1，但本系統保留本機 FastAPI/GPU，因此採窄範圍 Worker Gateway。
 
 | 項目 | 部署規則 |
 | --- | --- |
-| 前端 | FastAPI 提供 `web/` 靜態檔；前端不含 D1 service secret、私有照片或 GPU 權重 |
-| 公開入口 | Cloudflare Tunnel 只指向 FastAPI 綁定的本機位址；D1 Gateway 僅供 FastAPI 以 service auth 呼叫，不連到瀏覽器；avatar、LLM、TTS 不對外開放 |
+| 前端 | Cloudflare Pages 發布由 `app/webUI/` 組成的靜態輸出；前端不含 D1 service secret、私有照片、API 機密或 GPU 權重。Pages build 輸出尚未建立 |
+| 公開入口 | Pages 使用前端 hostname；獨立 API hostname 經 Cloudflare Tunnel 只指向 FastAPI 的本機位址；D1 Gateway 僅供 FastAPI 以 service auth 呼叫，不連到瀏覽器；avatar、LLM、TTS 不對外開放 |
+| Pages／API 分離 | 前端以明確 API base 呼叫 API hostname；FastAPI 僅允許指定 Pages Origin，設定 credentials、session cookie 與 WebSocket Origin 驗證。此跨來源串接尚未實作 |
 | FastAPI | 同一主機提供 REST／WebSocket；啟動時檢查設定、D1 Gateway 可用性與 schema 版本；migration 以明確步驟執行，不在啟動時覆蓋既有資料 |
 | D1 Gateway | Cloudflare Worker 綁定 D1；僅提供授權的業務操作，不開任意 SQL endpoint；強制 service auth、schema 驗證、參數化查詢與必要速率限制 |
 | D1 | 本機驗收後的目標部署以 D1 為正式資料庫；schema 以 D1 migrations 管理；驗證外鍵、batch／交易語義、配額及備份匯出；不使用 PostgreSQL |
 | Python repository | FastAPI 透過 `D1_GATEWAY_URL` 與服務認證呼叫 D1 Gateway；D1 binding/API key 不進瀏覽器；錯誤需有逾時與安全重試策略 |
 | 檔案與上傳 | 照片經 FastAPI 上傳至私有本機目錄，驗證 MIME／實際解碼大小與使用者所有權；D1 僅存 image_ref；讀取透過授權 API，不直接公開路徑 |
 | 背景作業 | 本機 worker 透過 D1 Gateway 使用 D1 job 表、租約與逾時；主機離線時本機推理工作暫停，重啟後依 D1 狀態恢復；照片清理按設定排程執行 |
-| WebSocket／語音 | 經同一 hostname 的 WSS；重新連線必須重新驗證 session 並載入已保存狀態，取消事件需停止音訊及口型佇列 |
+| WebSocket／語音 | 經 API hostname 的 WSS Tunnel；重新連線必須重新驗證 session 並載入已保存狀態，取消事件需停止音訊及口型佇列 |
 | MCP | 本機以 stdio 啟動；主 API 驗證工具輸入，業務寫入仍由 repository／API 完成；MCP 不得任意執行 SQL |
 | GPU avatar | 獨立服務只綁 `127.0.0.1`；主 API 驗證 Gmail session 後才呼叫，未認證請求不得進入本機 GPU 推理 |
 | 認證與降級 | 目前本機主站所有主要 HTTP／WebSocket 路由均要求 Gmail 白名單 session；登入設定缺漏時 fail closed。未認證 DeepSeek／非 GPU 語音降級尚未實作，未來需與 GPU 路徑分開授權 |
@@ -1171,14 +1172,14 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 
 ```text
 ai-fitness-coach/
-├── readme.md
+├── docs/readme.md
 ├── install.py
 ├── .gitignore
 ├── app/
-│   ├── app.py, food_app.py, .venv/
+│   ├── app.py, foodApp.py, .venv/
 │   ├── backend/, contracts/, data/, migrations/, seeds/, web/
 │   ├── nutrition/
-│   └── integrations/{cybor_agent,cybor_assistant}/  # 來源快照
+│   └── integrations/{cyborAgent,cyborAssistant}/  # 來源快照
 ├── config/                        # 環境範本與 requirements
 ├── docs/                          # design、plan、proposal 與指南
 ├── scripts/windows/               # 三個本機啟動檔
