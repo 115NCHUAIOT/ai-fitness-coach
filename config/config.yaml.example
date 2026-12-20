@@ -11,11 +11,14 @@ auth:
 gmail:
   user: ""
   app_password: ""
+cwa:
+  api_key: ""  # 中央氣象署開放資料授權碼；留空使用既有環境變數或其他天氣來源
 model_api:
   provider: deepseek
   base_url: https://api.deepseek.com
   model: deepseek-flash
   api_key: ""
+  api_key_file: "" # 可填只包含金鑰的私有檔案路徑
 edge_tts:
   enabled: false
   voice: zh-TW-HsiaoChenNeural

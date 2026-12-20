@@ -670,6 +670,7 @@ export class S2sRealtimeClient extends EventTarget {
           status: event.response?.status ?? "completed",
           audible: this._audibleResponses.has(responseId),
           transcript,
+          usage: event.response?.usage ?? null,
         } }));
         this._audibleResponses.delete(responseId);
         this._asstTranscriptByResp.delete(responseId);

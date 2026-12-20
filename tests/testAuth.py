@@ -48,7 +48,8 @@ class AuthTests(unittest.TestCase):
                     from pathlib import Path
                     Path(os.environ['AUTH_WHITELIST_PATH']).write_text('', encoding='utf-8')
                 self.assertEqual(self.client.get('/auth/status').status_code, 503)
-                self.assertEqual(self.client.get('/').status_code, 401)
+                self.assertEqual(self.client.get('/').status_code, 200)
+                self.assertEqual(self.client.post('/api/avatar/lipsync').status_code, 401)
         whitelist_file(self.tmp.name)
         with patch.dict(os.environ, {'AUTH_WHITELIST_PATH': self.tmp.name + '/missing.txt'}):
             self.assertEqual(self.client.get('/auth/status').status_code, 503)
@@ -77,10 +78,10 @@ class AuthTests(unittest.TestCase):
             whitelist_file(self.tmp.name, 'other@gmail.com')
             self.assertFalse(self.client.get('/auth/status').json()['authenticated'])
 
-    def test_unauthenticated_html_redirects_to_minimal_login(self):
+    def test_unauthenticated_html_is_available_and_login_page_remains_available(self):
         response = self.client.get('/', headers={'accept': 'text/html'}, follow_redirects=False)
-        self.assertEqual(response.status_code, 303)
-        self.assertEqual(response.headers['location'], '/login')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('avatar-access', response.text)
         page = self.client.get('/login')
         self.assertEqual(page.status_code, 200)
         self.assertIn('lang="zh-Hant-TW"', page.text)
@@ -110,12 +111,84 @@ class AuthTests(unittest.TestCase):
         self.client.cookies.set(auth.COOKIE, token)
         self.assertFalse(self.client.get('/auth/status').json()['authenticated'])
 
-    def test_websocket_requires_session_and_same_origin(self):
-        with self.assertRaises(WebSocketDisconnect):
-            with self.client.websocket_connect('/v1/realtime'):
-                pass
+    def test_session_email_returns_only_a_live_allowlisted_identity(self):
+        from types import SimpleNamespace
+
         token = seed_auth_session('test@gmail.com')
-        self.client.cookies.set(auth.COOKIE, token)
+        request = SimpleNamespace(cookies={auth.COOKIE: token})
+        self.assertEqual(auth.session_email(request), 'test@gmail.com')
+        self.assertIsNone(auth.session_email(SimpleNamespace(cookies={})))
+
+    def test_local_fitness_apis_do_not_depend_on_avatar_email(self):
+        from unittest.mock import AsyncMock
+
+        from backend.foodCaleries.repositories.foodDb import initialize_food_db
+        from backend.nutrtion.nutritionCore.db import initialize_local
+
+        food_db = self.tmp.name + '/food.db'
+        nutrition_db = self.tmp.name + '/nutrition.db'
+        with patch.dict(os.environ, {
+            'FOOD_DATABASE_PATH': food_db,
+            'NUTRITION_DB': 'sqlite',
+            'NUTRITION_SQLITE_PATH': nutrition_db,
+        }):
+            initialize_food_db()
+            initialize_local()
+            self.assertEqual(self.client.get('/api/v1/food/reference').status_code, 200)
+            self.assertEqual(
+                self.client.get('/api/v1/food/reference', headers={'Authorization': 'Bearer demo-token-yunrou'}).status_code,
+                200,
+            )
+            token = seed_auth_session('test@gmail.com')
+            self.client.cookies.set(auth.COOKIE, token)
+
+            me = self.client.get('/api/v1/me')
+            self.assertEqual(me.status_code, 200)
+            self.assertEqual(me.json()['data']['user_id'], 'local-profile')
+            self.assertEqual(self.client.get('/api/v1/food/reference').status_code, 200)
+            self.assertEqual(self.client.get('/food/food.html').status_code, 200)
+            self.assertEqual(self.client.get('/food/src/pages/food.js').status_code, 200)
+            self.assertEqual(self.client.get('/vendor/katex/katex.min.js').status_code, 200)
+
+            with patch('backend.coach.api.plan_run', new_callable=AsyncMock) as plan_run:
+                plan_run.return_value = {'distance_km': 3.12, 'weather': {'source': 'fixture'}}
+                route = self.client.post('/api/v1/coach/run-plans/preview', json={
+                    'lat': 25.0, 'lon': 121.5, 'distance_km': 3.0,
+                })
+            self.assertEqual(route.status_code, 200)
+            self.assertEqual(route.json()['data']['distance_km'], 3.12)
+
+            with patch('backend.nutrtion.nutritionCore.api.call_tool', new_callable=AsyncMock) as call_tool:
+                call_tool.return_value = {'day': '2026-12-20', 'missing_records': True}
+                response = self.client.get('/api/nutrition/context?day=2026-12-20')
+            self.assertEqual(response.status_code, 200)
+            call_tool.assert_awaited_once_with('local-profile', 'get_nutrition_context', {'day': '2026-12-20'})
+
+    def test_main_lifespan_initializes_only_the_configured_local_databases(self):
+        from pathlib import Path
+
+        food_db = self.tmp.name + '/lifespan-food.db'
+        nutrition_db = self.tmp.name + '/lifespan-nutrition.db'
+        with patch.dict(os.environ, {
+            'FOOD_DATABASE_PATH': food_db,
+            'NUTRITION_DB': 'sqlite',
+            'NUTRITION_SQLITE_PATH': nutrition_db,
+        }):
+            with TestClient(app) as client:
+                self.assertEqual(client.get('/healthz').status_code, 200)
+        self.assertTrue(Path(food_db).is_file())
+        self.assertTrue(Path(nutrition_db).is_file())
+
+    def test_avatar_endpoints_require_allowlisted_email(self):
+        self.assertEqual(self.client.post('/api/avatar/lipsync').status_code, 401)
+        self.assertEqual(self.client.post('/api/livetalking/offer', json={}).status_code, 401)
+        self.client.cookies.set(auth.COOKIE, seed_auth_session('test@gmail.com'))
+        self.assertNotEqual(self.client.post('/api/avatar/lipsync').status_code, 401)
+        self.assertEqual(self.client.post('/api/livetalking/offer', json={}).status_code, 400)
+        whitelist_file(self.tmp.name, 'other@gmail.com')
+        self.assertEqual(self.client.post('/api/avatar/lipsync').status_code, 401)
+
+    def test_websocket_requires_same_origin(self):
         with self.assertRaises(WebSocketDisconnect):
             with self.client.websocket_connect('/v1/realtime', headers={'origin': 'http://evil'}):
                 pass
@@ -138,6 +211,15 @@ class AuthTests(unittest.TestCase):
         with patch.dict(os.environ, {'AUTH_COOKIE_SECURE': ''}):
             response = self.verify(code)
         self.assertIn('secure', response.headers['set-cookie'].lower())
+
+    def test_cookie_follows_request_scheme_when_not_configured(self):
+        with patch.dict(os.environ):
+            os.environ.pop('AUTH_COOKIE_SECURE', None)
+            http = self.client.post('/auth/login', json={'email': 'test@gmail.com'})
+            self.assertNotIn('secure', http.headers['set-cookie'].lower())
+            with TestClient(app, base_url='https://testserver', headers={'origin': 'https://testserver'}) as https_client:
+                https = https_client.post('/auth/login', json={'email': 'test@gmail.com'})
+            self.assertIn('secure', https.headers['set-cookie'].lower())
 
     def test_expiry_attempts_rate(self):
         with patch.object(auth.time, 'time', return_value=100000) as clock:

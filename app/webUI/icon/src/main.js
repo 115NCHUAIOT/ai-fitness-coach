@@ -25,10 +25,10 @@ import { AvatarView, avatarImageUrl } from "./features/avatar/avatar.js?v=liveta
 import { fetchBlockchainPublicSummary } from "./features/blockchain/publicSummary.mjs";
 import { TextFallback } from "./features/textFallback/textFallback.js";
 import { PortraitReaction, bindPortraitPointer } from "./features/avatar/portraitReaction.js";
+import { sessionInstructions, textPrompt } from "./features/conversation/prompts.js";
 
 const DEFAULT_VOICE = "Serena";
 const DEFAULT_INSTRUCTIONS = "你正在进行简短自然的中文语音对话。";
-
 const STORAGE_KEYS = {
   // Direct s2s server URL, used only when the deploy has no LOAD_BALANCER_URL
   // (in LB mode the browser never learns the LB address — it POSTs /api/session).
@@ -96,6 +96,32 @@ const TOOL_DEFS = {
       "are showing you. Use it whenever the user refers to something visual or " +
       "asks you to look.",
     parameters: { type: "object", properties: {}, required: [] },
+  },
+  get_current_weather: {
+    type: "function",
+    name: "get_current_weather",
+    description: "取得使用者目前實際位置的天氣。只有在使用者明確詢問當地天氣時呼叫；座標由瀏覽器定位取得，不要猜座標。",
+    parameters: { type: "object", properties: {}, required: [] },
+  },
+  find_nearby_facilities: {
+    type: "function",
+    name: "find_nearby_facilities",
+    description: "查詢使用者目前實際位置附近的公廁與便利商店。只有使用者明確詢問附近設施時呼叫；不要猜座標。",
+    parameters: { type: "object", properties: {}, required: [] },
+  },
+  plan_running_route: {
+    type: "function",
+    name: "plan_running_route",
+    description: "依使用者目前實際位置規劃慢跑路線並取得路線天氣。使用者未提供距離時，先詢問距離，不要自行假設；不要猜座標。departure_at 可省略表示現在出發。",
+    parameters: {
+      type: "object",
+      properties: {
+        distance_km: { type: "number", description: "使用者明確要求的目標公里數，0.5 到 21.1。" },
+        departure_at: { type: "string", description: "可選 ISO-8601 出發時間（含時區）。" },
+      },
+      required: ["distance_km"],
+      additionalProperties: false,
+    },
   },
 };
 
@@ -389,7 +415,7 @@ function selectCharacter(id, { scroll = false } = {}) {
   saveSettings(settings);
   avatar.setCharacter(id, preset);
   syncAvatarStrip(scroll);
-  if (client) client.updateSession({ voice: settings.voice, instructions: settings.instructions });
+  if (client) client.updateSession({ voice: settings.voice, instructions: sessionInstructions(settings.instructions) });
 }
 
 function syncAvatarStrip(scroll = false) {
@@ -504,7 +530,7 @@ function searchAvailable() {
 
 /** Tool definitions for the currently-enabled (and usable) tools. */
 function activeToolDefs() {
-  const defs = [];
+  const defs = [TOOL_DEFS.get_current_weather, TOOL_DEFS.find_nearby_facilities, TOOL_DEFS.plan_running_route];
   if (toolsEnabled.web_search && searchAvailable()) defs.push(TOOL_DEFS.web_search);
   if (toolsEnabled.camera_snapshot) defs.push(TOOL_DEFS.camera_snapshot);
   return defs;
@@ -554,6 +580,38 @@ const textHint = /** @type {HTMLElement} */ ($("#text-compose-hint"));
 const textStop = /** @type {HTMLButtonElement} */ ($("#text-stop"));
 let fallbackActive = false;
 let fallbackReplyId = "";
+let dataGuidanceToken = 0;
+let dataGuidanceQueue = /** @type {string[]} */ ([]);
+let dataGuidanceTimer = 0;
+
+window.addEventListener("fitness-conversation-text", () => {
+  dataGuidanceToken++;
+  dataGuidanceQueue = [];
+  if (dataGuidanceTimer) clearTimeout(dataGuidanceTimer);
+  dataGuidanceTimer = 0;
+});
+window.addEventListener("fitness-data-guidance", (event) => {
+  const text = String(/** @type {CustomEvent} */ (event).detail?.text || "").trim();
+  if (!text) return;
+  dataGuidanceQueue.push(text);
+  if (dataGuidanceTimer) return;
+  const token = dataGuidanceToken;
+  const expires = Date.now() + 45000;
+  const deliver = () => {
+    dataGuidanceTimer = 0;
+    if (token !== dataGuidanceToken || !dataGuidanceQueue.length || Date.now() > expires) return;
+    if (client && currentState === "listening" && !avatar.playing && !avatar.pendingRenders && avatar.streamEnded) {
+      const facts = dataGuidanceQueue.join("\n");
+      dataGuidanceQueue = [];
+      try {
+        client.sendText(`系統剛完成使用者要求的資料查詢。請用繁體中文簡短口述以下實際結果並引導查看資料窗；不得補造數字或來源：\n${facts}`, `data_${crypto.randomUUID()}`);
+      } catch { /* The visual result remains available if the voice session ended. */ }
+      return;
+    }
+    dataGuidanceTimer = window.setTimeout(deliver, 500);
+  };
+  dataGuidanceTimer = window.setTimeout(deliver, 1200);
+});
 const portraitReaction = new PortraitReaction({
   render({ mouth, expression }) {
     avatar.card.style.setProperty("--mouth-open", String(mouth));
@@ -583,7 +641,11 @@ const textFallback = new TextFallback({
     updateTextComposer();
     if (state === "error") textHint.textContent = String(detail);
   },
-  onReply(text, partial = false) { chat.onTranscript({ role: "assistant", text, partial, responseId: fallbackReplyId }); },
+  /** @param {string} text @param {boolean} [partial] */
+  onReply(text, partial = false) {
+    chat.onTranscript({ role: "assistant", text, partial, responseId: fallbackReplyId });
+    if (!partial && text) window.dispatchEvent(new CustomEvent("fitness-assistant-response", { detail: { text } }));
+  },
   onExpression(expression) { portraitReaction.setExpression(expression); },
 });
 textStop.addEventListener("click", () => textFallback.stop());
@@ -599,13 +661,15 @@ textForm.addEventListener("submit", async (event) => {
   const text = textMessage.value.trim();
   if (!text || textSend.disabled) return;
   const itemId = `text_${crypto.randomUUID()}`;
+  window.dispatchEvent(new CustomEvent("fitness-conversation-text", { detail: { text, itemId } }));
   if (fallbackConfigLoaded && !lbMode && !pinnedUrl && !settings.directUrl.trim() && !client) {
     if (!fallbackReady) { textHint.textContent = "文字語音服務尚未就緒；請檢查伺服器 LLM 設定與 Edge TTS 依賴。"; return; }
     chat.onTranscript({ role: "user", text, partial: false, itemId });
-    window.dispatchEvent(new CustomEvent("fitness-conversation-text", { detail: { text } }));
     textMessage.value = "";
     portraitReaction.prepare();
-    void textFallback.send(text, settings.character);
+    const panelState = /** @type {Window & { fitnessCurrentIntentPanels?: string[] }} */ (window);
+    const prompt = textPrompt(text, !!panelState.fitnessCurrentIntentPanels?.includes("math"));
+    void textFallback.send(prompt, settings.character);
     return;
   }
   try {
@@ -615,9 +679,9 @@ textForm.addEventListener("submit", async (event) => {
       await doStart(null, true);
     }
     if (!client) throw new Error("Conversation is not ready");
-    client.sendText(text, itemId);
+    const panelState = /** @type {Window & { fitnessCurrentIntentPanels?: string[] }} */ (window);
+    client.sendText(textPrompt(text, !!panelState.fitnessCurrentIntentPanels?.includes("math")), itemId);
     chat.onTranscript({ role: "user", text, partial: false, itemId });
-    window.dispatchEvent(new CustomEvent("fitness-conversation-text", { detail: { text } }));
     textMessage.value = "";
   } catch (error) {
     if (currentState === "connecting") await handleStartError(error);
@@ -1056,6 +1120,79 @@ function flashPreview() {
 // owns function output ordering and the follow-up response. Errors come back as
 // tool output too, so the model can recover gracefully instead of stalling.
 
+const OUTDOOR_TOOL_NAMES = new Set(["get_current_weather", "find_nearby_facilities", "plan_running_route"]);
+
+function currentBrowserLocation() {
+  const appWindow = /** @type {Window & { fitnessLocation?: { lat: number; lon: number } }} */ (window);
+  const cached = appWindow.fitnessLocation;
+  if (cached && Number.isFinite(cached.lat) && Number.isFinite(cached.lon)) return Promise.resolve(cached);
+  if (!window.isSecureContext || !navigator.geolocation) {
+    return Promise.reject(new Error("此瀏覽器無法取得定位；請使用 HTTPS 並允許定位。"));
+  }
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const location = { lat: position.coords.latitude, lon: position.coords.longitude };
+        appWindow.fitnessLocation = location;
+        resolve(location);
+      },
+      (error) => reject(new Error(error.code === 1 ? "定位未獲允許，請先允許定位或手動使用地圖。" : "目前無法取得定位，請稍後重試。")),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  });
+}
+
+/** @param {string} name @param {Record<string, unknown>} data */
+function outdoorToolSummary(name, data) {
+  if (name === "get_current_weather") return data;
+  if (name === "find_nearby_facilities") {
+    const places = Array.isArray(data.places) ? data.places.slice(0, 12) : [];
+    return { source: data.source, radius_m: data.radius_m, places };
+  }
+  const { geojson, alternatives, ...route } = data;
+  return {
+    ...route,
+    alternatives: (Array.isArray(alternatives) ? alternatives : []).map((candidate) => {
+      const { geojson: _shape, ...safeCandidate } = /** @type {Record<string, unknown>} */ (candidate);
+      return safeCandidate;
+    }),
+  };
+}
+
+/** @param {string} name @param {Record<string, unknown>} args */
+async function runOutdoorTool(name, args) {
+  const location = await currentBrowserLocation();
+  let path = "";
+  let body = /** @type {Record<string, unknown>} */ ({ lat: location.lat, lon: location.lon });
+  if (name === "get_current_weather") path = "/api/v1/weather/current";
+  else if (name === "find_nearby_facilities") path = "/api/v1/facilities/nearby";
+  else {
+    const distance = Number(args.distance_km);
+    const appWindow = /** @type {Window & { fitnessLastIntentText?: string }} */ (window);
+    const explicitDistance = [...String(appWindow.fitnessLastIntentText || "").matchAll(/(\d+(?:\.\d+)?)\s*(?:km|公里|k\b)/giu)]
+      .some((match) => Math.abs(Number(match[1]) - distance) < 0.01);
+    if (!Number.isFinite(distance) || distance < 0.5 || distance > 21.1 || !explicitDistance) {
+      throw new Error("請先詢問使用者明確的目標距離（0.5–21.1 公里），不要代為假設。");
+    }
+    path = "/api/v1/coach/run-plans/preview";
+    body = { ...body, distance_km: distance };
+    if (typeof args.departure_at === "string") body.departure_at = args.departure_at;
+  }
+  const response = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const envelope = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(envelope?.error?.message || envelope?.detail || `HTTP ${response.status}`);
+  const data = envelope?.data ?? envelope;
+  window.dispatchEvent(new CustomEvent("fitness-domain-result", {
+    detail: { view: "outdoors", kind: name, data },
+  }));
+  return JSON.stringify(outdoorToolSummary(name, data));
+}
+
 /**
  * Run the function the model called. The Agents SDK preserves call order and
  * submits the returned value to the session.
@@ -1076,6 +1213,8 @@ async function runTool(name, argsJson, callId) {
     if (name === "web_search") {
       const query = typeof args.query === "string" ? args.query : "";
       result.output = await execWebSearch(query);
+    } else if (OUTDOOR_TOOL_NAMES.has(name)) {
+      result.output = await runOutdoorTool(name, args);
     } else if (name === "camera_snapshot") {
       const dataUrl = captureSnapshot();
       if (dataUrl) {
@@ -1092,6 +1231,11 @@ async function runTool(name, argsJson, callId) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     result.output = `Tool failed: ${msg}`;
+    if (OUTDOOR_TOOL_NAMES.has(name)) {
+      window.dispatchEvent(new CustomEvent("fitness-domain-result", {
+        detail: { view: "outdoors", kind: name, error: msg },
+      }));
+    }
   }
   return result;
 }
@@ -1163,7 +1307,10 @@ async function fetchConfig() {
       // Lock to LB mode only when the deploy reports a load balancer.
       allowDirect = json.allowDirect ?? !lbMode;
       // Deploy-pinned direct URL (overrides the LB server-side already).
-      pinnedUrl = (json.s2sUrl || "").trim();
+      const configuredS2sUrl = (json.s2sUrl || "").trim();
+      const proxyUrl = new URL("/v1/realtime", window.location.href);
+      proxyUrl.protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      pinnedUrl = configuredS2sUrl ? proxyUrl.toString() : "";
       fallbackReady = !!json.textFallbackReady;
       fallbackConfigLoaded = true;
       // WebRTC transport: offered only when the deploy pins the URL (the
@@ -1173,7 +1320,8 @@ async function fetchConfig() {
       startupGreeting = typeof json.startupGreeting === "string"
         ? json.startupGreeting.trim()
         : "";
-      avatarConfigured = await avatar.checkBackend(!!json.avatar, globalThis.fetch, !!json.liveTalking);
+      const avatarAllowed = await (/** @type {any} */ (window).avatarAccessReady || Promise.resolve(false));
+      avatarConfigured = await avatar.checkBackend(avatarAllowed && !!json.avatar, globalThis.fetch, avatarAllowed && !!json.liveTalking);
       // The conversation-time limiter rides on the LB being present.
       limiterOn = lbMode;
     }
@@ -1368,7 +1516,7 @@ settingsForm.addEventListener("submit", (event) => {
   // output can switch live when the browser supports AudioContext.setSinkId;
   // mic device changes need a Restart (new getUserMedia stream).
   if (client && LIVE_STATES.has(currentState)) {
-    client.updateSession({ voice: settings.voice, instructions: settings.instructions });
+    client.updateSession({ voice: settings.voice, instructions: sessionInstructions(settings.instructions) });
     if (typeof client.setAudioOutputDevice === "function") {
       void client.setAudioOutputDevice(settings.audioOutputId);
     }
@@ -1773,16 +1921,26 @@ async function doStart(audioContext = null, textOnly = false) {
 
   const common = {
     voice: settings.voice,
-    instructions: settings.instructions,
+    instructions: sessionInstructions(settings.instructions),
     startupGreeting: textOnly ? "" : startupGreeting,
     ...(textOnly ? { textOnly: true } : { acquireMic: acquireMicStream }),
     tools: activeToolDefs(),
     audioOutputId: settings.audioOutputId || "",
     deferOutputAudio: avatarConfigured && transport === "ws",
     executeTool: async ({ name, arguments: args, callId }) => {
+      let parsedArgs = {};
+      try { parsedArgs = JSON.parse(args || "{}"); } catch { /* keep empty */ }
+      window.dispatchEvent(new CustomEvent("fitness-agent-event", {
+        detail: { kind: "call", name, arguments: parsedArgs, callId },
+      }));
       chat.onToolCall(name);
       const result = await runTool(name, args, callId);
-      if (client === c) chat.onToolResult(name, args, result.output, result.image);
+      if (client === c) {
+        chat.onToolResult(name, args, result.output, result.image);
+        window.dispatchEvent(new CustomEvent("fitness-agent-event", {
+          detail: { kind: "result", name, output: result.output, imageAttached: Boolean(result.image), callId },
+        }));
+      }
       return result;
     },
     ...(audioContext ? { audioContext } : {}),
@@ -1831,7 +1989,7 @@ async function doStart(audioContext = null, textOnly = false) {
     const d = /** @type {CustomEvent<{ role: "user" | "assistant"; text: string; partial: boolean; itemId?: string; responseId?: string }>} */ (e).detail;
     chat.onTranscript(d);
     if (d.role === "user" && !d.partial && d.text) {
-      window.dispatchEvent(new CustomEvent("fitness-conversation-text", { detail: { text: d.text } }));
+      window.dispatchEvent(new CustomEvent("fitness-conversation-text", { detail: { text: d.text, itemId: d.itemId } }));
     }
   });
   c.addEventListener("user-turn-started", (e) => {
@@ -1849,8 +2007,14 @@ async function doStart(audioContext = null, textOnly = false) {
   });
 
   c.addEventListener("response-finished", (e) => {
-    const detail = /** @type {CustomEvent<{ responseId: string; status: string; audible?: boolean; transcript?: string }>} */ (e).detail;
+    const detail = /** @type {CustomEvent<{ responseId: string; status: string; audible?: boolean; transcript?: string; usage?: { total_tokens?: number; input_tokens?: number; output_tokens?: number } | null }>} */ (e).detail;
     chat.onResponseFinished(detail);
+    if (detail.status === "completed" && detail.transcript) {
+      window.dispatchEvent(new CustomEvent("fitness-assistant-response", { detail: { text: detail.transcript } }));
+    }
+    if (detail.usage) {
+      window.dispatchEvent(new CustomEvent("fitness-agent-event", { detail: { kind: "usage", usage: detail.usage } }));
+    }
     if (detail.status === "failed" || detail.status === "incomplete") {
       setCaption("回覆未完成，請稍後重試。", "error");
     } else if (detail.status === "completed" && detail.transcript && !detail.audible) {

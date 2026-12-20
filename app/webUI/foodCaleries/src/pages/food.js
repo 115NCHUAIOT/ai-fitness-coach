@@ -2,6 +2,7 @@ import * as api from "../api/food.js";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
+const MAIN_AUTH = window.location.pathname.startsWith("/food/");
 
 const state = {
   user: null,
@@ -328,16 +329,21 @@ async function loadMeals() {
 }
 
 function bindEvents() {
-  el("btn-login-yunrou").addEventListener("click", async () => {
-    await api.loginDemo("yunrou", "demo-password-yunrou");
-    await refreshUserAndData();
-    showAlert("已登入展示帳號：允柔", "success");
-  });
-  el("btn-login-runner2").addEventListener("click", async () => {
-    await api.loginDemo("runner2", "demo-password-runner2");
-    await refreshUserAndData();
-    showAlert("已切換帳號：跑者二號（用於驗證資料隔離）", "success");
-  });
+  if (MAIN_AUTH) {
+    el("btn-login-yunrou").classList.add("hidden");
+    el("btn-login-runner2").classList.add("hidden");
+  } else {
+    el("btn-login-yunrou").addEventListener("click", async () => {
+      await api.loginDemo("yunrou", "demo-password-yunrou");
+      await refreshUserAndData();
+      showAlert("已登入展示帳號：允柔", "success");
+    });
+    el("btn-login-runner2").addEventListener("click", async () => {
+      await api.loginDemo("runner2", "demo-password-runner2");
+      await refreshUserAndData();
+      showAlert("已切換帳號：跑者二號（用於驗證資料隔離）", "success");
+    });
+  }
   el("btn-logout").addEventListener("click", async () => {
     await api.logout();
     await refreshUserAndData();

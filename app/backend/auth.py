@@ -139,7 +139,7 @@ def login_with_whitelist(data: EmailInput, request: Request, response: Response)
     with _connect() as db:
         db.execute('INSERT INTO auth_sessions VALUES (?, ?, ?)',
                    (_hash(secret, 'session', token), email, int(time.time()) + session_ttl))
-    secure = os.environ.get('AUTH_COOKIE_SECURE', 'true').lower() != 'false'
+    secure = os.environ.get('AUTH_COOKIE_SECURE', str(request.url.scheme == 'https')).lower() != 'false'
     response.set_cookie(COOKIE, token, max_age=session_ttl, httponly=True, secure=secure, samesite='strict', path='/')
     return {'ok': True}
 
@@ -206,18 +206,24 @@ def verify(data: VerifyInput, request: Request, response: Response):
                 db.execute('UPDATE auth_codes SET attempts=attempts+1 WHERE email=?', (email,))
     if not valid:
         raise HTTPException(401, 'Invalid or expired code')
-    secure = os.environ.get('AUTH_COOKIE_SECURE', 'true').lower() != 'false'
+    secure = os.environ.get('AUTH_COOKIE_SECURE', str(request.url.scheme == 'https')).lower() != 'false'
     response.set_cookie(COOKIE, token, max_age=session_ttl, httponly=True, secure=secure, samesite='strict', path='/')
     return {'ok': True}
 
 
-def valid_session(request):
+def session_email(request):
     allowed, secret, _, _ = _config()
     token = request.cookies.get(COOKIE, '')
+    if not token:
+        return None
     with _connect() as db:
         row = db.execute('SELECT email FROM auth_sessions WHERE session_hash=? AND expires_at>?',
-                         (_hash(secret, 'session', token), int(time.time()))).fetchone() if token else None
-    return bool(row and row[0] in allowed)
+                         (_hash(secret, 'session', token), int(time.time()))).fetchone()
+    return row[0] if row and row[0] in allowed else None
+
+
+def valid_session(request):
+    return session_email(request) is not None
 
 
 @router.get('/auth/status')
@@ -232,7 +238,7 @@ def logout(request: Request, response: Response):
     token = request.cookies.get(COOKIE, '')
     with _connect() as db:
         db.execute('DELETE FROM auth_sessions WHERE session_hash=?', (_hash(secret, 'session', token),))
-    response.delete_cookie(COOKIE, secure=os.environ.get('AUTH_COOKIE_SECURE', 'true').lower() != 'false', httponly=True, samesite='strict')
+    response.delete_cookie(COOKIE, secure=os.environ.get('AUTH_COOKIE_SECURE', str(request.url.scheme == 'https')).lower() != 'false', httponly=True, samesite='strict')
     return {'ok': True}
 
 

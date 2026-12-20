@@ -43,6 +43,17 @@ class PrivateConfigTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     load_config(path)
 
+    def test_cwa_key_mapping_and_empty_setting_preserves_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'config.yaml'
+            with patch.dict(os.environ, {'CWA_API_KEY': 'existing-key'}, clear=True):
+                path.write_text('cwa:\n  api_key: ""\n', encoding='utf-8')
+                apply_config(path)
+                self.assertEqual(os.environ['CWA_API_KEY'], 'existing-key')
+                path.write_text('cwa:\n  api_key: "test-cwa-key"\n', encoding='utf-8')
+                apply_config(path)
+                self.assertEqual(os.environ['CWA_API_KEY'], 'test-cwa-key')
+
     def test_shell_exports_quote_values(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'config.yaml'

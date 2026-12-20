@@ -1189,11 +1189,22 @@ async def _revalidate_frontend_files(request, call_next):
 
 
 DATA_WINDOW_DIR = os.path.abspath(os.path.join(HERE, "..", "dataWindow"))
+KATEX_DIST = os.path.join(HERE, "node_modules", "katex", "dist")
 
 
 @app.get("/fitnessPanel.js", include_in_schema=False)
 def fitness_panel_script():
     return FileResponse(os.path.join(DATA_WINDOW_DIR, "fitnessPanel.js"), media_type="text/javascript")
+
+
+@app.get("/runAssist.mjs", include_in_schema=False)
+def run_assist_script():
+    return FileResponse(os.path.join(DATA_WINDOW_DIR, "runAssist.mjs"), media_type="text/javascript")
+
+
+@app.get("/outdoorResult.js", include_in_schema=False)
+def outdoor_result_script():
+    return FileResponse(os.path.join(DATA_WINDOW_DIR, "outdoorResult.js"), media_type="text/javascript")
 
 
 @app.get("/styles/fitnessPanel.css", include_in_schema=False)
@@ -1202,4 +1213,6 @@ def fitness_panel_styles():
 
 
 app.mount("/src", StaticFiles(directory=os.path.join(HERE, "src")), name="src")
+if os.path.isdir(KATEX_DIST):
+    app.mount("/vendor/katex", StaticFiles(directory=KATEX_DIST), name="katex")
 app.mount("/", StaticFiles(directory=PUBLIC_DIR, html=True), name="static")

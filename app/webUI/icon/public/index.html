@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>AI Fitness Coach · 運動教練</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/styles/style.css?v=right-drawer-layout-v1" />
-    <link rel="stylesheet" href="/styles/fitnessPanel.css?v=right-drawer-layout-v1" />
+    <link rel="stylesheet" href="/styles/style.css?v=context-panels-v1" />
+    <link rel="stylesheet" href="/styles/fitnessPanel.css?v=portrait-controls-under-avatar-v5" />
+    <link rel="stylesheet" href="/vendor/katex/katex.min.css" />
+    <script defer src="/vendor/katex/katex.min.js"></script>
   </head>
   <!--
     `booting` disables transitions/animations until the first paint commits.
@@ -14,8 +16,10 @@
     because `state-idle` and the generic `.ind` defaults differ. The
     bootstrap script at the end of main.js strips the class after one rAF.
   -->
-  <body class="booting">
+  <body class="booting avatar-locked">
     <script src="/fitnessPanel.js" defer></script>
+    <script src="/outdoorResult.js" defer></script>
+    <script type="module" src="/runAssist.mjs"></script>
     <div id="app">
       <header class="topbar">
         <div class="brand">
@@ -64,26 +68,106 @@
           <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.25 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
-          <details class="fitness-panel">
+          <details class="fitness-panel" id="fitness-panel">
             <summary>運動資料 <span class="closed-label">（展開）</span><span class="open-label">（收合）</span> <span id="fitness-location-status" role="status" aria-live="polite">定位準備中</span></summary>
-            <nav aria-label="運動資料">
-              <button type="button" id="fitness-location-retry" hidden>重新要求定位</button>
-              <button type="button" id="fitness-map-toggle" aria-expanded="false" aria-controls="fitness-map">地圖、距離與附近設施</button>
-              <div id="fitness-map" class="fitness-map" hidden>
-                <a href="/map.html" target="_blank" rel="noopener">在新視窗開啟完整地圖</a>
-                <iframe title="地圖、運動距離與附近設施" loading="lazy" allow="geolocation"></iframe>
-              </div>
-              <a id="fitness-food" href="#">飲食紀錄</a>
-              <a id="fitness-nutrition" href="#">營養菜單</a>
-              <button type="button" id="local-logout">登出</button>
+            <nav class="fitness-tabs" id="fitness-panel-tabs" role="tablist" aria-label="用途視窗">
+              <button type="button" role="tab" data-panel-tab="outdoors" aria-controls="fitness-view-outdoors" aria-selected="true">地圖／戶外</button>
+              <button type="button" role="tab" data-panel-tab="activity" aria-controls="fitness-view-activity" aria-selected="false">活動／GPS</button>
+              <button type="button" role="tab" data-panel-tab="food" aria-controls="fitness-view-food" aria-selected="false">食物</button>
+              <button type="button" role="tab" data-panel-tab="nutrition" aria-controls="fitness-view-nutrition" aria-selected="false">營養</button>
+              <button type="button" role="tab" data-panel-tab="math" aria-controls="fitness-view-math" aria-selected="false">數學</button>
+              <button type="button" role="tab" data-panel-tab="agent" aria-controls="fitness-view-agent" aria-selected="false">Agent</button>
             </nav>
-            <p>若飲食或營養頁面無法開啟，請先啟動對應的本機服務（飲食：8002；營養：8000）。</p>
+            <button type="button" id="fitness-location-retry" hidden>重新要求定位</button>
+            <p id="fitness-panel-status" role="status" aria-live="polite">提出用途問題後，會切換到對應視窗。</p>
+            <section id="fitness-view-outdoors" class="fitness-view" data-panel-view="outdoors" role="tabpanel" aria-label="地圖與戶外資料">
+              <p>定位需由你授權；查天氣／路線時，座標會送往地圖頁標示的資料服務。</p>
+              <div class="fitness-panel-actions">
+                <a id="fitness-map-open" href="/map.html" target="_blank" rel="noopener">在新視窗開啟完整地圖</a>
+              </div>
+              <button type="button" id="run-assist-open">天氣好，出門跑步</button>
+              <section id="run-assist" class="run-assist" aria-label="跑步目的地與定位" hidden>
+                <form id="run-assist-form">
+                  <label for="run-assist-distance">打算跑多遠？（公里）</label>
+                  <div class="run-assist-row"><input id="run-assist-distance" type="number" min="0.5" max="21.1" step="0.1" required placeholder="例如 2" /><button type="submit">查天氣與附近設施</button></div>
+                </form>
+                <p id="run-assist-status" role="status" aria-live="polite">請先輸入距離。</p>
+                <p id="run-assist-summary"></p>
+                <ul id="run-assist-places" aria-label="可選目的地"></ul>
+                <button type="button" id="run-assist-stop" hidden>停止定位</button>
+                <p>選擇設施後開始定位；預計每五秒更新，GPS 精度與更新頻率受裝置和瀏覽器影響。設施並未預約。</p>
+              </section>
+              <div id="fitness-outdoor-result" class="outdoor-result" role="status" aria-live="polite" hidden></div>
+              <iframe id="fitness-map-frame" title="地圖、天氣、路線與附近設施" loading="lazy" allow="geolocation"></iframe>
+            </section>
+            <section id="fitness-view-activity" class="fitness-view" data-panel-view="activity" role="tabpanel" aria-label="活動與 GPS 距離" hidden>
+              <p>GPS 距離由地圖頁的實際定位記錄；步數資料源尚未連接，這裡不會用距離推算步數。</p>
+              <a href="/map.html#gps-distance" target="_blank" rel="noopener">在新視窗開啟 GPS 距離</a>
+              <iframe id="fitness-activity-frame" title="GPS 實際距離記錄" loading="lazy" allow="geolocation"></iframe>
+            </section>
+            <section id="fitness-view-food" class="fitness-view" data-panel-view="food" role="tabpanel" aria-label="食物分析與飲食紀錄" hidden>
+              <p id="fitness-food-status" role="status" aria-live="polite">食物頁使用本機登入工作階段；照片辨識結果由食物服務提供。</p>
+              <div id="fitness-food-estimate" class="outdoor-result" role="status" aria-live="polite" hidden></div>
+              <iframe id="fitness-food-frame" title="食物照片分析、修正與飲食紀錄" loading="lazy" allow="camera"></iframe>
+            </section>
+            <section id="fitness-view-nutrition" class="fitness-view" data-panel-view="nutrition" role="tabpanel" aria-label="營養菜單與摘要" hidden>
+              <form id="nutrition-form" class="nutrition-form">
+                <label>用途
+                  <select id="nutrition-occasion" required>
+                    <option value="">請選擇運動前或運動後</option>
+                    <option value="before_run">運動前</option>
+                    <option value="after_run">運動後</option>
+                  </select>
+                </label>
+                <label>飲食型態
+                  <select id="nutrition-diet" required>
+                    <option value="">請選擇</option>
+                    <option value="omnivore">一般飲食</option>
+                    <option value="vegetarian">蛋奶素</option>
+                    <option value="vegan">全素</option>
+                  </select>
+                </label>
+                <label>距離（公里，可留空）<input id="nutrition-distance" type="number" min="0.1" max="100" step="0.1"></label>
+                <label>體重（公斤，可留空）<input id="nutrition-weight" type="number" min="30" max="200" step="0.1"></label>
+                <p class="nutrition-hint">距離或體重留空時，服務會套用預設值並在結果標示；不代表你的實際資料。</p>
+                <label>預算（新臺幣，可留空）<input id="nutrition-budget" type="number" min="1" max="2000" step="1"></label>
+                <fieldset><legend>通路（不選表示全部）</legend><div id="nutrition-stores" class="nutrition-checks"></div></fieldset>
+                <fieldset><legend>排除過敏原</legend><div id="nutrition-avoid" class="nutrition-checks"></div></fieldset>
+                <button type="submit" id="nutrition-preview">預覽菜單</button>
+              </form>
+              <div class="fitness-panel-actions">
+                <label>日期 <input id="nutrition-day" type="date"></label>
+                <button type="button" id="nutrition-context">載入飲食摘要</button>
+                <button type="button" id="nutrition-history">載入已保存菜單</button>
+              </div>
+              <div id="nutrition-results" class="nutrition-results" role="status" aria-live="polite">選好用途與飲食型態後可預覽菜單；保存前仍需自行確認。</div>
+            </section>
+            <section id="fitness-view-math" class="fitness-view" data-panel-view="math" role="tabpanel" aria-label="數學 LaTeX 結果" hidden>
+              <p id="fitness-math-status" role="status" aria-live="polite">數學問題的實際回覆會顯示於此。</p>
+              <div id="fitness-math-render" class="math-render"></div>
+              <label>LaTeX 原始碼 <textarea id="fitness-math-source" rows="4" readonly></textarea></label>
+              <button type="button" id="fitness-math-copy">複製 LaTeX</button>
+            </section>
+            <section id="fitness-view-agent" class="fitness-view" data-panel-view="agent" role="tabpanel" aria-label="Agent 工具追蹤" hidden>
+              <p id="fitness-agent-status" role="status" aria-live="polite">目前工作階段尚無工具呼叫事件。</p>
+              <ol id="fitness-agent-events" class="fitness-agent-events"></ol>
+            </section>
           </details>
         </div>
       </header>
 
       <main class="stage">
         <section id="avatar-card" class="avatar-card" aria-label="數位人教練畫面">
+          <details class="avatar-access" id="avatar-access">
+            <summary>人像即時互動 · Gmail</summary>
+            <form id="avatar-access-form">
+              <label for="avatar-access-email">白名單 Gmail</label>
+              <input id="avatar-access-email" type="email" autocomplete="email" required placeholder="name@gmail.com">
+              <button type="submit">啟用人像互動</button>
+              <button type="button" id="avatar-access-clear" hidden>停用人像互動</button>
+              <p id="avatar-access-status" role="status" aria-live="polite">未啟用人像互動。</p>
+            </form>
+          </details>
           <img
             id="avatar-image"
             class="avatar-media avatar-image"
@@ -178,6 +262,7 @@
             <button id="text-stop" type="button" hidden>停止</button>
           </div>
           <p id="text-compose-hint" role="status">輸入訊息後按 Enter 或點選送出。</p>
+          <p id="data-agent-status" role="status" aria-live="polite"></p>
           <p lang="zh-Hant">對話功能需設定本機語言模型與語音服務；尚未設定時，文字送出與麥克風功能會停用。</p>
         </form>
 
@@ -470,7 +555,8 @@
     </dialog>
 
     <script src="vendor/openai-realtime-agents.umd.js"></script>
-    <script type="module" src="/src/main.js?v=blockchain-summary-v2"></script>
-    <script>document.getElementById('local-logout').onclick=async()=>{const r=await fetch('/auth/logout',{method:'POST'});if(r.ok)location.assign('/login');};</script>
+    <script src="/src/features/avatar/avatarAccess.js"></script>
+    <script src="/src/features/dataAgent/dataAgent.js"></script>
+    <script type="module" src="/src/main.js?v=voice-prompts-v2"></script>
   </body>
 </html>

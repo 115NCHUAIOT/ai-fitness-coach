@@ -79,6 +79,8 @@ cd app
 
 未設定氣象署授權碼時，使用 [Open-Meteo 逐時預報](https://open-meteo.com/en/docs)，僅傳區域公開參考點。氣象署失敗或該時段完全無資料時，會依序嘗試同來源有效快取、Open-Meteo。個別欄位缺值保留 null，不將兩個來源混成一筆。課堂展示採 [Open-Meteo 非商業使用方案](https://open-meteo.com/en/terms)。
 
+也可以在本機 `config/config.yaml` 的 `cwa.api_key` 填入氣象署授權碼。留空不會覆蓋已設定的 `CWA_API_KEY`；變更設定後需重新啟動 Web 服務。此設定供既有的區域預報使用，目前即時天氣查詢仍使用 Open-Meteo。
+
 底圖預設使用 [OpenStreetMap 標準圖磚](https://operations.osmfoundation.org/policies/tiles/)，只載入互動地圖需要的範圍。請保留來源標示、Referer 及瀏覽器快取。公開大量使用前請換成適用的圖磚方案。Leaflet 或底圖無法使用時仍顯示路線輪廓與走法。網路恢復後重新載入頁面。
 
 ## 設施資料來源與設定

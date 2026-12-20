@@ -1,6 +1,6 @@
 import { areaAt, locate, query, planRoute, weatherAtPosition, supportsLocalPosition, createLocationTracker, validFix }
   from "../modules/outdoors.js?v=gps-follow2";
-import { clearPin, drawMap, initializeMap, showDevice, showRouteFacilities, drawGpsTrack } from "./map.js?v=gps-follow2";
+import { clearPin, drawMap, initializeMap, showDevice, showRouteFacilities, drawGpsTrack, showRunningDestination } from "./map.js?v=gps-follow2";
 import { setupGpsDistance } from "./gpsDistance.js?v=gps-follow2";
 
 const $ = id => document.getElementById(id);
@@ -213,6 +213,15 @@ function showError(message) {
   $("load-error").firstElementChild.textContent = message;
 }
 
+function scrollToRequestedHash() {
+  const id = window.location.hash.slice(1);
+  if (!id) return;
+  requestAnimationFrame(() => {
+    const target = id === "map" ? $("map").closest(".map-frame") : $(id);
+    if (target?.getBoundingClientRect().height > 0) target.scrollIntoView({block: "start"});
+  });
+}
+
 function changeArea(message = "") {
   cancelPlanning();
   selected = null;
@@ -221,6 +230,7 @@ function changeArea(message = "") {
   const previewArea = areas.find(item => item.area_id === area.value);
   $("mapRegionLabel").textContent = previewArea?.name || (originPoint ? "目前位置" : "尚未定位");
   initializeMap(previewArea ? [previewArea.lat, previewArea.lon] : [23.7,120.95], tileURL, previewArea ? 16 : 7);
+  scrollToRequestedHash();
   $("location-status").textContent = message;
   loadWeather();
 }
@@ -481,3 +491,25 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 init();
+
+// Only the same-origin coach frame may update its selected destination/position.
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin || event.source !== window.parent) return;
+  const data = event.data;
+  if (data?.type === "fitness-run-route") {
+    if (!tileURL) return;
+    const coords = data.route?.geojson?.coordinates;
+    if (data.route?.geojson?.type !== "LineString" || !Array.isArray(coords) || coords.length < 2 || coords.length > 10000 ||
+        !coords.every(point => Array.isArray(point) && point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]) && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 85)) return;
+    drawMap(data.route, tileURL);
+    return;
+  }
+  if (!data || !Array.isArray(data.position || data.place?.point)) return;
+  const point = data.position || data.place.point;
+  if (point.length !== 2 || !point.every(Number.isFinite) || Math.abs(point[0]) > 85 || Math.abs(point[1]) > 180) return;
+  if (data.type === "fitness-run-destination" && ["wc", "shop"].includes(data.place?.kind) && Number.isFinite(data.place?.distance)) {
+    showRunningDestination(data.place);
+  } else if (data.type === "fitness-run-position" && Number.isFinite(data.accuracy) && data.accuracy > 0 && data.accuracy <= 8) {
+    showDevice(point, data.accuracy, "follow");
+  }
+});

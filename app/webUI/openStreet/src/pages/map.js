@@ -103,3 +103,10 @@ export function drawMap(route, url) {
 export function drawGpsTrack(segments, fit = false, gaps = []) {
   if (map && fallback.hidden) map.drawTrack(segments, {fit, gaps});
 }
+
+// Selected facilities are presentation-only destinations, not route starting pins.
+export function showRunningDestination(place) {
+  if (!map || !fallback.hidden || !place) return;
+  map.showFacilities([place]);
+  map.focusFacility(0);
+}

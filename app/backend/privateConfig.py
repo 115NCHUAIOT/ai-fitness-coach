@@ -13,8 +13,10 @@ FIELDS = {
              'db_path': 'AUTH_DB_PATH', 'code_ttl_seconds': 'AUTH_CODE_TTL_SECONDS',
              'session_ttl_hours': 'AUTH_SESSION_TTL_HOURS'},
     'gmail': {'user': 'GMAIL_USER', 'app_password': 'GMAIL_APP_PASSWORD'},
+    'cwa': {'api_key': 'CWA_API_KEY'},
     'model_api': {'provider': 'S2S_LLM_PROVIDER', 'base_url': 'DEEPSEEK_BASE_URL',
-                  'model': 'DEEPSEEK_MODEL', 'api_key': 'DEEPSEEK_API_KEY'},
+                  'model': 'DEEPSEEK_MODEL', 'api_key': 'DEEPSEEK_API_KEY',
+                  'api_key_file': 'DEEPSEEK_API_KEY_FILE'},
     'edge_tts': {'enabled': 'EDGE_TTS_ENABLED', 'voice': 'EDGE_TTS_VOICE'},
     'stt': {'provider': 'S2S_STT_PROVIDER', 'model': 'S2S_STT_MODEL',
             'language': 'S2S_STT_LANGUAGE', 'device': 'S2S_STT_DEVICE',
@@ -60,6 +62,8 @@ def load_config(path: Path) -> dict[str, str]:
                 value = str(value)
             elif not isinstance(value, str):
                 raise ValueError(f'Invalid {section}.{field}')
+            if section == 'cwa' and field == 'api_key' and not value.strip():
+                continue
             result[env] = value
     edge_settings = data.get('edge_tts', {})
     if isinstance(edge_settings, dict) and isinstance(edge_settings.get('enabled'), bool):

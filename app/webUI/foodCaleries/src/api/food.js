@@ -37,7 +37,10 @@ export function loginDemo(username, password) {
 }
 
 export function logout() {
-  return request("/api/v1/auth/logout", { method: "POST" });
+  const path = window.location.pathname.startsWith("/food/")
+    ? "/auth/logout"
+    : "/api/v1/auth/logout";
+  return request(path, { method: "POST" });
 }
 
 export function getMe() {

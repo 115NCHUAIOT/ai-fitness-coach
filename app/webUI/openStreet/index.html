@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="/map-assets/src/modules/runningMap.css?v=modules1">
   <link rel="stylesheet" href="/map-assets/src/styles/outdoors.css?v=gps-distance1">
   <script defer src="/map-assets/vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="/map-assets/src/pages/outdoors.js?v=gps-follow2"></script>
+  <script type="module" src="/map-assets/src/pages/outdoors.js?v=map-anchor-scroll-v1"></script>
 </head>
 <body>
   <header>
@@ -90,7 +90,7 @@
           <button id="confirm-pin" hidden>設為出發點</button>
         </div>
         <p id="pin-status" role="status"></p>
-        <section class="gps-distance-panel" aria-label="GPS 實際距離測試">
+        <section id="gps-distance" class="gps-distance-panel" aria-label="GPS 實際距離測試">
           <div class="gps-distance-heading">
             <div>
               <h2>GPS 實際距離測試</h2>
