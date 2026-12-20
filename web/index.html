@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5fcf9">
+  <script src="/src/theme.js"></script>
+  <title>PACE · 慢跑路線</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/src/modules/running-map.css?v=modules1">
+  <link rel="stylesheet" href="/src/styles/outdoors.css?v=gps-distance1">
+  <script defer src="/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="/src/pages/outdoors.js?v=gps-follow2"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <div class="brand"><svg aria-hidden="true"><use href="/icons.svg#Footprints"/></svg>PACE</div>
+      <a href="/docs" style="color:inherit">API 文件</a>
+      <span class="city"><svg aria-hidden="true"><use href="/icons.svg#MapPin"/></svg><span id="mapRegionLabel">尚未定位</span></span>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="heading">
+      <h1>慢跑路線</h1>
+      <div class="locations">
+        <label class="select">
+          <svg aria-hidden="true"><use href="/icons.svg#MapPin"/></svg>
+          <select aria-label="手動選區" id="area" disabled><option>讀取區域中…</option></select>
+          <svg aria-hidden="true"><use href="/icons.svg#ChevronDown"/></svg>
+        </label>
+        <button id="locate" disabled><svg aria-hidden="true"><use href="/icons.svg#LocateFixed"/></svg>定位一次</button>
+        <button id="live" disabled>開始即時定位</button>
+        <button id="windows-locate" type="button" title="從這台電腦的 Windows 定位服務取得一次位置" hidden>Windows 定位一次</button>
+      </div>
+    </section>
+    <p id="location-status" role="status"></p>
+    <section class="weather" aria-label="出發時段預報">
+      <div class="weather-main">
+        <div class="condition">
+          <div class="sky"><svg aria-hidden="true"><use id="sky-icon" href="/icons.svg#CloudSun"/></svg></div>
+          <strong id="temp">—</strong>
+          <div><b id="condition">查詢預報中…</b><p id="feels"></p></div>
+        </div>
+        <div class="metrics">
+          <div><span><svg aria-hidden="true"><use href="/icons.svg#Umbrella"/></svg><span id="rain-label">降雨機率</span></span><b id="rain">—</b></div>
+          <div><span><svg aria-hidden="true"><use href="/icons.svg#Droplets"/></svg>相對濕度</span><b id="humidity">—</b></div>
+          <div><span><svg aria-hidden="true"><use href="/icons.svg#Wind"/></svg>風速</span><b id="wind">—</b></div>
+        </div>
+        <div class="departure">
+          <label class="select">
+            <svg aria-hidden="true"><use href="/icons.svg#Clock3"/></svg>
+            <select aria-label="出發時間（台灣時間）" id="time" disabled><option value="">現在出發</option></select>
+            <svg aria-hidden="true"><use href="/icons.svg#ChevronDown"/></svg>
+          </label>
+          <button id="refresh" aria-label="重查天氣" title="重查天氣" disabled><svg aria-hidden="true"><use href="/icons.svg#RefreshCw"/></svg></button>
+        </div>
+      </div>
+      <p id="forecast" role="status"></p>
+    </section>
+
+    <div id="load-error" role="alert" hidden><span></span><button id="retry">重新載入</button></div>
+    <div class="workspace" id="workspace" hidden>
+      <section class="planner" aria-label="路線選擇">
+        <div class="row">
+          <h2>規劃慢跑路線</h2>
+        </div>
+        <!-- Dynamic run planning uses its own distance and departure weather. -->
+        <div class="dynamic-controls">
+          <label>目標公里數 <input id="plan-km" type="number" value="3" min="0.5" max="21.1" step="0.1"> km</label>
+          <button id="plan-run">規劃慢跑路線</button>
+          <small>按下後會查詢出發時段天氣（Open-Meteo 或 MET Norway），並將座標送至 Valhalla 計算步行路線。</small>
+          <p id="plan-status" role="status"></p>
+        </div>
+        <div class="summary" hidden>
+          <p>預計總距離</p>
+          <div class="total"><strong id="total"></strong> km</div>
+          <p id="repeats"></p>
+          <button id="copy"><svg aria-hidden="true"><use href="/icons.svg#Copy"/></svg>複製路線資訊</button>
+          <textarea aria-label="可手動複製的路線資訊" readonly id="manual-copy" hidden></textarea>
+          <p role="status" id="copy-status"></p>
+        </div>
+      </section>
+
+      <section class="map-card" aria-label="路線地圖與使用條件">
+        <div class="map-tools">
+          <button id="pick" disabled>地圖選點</button>
+          <button id="confirm-pin" hidden>設為出發點</button>
+        </div>
+        <p id="pin-status" role="status"></p>
+        <section class="gps-distance-panel" aria-label="GPS 實際距離測試">
+          <div class="gps-distance-heading">
+            <div>
+              <h2>GPS 實際距離測試</h2>
+              <div class="gps-distance-meter"><strong id="gps-distance-meters">0</strong> 公尺</div>
+            </div>
+            <div class="gps-distance-quality"><span>GPS 誤差</span><b id="gps-distance-accuracy">—</b></div>
+          </div>
+          <div class="gps-distance-actions">
+            <button id="gps-distance-start" type="button" disabled>開始測距</button>
+            <button id="gps-distance-stop" type="button" disabled>停止測距</button>
+            <button id="gps-distance-reset" type="button" disabled>歸零</button>
+          </div>
+          <p id="gps-distance-status" role="status">請在戶外取得 GPS 定位後開始移動，紫色實線為實際軌跡，虛線為未量測區間。</p>
+        </section>
+        <section id="facilities" aria-label="附近設施" hidden>
+          <div class="facility-tools">
+            <strong>附近設施</strong>
+            <label><input type="checkbox" value="wc" checked>公廁</label>
+            <label><input type="checkbox" value="shop" checked>便利商店</label>
+            <button id="find-facilities">搜尋此區</button>
+            <button id="clear-facilities" hidden>清除</button>
+          </div>
+          <p id="facility-note">搜尋地圖中心 1 公里內的設施。約略中心座標用於線上圖資查詢。資料來源包含 <a href="https://data.gov.tw/dataset/30794" style="color:inherit">環境部環境管理署</a>、<a href="https://data.gov.tw/dataset/84010" style="color:inherit">臺中市政府環境保護局</a>、<a href="https://www.geoapify.com/" style="color:inherit">Geoapify</a> 與 <a href="https://www.openstreetmap.org/copyright" style="color:inherit">© OpenStreetMap contributors</a>。</p>
+          <p id="facility-status" role="status"></p>
+        </section>
+        <div class="map-frame">
+          <div id="map" aria-label="互動地圖"></div>
+          <div id="outline" hidden></div>
+          <button id="fit" title="顯示完整路線" aria-label="顯示完整路線"><svg aria-hidden="true"><use href="/icons.svg#Maximize2"/></svg></button>
+          <div id="map-status" role="status"></div>
+        </div>
+        <div id="facility-list" aria-label="附近設施清單" hidden></div>
+        <div class="details" hidden>
+          <h2 id="name"></h2>
+          <p class="start"><svg aria-hidden="true"><use href="/icons.svg#Flag"/></svg><span id="start"></span></p>
+          <p id="directions"></p>
+          <p class="caution"><svg aria-hidden="true"><use href="/icons.svg#Info"/></svg><span id="restrictions"></span></p>
+          <p id="source"></p>
+        </div>
+      </section>
+    </div>
+    <footer>即時定位可隨時停止。藍點表示裝置位置，橘點表示自訂出發點。里程依圖資估算，請以現場標示與開放狀況為準。</footer>
+    <!-- CLOUD_DEMO_ACTIONS -->
+  </main>
+</body>
+</html>

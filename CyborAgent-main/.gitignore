@@ -1,0 +1,11 @@
+# 憑證與私鑰（不入庫；用 script/mkcert_setup.bat 重新產生）
+certs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 編輯器 / 系統
+.DS_Store
+*.log

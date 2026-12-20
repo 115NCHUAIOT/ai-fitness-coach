@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema_version": 1,
+  "title": "AI Fitness Coach Stage 1 Tool Contracts",
+  "description": "Shared coach tool schemas drafted by Yun-Rou for joint review with Shaun per design.md section 6.1 and 12.3. All user_id scoping comes from verified session auth_context, never tool arguments.",
+  "tools": {
+    "get_user_context": {
+      "owner_module": "main_backend",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["goal", "experience", "preferences", "allergens", "timezone"],
+        "properties": {
+          "goal": { "type": ["string", "null"] },
+          "experience": { "type": ["string", "null"] },
+          "preferences": { "type": "object" },
+          "allergens": { "type": "array", "items": { "type": "string" } },
+          "area_id": { "type": ["string", "null"] },
+          "timezone": { "type": "string" },
+          "weekly_completed_runs": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "get_weather": {
+      "owner_module": "GAS",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "area_id": { "type": ["string", "null"] },
+          "lat": { "type": ["number", "null"], "minimum": -90, "maximum": 90 },
+          "lon": { "type": ["number", "null"], "minimum": -180, "maximum": 180 },
+          "target_time": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["source", "retrieved_at", "valid_at"],
+        "properties": {
+          "source": { "type": "string" },
+          "retrieved_at": { "type": "string", "format": "date-time" },
+          "valid_at": { "type": "string", "format": "date-time" },
+          "temperature_c": { "type": ["number", "null"] },
+          "rain_probability_pct": { "type": ["number", "null"] },
+          "condition": { "type": ["string", "null"] },
+          "missing_fields": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "find_running_routes": {
+      "owner_module": "GAS",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "area_id": { "type": ["string", "null"] },
+          "lat": { "type": ["number", "null"] },
+          "lon": { "type": ["number", "null"] },
+          "target_distance_km": { "type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 50 }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["routes", "source"],
+        "properties": {
+          "source": { "type": "string" },
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["route_id", "name", "distance_m", "verified_at"],
+              "properties": {
+                "route_id": { "type": "string" },
+                "name": { "type": "string" },
+                "distance_m": { "type": "number" },
+                "restrictions": { "type": ["string", "null"] },
+                "verified_at": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "get_run_history": {
+      "owner_module": "main_backend",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from_date": { "type": ["string", "null"], "format": "date" },
+          "to_date": { "type": ["string", "null"], "format": "date" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 20, "default": 5 }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["runs"],
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["run_id", "state", "active_duration_s", "sources"],
+              "properties": {
+                "run_id": { "type": "string" },
+                "state": { "type": "string" },
+                "active_duration_s": { "type": "integer" },
+                "distance_m": { "type": ["number", "null"] },
+                "steps": { "type": ["integer", "null"] },
+                "sources": { "type": "object" },
+                "is_demo": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "draft_run_plan": {
+      "owner_module": "running_domain",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target_duration_s", "route_id"],
+        "properties": {
+          "target_duration_s": { "type": "integer", "minimum": 300, "maximum": 14400 },
+          "route_id": { "type": "string" },
+          "intensity": { "type": "string", "enum": ["easy", "moderate", "tempo"], "default": "easy" },
+          "weather_ref": { "type": ["string", "null"] }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["draft_id", "route_id", "target_duration_s", "segments", "source_refs"],
+        "properties": {
+          "draft_id": { "type": "string" },
+          "route_id": { "type": "string" },
+          "target_duration_s": { "type": "integer" },
+          "segments": { "type": "array" },
+          "source_refs": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "get_food_analysis": {
+      "owner_module": "calories",
+      "read_only": true,
+      "description": "Read a specific completed food analysis belonging to the authenticated user. Never guesses nutrition values or reads another user's analysis.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["analysis_id"],
+        "properties": {
+          "analysis_id": { "type": "string", "pattern": "^fa_[a-f0-9]{32}$" }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["analysis_id", "status", "source", "is_demo", "items", "totals", "retrieved_at"],
+        "properties": {
+          "analysis_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "running", "completed", "failed"] },
+          "source": { "type": "string" },
+          "is_demo": { "type": "boolean" },
+          "uncertainty_note": { "type": ["string", "null"] },
+          "retrieved_at": { "type": "string", "format": "date-time" },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "grams", "unit", "kcal", "is_missing_nutrition", "nutrient_source"],
+              "properties": {
+                "name": { "type": "string" },
+                "grams": { "type": ["number", "null"] },
+                "unit": { "type": "string" },
+                "kcal": { "type": ["number", "null"] },
+                "protein_g": { "type": ["number", "null"] },
+                "carbs_g": { "type": ["number", "null"] },
+                "fat_g": { "type": ["number", "null"] },
+                "is_missing_nutrition": { "type": "boolean" },
+                "nutrient_source": { "type": "string" }
+              }
+            }
+          },
+          "totals": {
+            "type": "object",
+            "required": ["total_kcal", "total_protein_g", "total_carbs_g", "total_fat_g", "has_missing_nutrients"],
+            "properties": {
+              "total_kcal": { "type": ["number", "null"] },
+              "total_protein_g": { "type": ["number", "null"] },
+              "total_carbs_g": { "type": ["number", "null"] },
+              "total_fat_g": { "type": ["number", "null"] },
+              "has_missing_nutrients": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "get_nutrition_context": {
+      "owner_module": "MCP",
+      "read_only": true,
+      "description": "Aligned with nutrition/backend/nutrition/server.py.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["day"],
+        "properties": {
+          "day": { "type": "string", "format": "date" }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["day", "missing_records", "meals", "kcal", "protein_g", "carbs_g", "fat_g"],
+        "properties": {
+          "day": { "type": "string", "format": "date" },
+          "missing_records": { "type": "boolean" },
+          "meals": { "type": "integer", "minimum": 0 },
+          "kcal": { "type": ["number", "null"] },
+          "protein_g": { "type": ["number", "null"] },
+          "carbs_g": { "type": ["number", "null"] },
+          "fat_g": { "type": ["number", "null"] }
+        }
+      }
+    },
+    "recommend_meal_plan": {
+      "owner_module": "MCP",
+      "read_only": true,
+      "description": "Aligned with nutrition/backend/nutrition/server.py (preview only; never saves).",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["preferences"],
+        "properties": {
+          "preferences": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["occasion"],
+            "properties": {
+              "occasion": { "type": "string", "enum": ["before_run", "after_run"] },
+              "diet": { "type": "string", "enum": ["omnivore", "vegetarian", "vegan"], "default": "omnivore" },
+              "avoid": { "type": "array", "items": { "type": "string" }, "default": [] },
+              "distance_km": { "type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 100 },
+              "weight_kg": { "type": ["number", "null"], "minimum": 30, "maximum": 200 },
+              "budget_twd": { "type": ["integer", "null"], "exclusiveMinimum": 0, "maximum": 2000 },
+              "stores": { "type": "array", "items": { "type": "string", "enum": ["7-11", "family", "hilife", "ok"] } }
+            }
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["plans", "message"],
+        "properties": {
+          "plans": { "type": "array" },
+          "message": { "type": "string" }
+        }
+      }
+    }
+  }
+}

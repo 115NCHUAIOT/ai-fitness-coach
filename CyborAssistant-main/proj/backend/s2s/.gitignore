@@ -1,0 +1,6 @@
+__pycache__
+*.egg-info/
+tmp
+cache
+.DS_Store
+uv.lock

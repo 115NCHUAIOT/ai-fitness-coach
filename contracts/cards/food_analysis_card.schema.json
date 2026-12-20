@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema_version": 1,
+  "title": "Food Analysis Coach Card",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["card_type", "analysis_id", "status", "source", "is_demo", "totals", "items", "actions"],
+  "properties": {
+    "card_type": { "const": "food_analysis" },
+    "analysis_id": { "type": "string" },
+    "status": { "type": "string", "enum": ["pending", "running", "completed", "failed"] },
+    "source": { "type": "string" },
+    "is_demo": { "type": "boolean" },
+    "uncertainty_note": { "type": ["string", "null"] },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "grams", "unit", "kcal", "is_missing_nutrition"],
+        "properties": {
+          "name": { "type": "string" },
+          "grams": { "type": ["number", "null"] },
+          "unit": { "type": "string" },
+          "kcal": { "type": ["number", "null"] },
+          "is_missing_nutrition": { "type": "boolean" }
+        }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "required": ["total_kcal", "total_protein_g", "total_carbs_g", "total_fat_g", "has_missing_nutrients"],
+      "properties": {
+        "total_kcal": { "type": ["number", "null"] },
+        "total_protein_g": { "type": ["number", "null"] },
+        "total_carbs_g": { "type": ["number", "null"] },
+        "total_fat_g": { "type": ["number", "null"] },
+        "has_missing_nutrients": { "type": "boolean" }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["open_diet_editor", "confirm_meal"] }
+    }
+  }
+}

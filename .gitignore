@@ -1,0 +1,23 @@
+# Local settings and generated data
+.env
+.env.*
+!.env.example
+!.env.food.example
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite*
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.vercel/
+build/
+dist/
+output/
+uploads/
+seeds/public-toilets-taiwan.json
+/CyborAgent-main/
+/CyborAssistant-main/
+data/
+public/
