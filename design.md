@@ -6,10 +6,10 @@ AI Fitness Coach 是以對話為入口的慢跑教練網站，整合個人偏好
 
 ### 1.1 設計基準
 
-- 前端使用 HTML、CSS 與 Vanilla JavaScript ES modules；後端使用 Python／FastAPI。前後端放在同一主倉與 Vercel 專案，以同一網域提供網站、API 與 WSS；前端由 CDN 提供，後端以 Vercel Functions 執行。
+- 前端使用 HTML、CSS 與 Vanilla JavaScript ES modules；主後端使用 Python／FastAPI，在本機主機提供網站、API 與 WSS，透過 Cloudflare Tunnel 以 HTTPS 對外。權威資料庫為 Cloudflare D1（SQLite 相容）；本機媒體與 GPU 服務留在主機內。
 - 將 CyborAgent 的聊天／語音／Agent 與 CyborAssistant 的人像／口型所需程式併入主倉，改為主專案內部模組；整合版只使用一套回答與語音管線。
 - 第一階段完成計步與使用者動作感測以外的功能；第二階段再加入手機瀏覽器持續 GPS 與感測擴充。
-- 正式交付必須是可公開連線的雲端網站，不依賴組員電腦開機。免費優先的服務選型見第 3.1 節，部署要求見第 4.4 節。
+- 正式展示由本機主機提供，主機需保持開機及網路連線；Cloudflare Tunnel 不會代替主機或 GPU 運算。部署與有限開放要求見第 4.4 節。
 
 ### 1.2 來源專案與整合責任
 
@@ -52,12 +52,12 @@ AI Fitness Coach 是以對話為入口的慢跑教練網站，整合個人偏好
 | 項目 | 決策 | 理由與取捨 |
 | --- | --- | --- |
 | 前端 | Vanilla JavaScript ES modules | 符合既有專案，拆分頁面、元件與 API client，避免拼接兩份完整 HTML |
-| 後端入口 | FastAPI 部署於 Vercel Functions；瀏覽器使用同源 HTTPS／WSS | 集中登入、資料權限與錯誤處理；部署方式見第 4.4 節 |
+| 後端入口 | FastAPI 在同一台本機主機常駐；Cloudflare Tunnel 提供同源 HTTPS／WSS | GPU 需在本機運行；結構化資料使用 Cloudflare D1，部署見第 4.4 節 |
 | 傳輸 | REST 保存業務資料，WebSocket 傳送對話與語音事件 | 分開管理明確保存動作與即時串流；第一階段不加入 WebRTC |
 | Agent | 單一 FitnessCoachAgent，加上有型別的工具迴圈 | 文字與語音共用脈絡，數位人呈現同一份回答；不導入多 Agent 框架 |
 | 需求與用量控制 | 後端先做非 LLM 意圖篩選，再執行受限工作流程 | 無關請求以固定文字拒絕，不啟動 LLM／TTS／口型；所有模型呼叫共用預算 |
 | 程式整併 | 所需模組移入主倉，單一產品版本發布 | 移除原 demo、重複推理與固定環境設定；保留來源版本及授權 |
-| 資料庫 | 開發 SQLite、雲端 Postgres，統一經 repository 存取 | 驗證 migrations、交易與索引；正式紀錄持久化，供應者見第 3.1 節 |
+| 資料庫 | Cloudflare D1（SQLite 相容）為唯一權威資料庫，經 repository 存取 | D1 位於 Cloudflare；FastAPI 經受認證的 D1 Gateway 呼叫業務端點，不使用 PostgreSQL 或本機正式 SQLite 檔 |
 | 模型 | LLM、STT、TTS、vision 各設 provider adapter | 供應者與介面見第 3.1 節；端點與機密由伺服器設定 |
 | 路線 | 先提供展示區域內人工核對的真實路線 | Agent 從候選清單選擇，不編造道路；動態路由留作後續擴充 |
 | 地圖 | Leaflet，底圖供應者可設定 | 圖資來源與額度見第 3.1 節 |
@@ -65,28 +65,31 @@ AI Fitness Coach 是以對話為入口的慢跑教練網站，整合個人偏好
 | 食物辨識 | 可追蹤的非同步 analysis job | 顯示進度、允許修正與重試，確認後才保存飲食紀錄 |
 | 數位人 | 沿用 CyborAssistant 的人像與口型方向 | 口型依賴先補齊並驗證；故障備援不取代正常口型驗收 |
 
-正式部署只使用一個權威資料庫，不雙寫 SQLite／D1／其他資料庫。Cloudflare D1 保留為後續選項，遷移需驗證 SQL、交易、索引與資料轉換，不能只替換連線路徑。
+正式展示只使用 Cloudflare D1 作為權威資料庫；D1 使用 SQLite 相容的 SQL 與資料型別，但不是本機 `.sqlite` 檔。Python FastAPI 不直接使用 Cloudflare 管理 API 作逐筆查詢，而經受認證、限制業務操作的 Cloudflare Worker D1 Gateway（D1 binding）存取。此架構不使用 PostgreSQL／Supabase Database，也不雙寫本機 SQLite；D1 使用參數化查詢，schema 以版本化 migration 管理。
 
 ### 3.1 服務選型、API 與免費額度
 
-以期末展示與少量使用為初始規模，優先採免費方案／免費額度。以下資料查核日期為 **2026-10-15**，M0 依實際帳號確認權限與限額；方案或額度變更時更新本表。URL 的區域、模型、專案與資料集由設定代入，金鑰不寫入文件。
+以期末展示與少量使用為初始規模；主 FastAPI 與 GPU 推理由本機主機提供，權威資料庫使用 Cloudflare D1，外部 API 僅用於列明的資料或非 GPU 降級路徑。以下外部服務額度於 M0 依實際帳號確認；URL 的區域、模型、專案與資料集由設定代入，金鑰不寫入文件。
 
 | 功能 | 選用服務 | API／介面 | 呼叫位置 | 免費額度／限制 |
 | --- | --- | --- | --- | --- |
-| 教練對話與照片辨識 | [Gemini `gemini-3.8-flash`](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash) | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`；[API 文件](https://ai.google.dev/api/generate-content?hl=en) | 後端 LLM／vision adapter | 免費輸入與輸出；對話與圖片共用專案配額，實際分鐘／日上限依帳號確認。[額度](https://ai.google.dev/gemini-api/docs/pricing) |
+| 已認證教練對話 | 本機 GPU 上的 OpenAI 相容 LLM（例如 LM Studio） | `LOCAL_LLM_BASE_URL` 指向本機服務 | FastAPI 的本機 LLM adapter | 使用本機 GPU；模型與併發限制依部署主機實測 |
+| 未認證教練對話 | DeepSeek API | 後端呼叫 DeepSeek chat API；`DEEPSEEK_API_KEY` 僅存後端 | FastAPI；未認證路徑不得呼叫本機 GPU | 外部 API 用量依實際帳號；拒絕／超額時回傳可理解狀態 |
+| 食物照片辨識 | [Gemini `gemini-3.8-flash`](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash) | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`；[API 文件](https://ai.google.dev/api/generate-content?hl=en) | 後端 vision adapter | 圖片使用專案配額；敏感資料限制見第 3.2 節，額度依帳號確認 |
 | STT 語音辨識 | Groq `whisper-large-v3-turbo` Free | `POST https://api.groq.com/openai/v1/audio/transcriptions`；multipart 傳送 `file`／`model`。[文件](https://console.groq.com/docs/speech-to-text) | 後端 STT adapter | 表列每分鐘 20 次、每日 2,000 次、每小時 7,200 秒及每日 28,800 秒音訊；實際依帳號。[額度](https://console.groq.com/docs/rate-limits) |
-| TTS 語音合成 | [Azure Speech F0](https://azure.microsoft.com/en-us/pricing/details/speech/) | `POST https://{region}.tts.speech.microsoft.com/cognitiveservices/v1`，傳送 SSML。[文件](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-text-to-speech) | 後端 TTS adapter | 神經語音每月 50 萬字；中文音色於 M0 測試後固定 |
+| 認證後 TTS／口型 | 本機 TTS 與本機 GPU avatar service | 內部 API；音訊與口型共用 response_id | 本機 GPU 服務 | 同 GPU 資源受限，依 VRAM 與延遲實測限制併發 |
+| 未認證 TTS | 瀏覽器系統語音；不支援時使用非 GPU TTS adapter | Web Speech／SpeechSynthesis 或後端非 GPU TTS adapter | 前端／FastAPI | 不呼叫 GPU；語音不可用時保留文字並明確提示 |
 | 天氣 | [中央氣象署 CWA](https://opendata.cwa.gov.tw/devManual/description) | `GET https://opendata.cwa.gov.tw/api/v1/rest/datastore/{dataid}` | 後端天氣 service | 免費會員授權碼；資料集依展示區域選擇 |
 | 地圖底圖 | Leaflet＋[Geoapify Free](https://www.geoapify.com/pricing/) | `GET https://maps.geoapify.com/v1/tile/{style}/{z}/{x}/{y}.png`，另帶圖磚 key。[文件](https://apidocs.geoapify.com/docs/maps/map-tiles/) | 前端 Leaflet | 每日 3,000 credits，與路由共用；免信用卡，保留來源標示 |
 | 第一階段路線 | 已核對 route seed | 自建 `GET /api/v1/routes`，契約見第 8.1 節 | 後端路線 service | 無外部路由服務費；核對日期與使用限制見第 9.1 節 |
 | 動態步行路線備選 | [Geoapify Routing](https://apidocs.geoapify.com/docs/routing/) | `GET https://api.geoapify.com/v1/routing`，`mode=walk` | 後端路線 adapter | 後續擴充；啟用前驗證支援區域與路線限制 |
 | 食材營養 | [食藥署食品營養成分資料集](https://data.gov.tw/dataset/8543) | 下載 CSV／JSON，匯入版本化 seed | 匯入程序；執行時由 repository 查詢 | 免費資料；保存來源版本，依確認份量換算 |
-| 菜單與營養 MCP | 自建營養 server＋食材／食譜資料庫 | `get_nutrition_context`／`recommend_meal_plan` 等工具，見第 6、8 節 | 後端 MCP client；雲端生命週期見第 4.4 節 | 無額外菜單 API 訂閱費；仍需整理食譜與篩選規則 |
-| 雲端資料庫 | [Supabase Free Postgres](https://supabase.com/pricing) | Postgres 連線，由 `DATABASE_URL` 指定 | 後端 repository | 每個專案 500 MB；閒置一週會暫停 |
-| 照片保存 | [Supabase Free Storage](https://supabase.com/pricing) | 後端簽發 upload URL，前端直傳；讀取需授權。[文件](https://supabase.com/docs/reference/python/storage-from-createsigneduploadurl) | 後端 storage adapter 授權、前端上傳至 private bucket | 1 GB 檔案空間，另受流量上限約束；上傳與清理見第 9.3 節 |
-| 前後端網站部署 | [Vercel Hobby](https://vercel.com/docs/plans/hobby) | 前端 CDN＋FastAPI Functions，提供同源 REST／WSS | 同一 Vercel 專案與網域 | 免費方案限個人非商業使用；運算、流量與函式限制見第 4.4 節 |
-| 作業排程 | [Supabase Cron](https://supabase.com/docs/guides/cron) | 排程以 HTTP 觸發受保護的 Vercel 作業入口 | Supabase 排程、Vercel 執行辨識／清理 | 共用 Free 專案資源；M0 驗證頻率、延遲、失敗恢復與額度 |
-| 真人口型 | CyborAssistant 既有方向 | 自建 `/api/avatar/lipsync` adapter，見第 8.4 節 | 獨立口型服務 | 雲端運算與成本待確認，候選方向見第 3.3 節 |
+| 菜單與營養 MCP | 自建營養 server＋食材／食譜資料庫 | `get_nutrition_context`／`recommend_meal_plan` 等工具，見第 6、8 節 | 本機後端 MCP client；程序生命週期見第 4.4 節 | 無額外菜單 API 訂閱費；仍需整理食譜與篩選規則 |
+| 權威資料庫 | Cloudflare D1（SQLite 相容） | Cloudflare Worker D1 binding；FastAPI 經 D1 Gateway 呼叫 allowlisted 業務 API | Cloudflare Worker 與本機 FastAPI | 由 Cloudflare 管理；需驗證 binding、migration、配額、備份／匯出與恢復；無 PostgreSQL 服務 |
+| 照片保存 | 本機私有檔案儲存 | 瀏覽器經 FastAPI 上傳；後端驗證、產生不透明 image_ref，讀取需授權 | 後端 storage adapter | 檔案留在持久化資料目錄，容量／保留期限由主機管理；見第 9.3 節 |
+| 網站與 API | 本機 FastAPI + Cloudflare Tunnel | Tunnel 轉送 HTTPS／WSS 到本機 FastAPI | 單一主機與 hostname | 主機必須運行；Tunnel 不提供 GPU、資料庫或後端執行環境 |
+| 背景作業 | 本機 worker＋D1 job 狀態 | worker 經 D1 Gateway 領取／更新有限工作 | 同一主機上的 worker 程序；job 狀態在 D1 | 主機離線時本機工作暫停，重啟後以 D1 lease 恢復 |
+| 真人口型 | CyborAssistant 既有方向 | 自建 `/api/avatar/lipsync` adapter，見第 8.4 節 | 本機 GPU avatar service（僅 loopback） | GPU 資源由本機提供；權重、併發與成本依實測 |
 | 一次定位 | [瀏覽器 Geolocation API](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API) | `navigator.geolocation.getCurrentPosition()` | 前端 | 拒絕授權時改用手動選區 |
 | 第二階段 GPS | 瀏覽器 Geolocation API | `navigator.geolocation.watchPosition()`；座標送第 14 節 samples API | 前端感測、後端處理 | 背景行為與定位品質需實機驗證 |
 | 麥克風 | [瀏覽器 MediaDevices API](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) | `navigator.mediaDevices.getUserMedia({ audio: true })` | 前端收音，再經 VAD／WS 交後端 | 此介面取得音訊，辨識由 STT 處理 |
@@ -102,7 +105,7 @@ Gemini 免費層的內容可用於改善產品，展示限用非敏感測試資�
 
 ### 3.3 數位人口型的成本邊界
 
-目前維持 CyborAssistant 真人影片方向，M0 驗證核心、權重與雲端運算。開源授權不包含免費 GPU；Vercel Functions 不作口型 GPU 執行環境，網站後端透過 adapter 呼叫獨立雲端口型服務。
+目前維持 CyborAssistant 真人影片方向，M0 驗證核心、權重與本機 GPU 運算。口型服務部署於本機 GPU 主機，僅 FastAPI 透過內部介面呼叫；Cloudflare Tunnel 不直接暴露 avatar service。GPU 可用性與耗時需實測，不能將其描述為免費或無限資源。
 
 | 備選方向 | 狀態與影響 |
 | --- | --- |
@@ -116,20 +119,23 @@ Gemini 免費層的內容可用於改善產品，展示限用非敏感測試資�
 ```mermaid
 flowchart TB
     User[使用者／手機瀏覽器]
-    Web[Vercel CDN：JavaScript 主網站＋聊天／人像元件]
-    API[Vercel Functions：FastAPI 登入／REST／Coach WS]
+    Tunnel[Cloudflare Tunnel：HTTPS／WSS]
+    Web[瀏覽器：JavaScript 主網站／對話／人像]
+    API[本機 FastAPI：REST／Coach WS]
     Guard[ScopeGuard：需求篩選／配額／任務路由]
     Agent[FitnessCoachAgent：對話／工具迴圈]
     Voice[語音 adapter：VAD／STT／TTS]
     Gateway[Tool Gateway：身分／參數驗證]
     Domain[天氣／路線／慢跑／飲食服務]
     MCP[MCP Client → 營養 MCP Server]
-    DB[(Supabase Postgres)]
-    Storage[Supabase Storage：照片／暫存媒體]
+    D1Gateway[Cloudflare Worker：D1 Gateway]
+    DB[(Cloudflare D1：SQLite 相容資料庫)]
+    Storage[本機私有媒體目錄]
     Models[LLM／STT／TTS／Vision 模型端點]
-    Avatar[Avatar adapter → 口型服務]
+    Avatar[Avatar adapter → 本機 GPU avatar service]
     External[氣象／地圖資料]
-    User --> Web
+    User <--> Tunnel <--> API
+    API -->|提供靜態檔| Web
     Web <--> API
     API --> Guard
     Guard --> Agent
@@ -142,17 +148,17 @@ flowchart TB
     Gateway --> Domain
     Gateway --> MCP
     API --> Domain
-    Domain --> DB
-    MCP --> DB
-    API --> DB
-    Domain --> Storage
-    Web -->|授權後直傳照片| Storage
+    Domain --> D1Gateway
+    MCP --> D1Gateway
+    API -->|服務認證／業務端點| D1Gateway
+    D1Gateway -->|D1 binding| DB
+    API -->|授權後上傳／讀取| Storage
     Domain --> Models
     Domain --> External
     API --> Avatar
 ```
 
-圖中方塊表示邏輯責任，並非固定的容器或主機數量。
+圖中方塊表示邏輯責任；FastAPI、私有媒體目錄與 GPU 服務位於本機主機；D1 Gateway 與 D1 位於 Cloudflare。瀏覽器只經 Tunnel 存取 FastAPI，不直接存取 D1。
 
 ### 4.1 模組邊界
 
@@ -176,7 +182,7 @@ flowchart TB
 
 - 主 FastAPI 直接呼叫內部 Agent／語音 adapter，不再以另一套 CyborAgent WebSocket 服務作為必要依賴。
 - 前端元件使用根容器與生命週期方法，移除固定全域 ID、舊 demo 頁面、管理面板與重複音訊播放器。
-- 口型保留獨立雲端服務，以隔離 GPU／推理依賴；其環境與成本另行確認。主網站與 FastAPI 部署於 Vercel，口型核心及權重不放入主後端函式套件。
+- 口型保留獨立本機服務，以隔離 GPU／推理依賴；綁定 loopback，不經 Cloudflare Tunnel 直接公開。主網站、FastAPI、私有媒體與 GPU 服務位於本機主機；結構化資料使用 Cloudflare D1。
 - `THIRD_PARTY_NOTICES.md` 記錄來源倉庫、採用 commit、搬移路徑、授權及修改說明；程式碼、權重與素材分別確認授權並保留原有標示。
 - 程式碼與必要小型資產在主倉版控；權重、私密照片與大型影片不入 Git，另提供版本、取得方式與校驗值。
 - 依賴由主倉鎖定，避免同時安裝兩份重複或衝突的語音／模型環境；口型使用獨立依賴清單。
@@ -195,31 +201,35 @@ flowchart TB
 
 對照入口：CyborAgent 的 `proj/ai-tutor/frontend/index.html`、`backend/server.py`、`backend/tutor.py`；CyborAssistant 的 `proj/speech-to-speech/demo/ui/avatar.js`、`main.js` 與 `proj/avatar/service.py`。
 
-### 4.4 Vercel 部署與雲端交付要求
+### 4.4 Cloudflare D1、本機 API 與 Tunnel 部署
 
-前後端使用同一主倉、同一 Vercel 專案及同一網域。第一階段以 Vercel Hobby 為免費展示方案，須符合第 3.1 節的使用資格與額度；超額時提示服務受限，不自動升級。
+Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite 檔。FastAPI 與 GPU 仍在本機主機；由 Cloudflare Worker 持有 D1 binding，提供受限的 D1 Gateway 給 FastAPI 呼叫。Cloudflare 官方建議外部應用透過 proxy Worker 存取 D1，而非將 D1 管理 REST API 當作逐筆應用查詢介面：<https://developers.cloudflare.com/d1/tutorials/build-an-api-to-access-d1/>。Cloudflare 亦支援 Python Worker 綁定 D1，但本系統保留本機 FastAPI/GPU，因此採窄範圍 Worker Gateway。
 
 | 項目 | 部署規則 |
 | --- | --- |
-| 前端 | 建置時將 `web/` 的可公開檔案輸出至根目錄 `public/`，由 Vercel CDN 提供；不放入機密或使用者照片 |
-| 後端 | 在 `pyproject.toml` 設定 `tool.vercel.entrypoint = "backend.app.main:app"`；FastAPI 提供 REST／WS，靜態檔案不再由 Python 逐筆代理 |
-| 路由 | `vercel.json` 管理必要路由與函式設定；驗證首頁、靜態資產、`/api/v1/*`、`/api/avatar/*`、`/health/*` 與 `/ws/coach`，頁面 fallback 不得攔截 API／WS |
-| 語音連線 | 啟用 Fluid compute，安裝 Python WebSocket 依賴；Vercel 的 WebSocket 目前為 Beta，FastAPI 可沿用第 8.3 節契約。Hobby 函式最長 300 秒，連線須支援到期重連 |
-| DB 與共用狀態 | Supabase Postgres 為權威資料庫；採適用於函式的連線池並限制連線數。session、回合鎖、用量預留及 job 租約由 DB 協調，不依賴單一 instance 的記憶體 |
-| 檔案與上傳 | Supabase Storage 保存照片及需跨請求讀取的媒體；函式磁碟只作可重建暫存。HTTP 請求／回應 payload 上限為 4.5 MB，照片採授權後直傳，流程見第 7.3、9.3 節 |
-| 背景作業 | Supabase Cron 觸發受保護的 HTTP 作業入口，每次只處理有限批次，於函式時限內完成／保存狀態；不靠回應送出後仍存活的程序保證執行。Vercel Hobby Cron 每個排程最多每日一次，不用來驅動即時辨識 |
-| MCP | 開發採 stdio；雲端 client 的初始化、工具呼叫、逾時及關閉限定在請求／連線生命週期內。M0 驗證子程序與部署依賴，不能假設跨請求保有同一 MCP session |
-| 口型與模型 | 外部模型與獨立口型服務使用雲端 HTTPS 及服務認證，不連回組員電腦；GPU 依賴、權重與大型影片排除於主後端套件，資源與併發於 M0 驗證 |
+| 前端 | FastAPI 提供 `web/` 靜態檔；前端不含 D1 service secret、私有照片或 GPU 權重 |
+| 公開入口 | Cloudflare Tunnel 只指向 FastAPI 綁定的本機位址；D1 Gateway 僅供 FastAPI 以 service auth 呼叫，不連到瀏覽器；avatar、LLM、TTS 不對外開放 |
+| FastAPI | 同一主機提供 REST／WebSocket；啟動時檢查設定、D1 Gateway 可用性與 schema 版本；migration 以明確步驟執行，不在啟動時覆蓋既有資料 |
+| D1 Gateway | Cloudflare Worker 綁定 D1；僅提供授權的業務操作，不開任意 SQL endpoint；強制 service auth、schema 驗證、參數化查詢與必要速率限制 |
+| D1 | D1 為唯一正式資料庫；schema 以 D1 migrations 管理；驗證外鍵、batch／交易語義、配額及備份匯出；不使用 PostgreSQL 或本機正式 SQLite 檔 |
+| Python repository | FastAPI 透過 `D1_GATEWAY_URL` 與服務認證呼叫 D1 Gateway；D1 binding/API key 不進瀏覽器；錯誤需有逾時與安全重試策略 |
+| 檔案與上傳 | 照片經 FastAPI 上傳至私有本機目錄，驗證 MIME／實際解碼大小與使用者所有權；D1 僅存 image_ref；讀取透過授權 API，不直接公開路徑 |
+| 背景作業 | 本機 worker 透過 D1 Gateway 使用 D1 job 表、租約與逾時；主機離線時本機推理工作暫停，重啟後依 D1 狀態恢復；照片清理按設定排程執行 |
+| WebSocket／語音 | 經同一 hostname 的 WSS；重新連線必須重新驗證 session 並載入已保存狀態，取消事件需停止音訊及口型佇列 |
+| MCP | 本機以 stdio 啟動；主 API 驗證工具輸入，業務寫入仍由 repository／API 完成；MCP 不得任意執行 SQL |
+| GPU avatar | 獨立服務只綁 `127.0.0.1`；主 API 驗證 Gmail session 後才呼叫，未認證請求不得進入本機 GPU 推理 |
+| 認證與降級 | Gmail 白名單＋限時碼驗證；未認證只呼叫 DeepSeek 對話 API，語音以非 GPU 路徑輸入／輸出，avatar 保持靜止 |
+| 備份與還原 | 依 Cloudflare D1 支援方式匯出／備份 D1，並另行備份本機媒體；備份不放公開 web root、不入 Git；定期在隔離環境驗證還原 |
 
-部署依據：[FastAPI 與靜態資產](https://vercel.com/docs/frameworks/backend/fastapi)、[WebSocket 支援](https://vercel.com/docs/functions/websockets)、[Functions 限制](https://vercel.com/docs/functions/limitations)、[Cron 限制](https://vercel.com/docs/cron-jobs/usage-and-pricing)。帳號額度於 M0 再確認；重連、作業恢復與公開網站依第 13 節驗收。
+此部署犧牲本機 GPU 主機關機時的 AI／API 可用性，但 D1 資料由 Cloudflare 持久化。正式對外前需驗證 Tunnel 權限、D1 Gateway 服務認證、TLS、Gmail 認證、外部掃描無法直連 GPU／D1 binding，以及本機主機重啟後 job 可從 D1 狀態恢復。
 
 ## 5. 前端頁面與互動
 
-頁面配置、圖示、互動狀態與使用者測試規格見 [uxd.md](uxd.md)。
+頁面配置、圖示、互動狀態與使用者測試規格見本節及 [`plan.md`](plan.md) §4.4。
 
 ### 5.1 導覽與頁面
 
-主導覽固定為四個入口；桌面採側邊導覽，手機採底部導覽。
+主導覽固定為四個入口；桌面採側邊導覽，手機採底部導覽。PC 與 mobile 初次進入均以 AI 人像為預設焦點；第一次對話後才展開地圖與數據面板。
 
 | 入口 | 主要內容 |
 | --- | --- |
@@ -232,8 +242,17 @@ flowchart TB
 
 ### 5.2 首頁配置
 
+| 狀態 | PC | Mobile |
+| --- | --- | --- |
+| 初次開啟 | 首屏顯示人像與聊天輸入；尚未對話前不以數據面板搶佔主視覺 | 預設顯示人像；對話框與數據視窗置於下方，可向下捲動 |
+| 第一輪對話後 | 人像保留在主視圖；旁側顯示地圖、運動／天氣、飲食與 Agent 資料面板 | 人像保留在上方；下方出現對話與數據視窗，提供可觸控導覽 |
+| Gmail 認證失敗 | 人像覆蓋「認證失敗」文字並保持靜止；仍可用 DeepSeek 對話 | 人像上顯示「認證失敗」並保持靜止；自動移至下方數據／對話區，語音說明認證未通過 |
+| Gmail 認證成功 | 啟用本機 GPU 人像待機、說話口型與動作 | 同 PC；提供明顯的停止與插話操作 |
+
+兩種介面都必須同時提供文字輸入、麥克風語音輸入及語音輸出。未認證時，DeepSeek 回覆文字以非 GPU 語音輸出朗讀；語音輸入使用瀏覽器語音辨識或非 GPU STT adapter。認證失敗的語音說明不得啟動人像動畫。
+
 ```text
-首頁
+首頁（PC／Mobile）
 ├── 標題區
 │   ├── 本週完成次數與鼓勵文案
 │   └── 今日邀請與教練狀態
@@ -504,7 +523,7 @@ stateDiagram-v2
 
 ### 7.3 食物辨識與菜單
 
-1. 使用者選擇拍照／檔案，先向主後端取得指定物件的簽名上傳 URL 與 `image_ref`，再直接上傳至 Supabase private bucket。
+1. 使用者選擇拍照／檔案，經已驗證的 FastAPI 上傳至主機私有媒體目錄；後端回傳不透明 `image_ref`，不提供檔案路徑。
 2. 上傳成功後以 `image_ref` 建立 analysis job，回 `202`；作業執行器確認所有權、實際大小、格式與影像有效性，移除不必要的 EXIF 後才交給 vision adapter。產生食物候選與份量估計，再查營養資料；無可用來源時標示缺值。
 3. 前端輪詢 job 狀態並顯示估計結果；使用者可修改食物、份量與單位，後端重新計算。
 4. 明確確認後才新增 meal，保存原估計與修正值的關係。
@@ -560,7 +579,7 @@ REST 由 FastAPI／Pydantic 產生 OpenAPI；WebSocket 與工具事件使用 JSO
 
 | 方法與路徑 | 用途 |
 | --- | --- |
-| `POST /food/uploads` | 驗證登入及檔案宣告，回傳伺服器指定的 image_ref 與簽名上傳 URL，供前端直傳 Storage |
+| `POST /food/uploads` | 驗證登入、檔案宣告與大小，透過 FastAPI 儲存到私有本機媒體目錄並回傳不透明 image_ref |
 | `POST /food/analyses` | JSON 提交已上傳的 image_ref；驗證所有權與物件存在後建立 job，回 `202`、analysis_id、status_url |
 | `GET /food/analyses/{id}` | job 狀態、結果、版本與可重試狀態 |
 | `PATCH /food/analyses/{id}` | 修正已完成辨識的食物／份量，回傳重算結果 |
@@ -639,9 +658,9 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 
 ### 8.3 WebSocket 事件
 
-瀏覽器連 `WS /ws/coach?conversation_id=...`，正式網站使用 WSS；登入依 cookie 驗證，握手時檢查 Origin 與 conversation 所有權。首次連線交換契約版本與能力；同一 conversation 限制一個活躍回合，由 DB 租約跨 instance 協調。
+瀏覽器連 `WS /ws/coach?conversation_id=...`，正式網站經 Tunnel 使用 WSS；登入依 cookie 驗證，握手時檢查 Origin 與 conversation 所有權。首次連線交換契約版本與能力；同一 conversation 限制一個活躍回合，由 D1 lease 在 FastAPI／worker 間協調，狀態可跨本機程序重啟保存。
 
-連線受第 4.4 節的函式時限限制；`session.ready` 提供本次連線到期時間。接近到期且無活躍回合時主動重連，剩餘時間不足完成回合時先重連再收新輸入。重連重新驗證並載入已保存狀態，`seq` 重新計數；非預期中斷標記 interrupted，不自動重送輸入、重播音訊或重做保存。
+連線可能因網路或主機服務重啟中斷；`session.ready` 提供 session 與連線能力。重連重新驗證並載入已保存狀態，`seq` 重新計數；非預期中斷標記 interrupted，不自動重送輸入、重播音訊或重做保存。
 
 伺服器事件 envelope 示例：
 
@@ -1012,7 +1031,7 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 | `model_estimate` | 模型估計來源 |
 | `fixture` | 測試或回放資料來源 |
 | 展示資料標記 | 模擬／回放資料另有 `is_demo = true`，不能呈現為實測 |
-| SQLite 外鍵 | 開啟 foreign keys |
+| D1 外鍵 | 依 D1/SQLite 相容設定啟用並驗證 foreign key enforcement |
 | 資料寫入 | 使用交易 |
 | 運動狀態更新 | 採版本或條件更新防止競態 |
 | 資料遷移 | 遷移有版本 |
@@ -1027,15 +1046,15 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 | --- | --- |
 | 照片保存 | 經 storage adapter 保存 |
 | 開發儲存 | 可使用忽略版控的資料目錄 |
-| 正式儲存 | Supabase private bucket，不使用 Vercel 函式磁碟保存正式照片 |
-| 上傳方式 | 後端簽發指定物件的 upload URL，前端直接傳 Storage，完成後提交 image_ref |
-| 上傳授權 | 物件路徑由後端產生並綁定使用者；採供應者的有效期限，不把 server key 交給瀏覽器 |
+| 正式儲存 | 主機持久化資料目錄中的私有照片子目錄，不使用公開 web root |
+| 上傳方式 | 前端經 FastAPI 上傳；後端完成驗證後回傳不透明 image_ref |
+| 上傳授權 | 後端以 session 驗證使用者並產生伺服器端檔案路徑；瀏覽器不取得檔案系統路徑或伺服器機密 |
 | 實際檔案驗證 | 建立 job 後檢查實際位元組、解碼與所有權；通過前不得送模型，未完成上傳的孤立物件排程清理 |
 | 資料庫參照 | DB 只存不透明 `image_ref` |
 | 照片讀取 | 需驗證所有權 |
 | 檔案路徑 | 不直接公開 |
 | 支援格式 | 初始建議 JPEG／PNG／WebP |
-| 單張大小 | Storage 直傳初始建議上限 10 MB，並限制 bucket；不以 multipart 經 Vercel API 傳整張照片 |
+| 單張大小 | 初始建議上限 10 MB；FastAPI 驗證請求大小與解碼後尺寸，逾限拒絕 |
 | 解碼後尺寸 | 另設限制 |
 | HEIC | 若未支援，需明確提示轉檔 |
 
@@ -1046,9 +1065,9 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 | job 持久化 | 作業資料需持久化 |
 | 狀態持久化 | 作業狀態需持久化 |
 | 作業執行器 | 由主倉作業執行器處理 |
-| 執行方式 | Supabase Cron 觸發 Vercel 受保護作業入口，頻率與延遲於 M0 驗證 |
-| 執行時限 | 每次有限批次，保留提交結果的時間；逾時後依租約恢復，不要求常駐 worker |
-| 排程與清理 | 不依賴瀏覽器輪詢觸發；排程亦處理到期照片、孤立上傳與媒體清理 |
+| 執行方式 | 同一主機上的本機 worker 經 D1 Gateway 從 D1 job 表領取工作 |
+| 執行時限 | 每次有限批次；worker 中斷後依租約與 heartbeat 恢復 |
+| 排程與清理 | 本機排程觸發；不依賴瀏覽器輪詢，並處理到期照片、孤立上傳與媒體清理 |
 | 領取作業 | worker 以交易 claim job |
 | 租約 | 記錄 lease |
 | 心跳 | 記錄 heartbeat |
@@ -1083,7 +1102,7 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 
 - 主入口使用 HttpOnly、Secure、SameSite cookie；session 在後端可失效。狀態變更 REST 做 CSRF／Origin 檢查，WS 握手驗證允許的 Origin。
 - 一般使用者只看到教練／音色偏好；模型 Base URL、API key、system prompt 編輯屬管理設定。原專案 SOUL／API 面板不能直接當公開設定頁。
-- Agent 為程序內模組；獨立口型服務使用受限制的雲端 HTTPS 入口與服務認證，僅允許設定的服務位址。所有入口均驗證輸入大小、逾時、角色與工具 allowlist。
+- Agent 為程序內模組；獨立口型服務只綁 loopback，由主 API 使用服務認證呼叫。所有入口均驗證輸入大小、逾時、角色與工具 allowlist。
 - ScopeGuard 與預算檢查套用所有聊天／語音入口；飲食辨識與菜單 API 也驗證任務 schema、速率與各自配額，不能直接呼叫 API 繞過限制。
 - 天氣參考 [中央氣象署開放資料](https://opendata.cwa.gov.tw/)；API 金鑰、地圖及 vision provider 設定只在伺服器，圖資顯示所需的公開憑證另限域名與用途。
 - `.env`、DB、照片、音訊、權重、憑證不入 Git；日誌使用 request_id／response_id 關聯，遮罩金鑰、精確位置與照片內容。
@@ -1117,8 +1136,8 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 | 無關輸入／提示詞繞過浪費 tokens | 本地保守篩選、TaskSpec、工具範圍與硬預算；測試關鍵字夾帶、混合要求及直接 API 繞過 |
 | 保守規則誤拒正常需求 | 支援待答脈絡與快捷選項；用有效需求測試集調整，不把不明確輸入全送 LLM |
 | 原程式／模型／圖片來源分散 | 保留來源與授權標示，交付可重現依賴清單；不假設程式碼授權同時涵蓋模型與人像素材 |
-| 免費額度不足、函式時限或資料服務暫停 | 用量控制見第 6.5 節；連線重建與部署恢復要求見第 4.4 節 |
-| 真人口型需要雲端 GPU 費用 | 依第 3.3 節確認資源與呈現方向，完成第 13 節口型驗收 |
+| 外部 API 額度不足或本機主機離線 | 用量控制見第 6.5 節；主機／Tunnel 健康檢查與重啟恢復見第 4.4 節 |
+| 本機 GPU 資源不足或口型耗時 | 依第 3.3 節量測 GPU／VRAM 與併發；超限時靜止人像並提供文字／非 GPU 語音降級 |
 | 免費模型資料使用條款 | 可送模型的資料與正式處理方案依第 3.2 節確認 |
 
 ## 12. 專案目錄與開發計畫
@@ -1129,7 +1148,7 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 ai-fitness-coach/
 ├── readme.md
 ├── design.md
-├── uxd.md                       # 使用流程、頁面、圖示與 UX 驗收
+├── plan.md                      # 整合範圍、PC／mobile UI 規格與驗收流程
 ├── THIRD_PARTY_NOTICES.md        # 來源版本、搬移路徑、授權與修改
 ├── backend/
 │   └── app/
@@ -1158,8 +1177,7 @@ ai-fitness-coach/
 │       ├── adapters/            # coach events 與人像音訊同步
 │       ├── api/                 # REST／WS client
 │       └── styles/              # 共用樣式與響應式配置
-├── public/                      # web 建置產物，交 Vercel CDN，不入 Git
-├── avatar_service/              # 獨立雲端口型服務，不打包進 Vercel Function
+├── avatar_service/              # 本機獨立 GPU 口型服務，只綁 loopback
 │   ├── app/
 │   └── requirements.txt         # 獨立 GPU／渲染依賴
 ├── mcp/
@@ -1168,7 +1186,10 @@ ai-fitness-coach/
 │   ├── websocket/               # 事件 JSON Schema
 │   ├── tools/                   # 工具輸入／輸出
 │   └── cards/                   # 卡片輸出
-├── migrations/
+├── migrations/                   # D1 schema migrations
+├── cloudflare/d1_gateway/        # D1 binding Worker；窄範圍資料 API
+│   ├── src/
+│   └── wrangler.toml             # D1 binding、env 與 migrations_dir 設定
 ├── seeds/                       # 路線、食材；fixture 分開
 ├── tests/
 │   ├── unit/                    # 含範圍篩選／預算計算
@@ -1176,9 +1197,8 @@ ai-fitness-coach/
 │   ├── contracts/
 │   └── e2e/
 ├── scripts/                     # 建置、啟動、預熱、健康檢查
-├── data/                        # DB、照片、暫存，不入 Git
-├── pyproject.toml               # Python 專案與 Vercel FastAPI entrypoint
-├── vercel.json                  # 路由、函式時限與建置設定
+├── data/                        # 本機私有媒體與暫存檔；不入 Git，需持久化；不放正式 DB
+├── pyproject.toml               # Python 專案與依賴設定
 ├── .env.example
 ├── .gitignore
 └── requirements.txt             # 主後端鎖定依賴
@@ -1232,9 +1252,10 @@ Agent 工具與語音 runtime 的共用契約由允柔與 Shaun 共同 review。
 
 | 群組 | 設定鍵 | 用途 |
 | --- | --- | --- |
-| 資料與登入 | `DATABASE_URL` | 開發 SQLite／雲端 Postgres 連線 |
-| 資料與登入 | `DATA_DIR` | 開發資料目錄；Vercel 僅使用可寫的暫存目錄，禁止保存正式資料 |
-| 背景作業 | `JOBS_TRIGGER_SECRET` | 可信排程呼叫內部作業入口的機密，僅儲存於後端與排程端 |
+| 資料與登入 | `D1_GATEWAY_URL` | Cloudflare Worker D1 Gateway 服務端 URL |
+| 資料與登入 | `D1_GATEWAY_SECRET` | FastAPI 到 D1 Gateway 的服務認證；只存後端，不注入前端 |
+| 資料與登入 | `DATA_DIR` | 本機私有照片與暫存目錄；不包含正式資料庫，不能是公開 web root |
+| 背景作業 | `JOBS_TRIGGER_SECRET` | 僅有外部受信排程入口時使用；本機 worker 不需要公開此機密 |
 | 資料與登入 | `SESSION_SECRET` | 登入 session 簽章機密 |
 | LLM | `LLM_PROVIDER` | 依第 3.1 節選定的供應者 |
 | LLM | `LLM_MODEL` | 依第 3.1 節選定的模型 |
@@ -1264,11 +1285,14 @@ Agent 工具與語音 runtime 的共用契約由允柔與 Shaun 共同 review。
 | 外部資料 | `MAP_TILE_URL` | 含限域名／用途圖磚 key 的底圖 URL |
 | 外部資料 | `GEOAPIFY_API_KEY` | 後端動態路由備選 key |
 | 營養 MCP | `NUTRITION_MCP_COMMAND` | 啟動營養 MCP server 的命令 |
-| 儲存 | `STORAGE_BACKEND` | 選擇雲端或本機 storage adapter |
-| 儲存 | `SUPABASE_URL` | 儲存服務專案 URL；DB 使用 DATABASE_URL |
-| 儲存 | `SUPABASE_SERVER_KEY` | 僅後端使用的儲存服務憑證 |
-| 儲存 | `SUPABASE_STORAGE_BUCKET` | 私有照片 bucket 名稱 |
+| 儲存 | `STORAGE_BACKEND` | 固定為本機私有檔案儲存 |
+| 儲存 | `LOCAL_STORAGE_DIR` | 主機持久化資料目錄下的私有媒體路徑 |
 | 儲存 | `IMAGE_RETENTION_DAYS` | 照片保存期限 |
+| 認證 | `AUTH_EMAIL_WHITELIST` | 允許使用本機 GPU 人像的 Gmail 清單 |
+| 認證 | `GMAIL_USER`／`GMAIL_APP_PASSWORD` | Gmail 限時驗證碼寄送 |
+| 模型 | `DEEPSEEK_API_KEY` | 未認證文字對話；只由後端讀取 |
+| 本機模型 | `LOCAL_LLM_BASE_URL` | 認證後本機 LLM 的內部端點 |
+| 本機模型 | `AVATAR_SERVICE_URL` | 本機 avatar GPU 服務，預設 loopback |
 | 展示 | `DEMO_MODE` | 展示模式開關 |
 
 avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定；本機語音模型僅列開發備選。供應者限額的設定鍵與實際值於 M0 補齊。
@@ -1277,11 +1301,12 @@ avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定
 
 1. 取得主倉指定版本，依來源清單確認素材、權重及授權。
 2. 建立 venv，安裝鎖定的 Python／前端依賴。
-3. 建置主倉前端至 `public/`，確認沒有引用兩個來源倉庫的本機路徑；GPU／口型依賴與大型素材獨立交付。
-4. 開發使用 `.env`；Vercel 分別設定 Preview／Production 環境變數及資料資源，預覽部署不得連正式資料，伺服器機密不得注入前端產物。
-5. 以獨立發布步驟執行 migrations 與 seed，不在每次 Function 啟動時執行；不得覆蓋已有使用者資料。
-6. 本機以 `vercel dev` 驗證網站與 FastAPI 路由；雲端由主倉連接 Vercel 建置部署，設定 Supabase 排程、儲存規則及獨立口型服務，確認 MCP 初始化成功。
-7. 先驗證 Preview，再發布 Production；檢查各能力與排程紀錄，完成公開網址的端到端驗收。
+3. 部署 D1 Gateway 並設定 D1 binding 與服務 secret；確認正式 D1 migration 已套用，FastAPI 設定正確的 `D1_GATEWAY_URL`。
+4. 確認 `DATA_DIR` 位於持久化本機磁碟且權限限於服務帳號；照片不在公開靜態目錄或 Git，正式 DB 不落成本機檔案。
+5. 開發使用 `.env`；伺服器機密不得注入前端產物或記錄到日誌；本地 D1 測試使用 Wrangler local mode。
+6. 用 D1 migration 工具更新 schema；正式 migration 前先備份／匯出 D1，不在 FastAPI 啟動時任意改 schema。
+7. 啟動 FastAPI、本機 worker 與 loopback avatar service，驗證 health、D1 Gateway 讀寫、MCP 初始化及認證狀態。
+8. 設定 Cloudflare Tunnel 只指向 FastAPI；驗證公開 HTTPS／WSS 流程、Gmail 認證、未認證不觸碰 GPU，並測試主機重啟後從 D1 恢復。
 
 啟動、停止、預熱、健康檢查與清理命令一併維護於 README。
 
@@ -1297,7 +1322,8 @@ avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定
 
 | 情境 | 通過條件 |
 | --- | --- |
-| 首頁與聊天操作 | 人像在對話上方且無外框；標題次數正確；底部無重複快捷按鈕；空白不能送出，中文組字不誤送 |
+| 首頁與聊天操作 | PC 初始顯示人像、首輪對話後顯示數據面板；Mobile 初始顯示人像；空白不能送出，中文組字不誤送 |
+| Gmail 認證失敗 | 人像清楚顯示認證失敗並保持靜止；Mobile 自動移至下方對話／數據區並語音說明；PC／Mobile 對話框均支援文字及語音輸入、語音輸出 |
 | 最少操作與恢復 | 已有資料時選時間、確認開始即可；開始失敗可重試，重整可恢復既有 active／paused run |
 | 文字詢問今天如何跑 | 有可追蹤的天氣／路線等工具呼叫、來源、時間、可採用計畫，不只泛用聊天 |
 | 地點與路線 | 允許定位或手動選區；支援範圍內顯示真實已核對路線，範圍外明確提示 |
@@ -1313,11 +1339,11 @@ avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定
 | 預算與中止 | 多次工具、JSON 修正及 fallback 共用硬上限；並行請求不超用；未知 usage 保留預算；超額不再啟動模型 |
 | 權限與重送 | 兩個帳號不能互查資料；重送相同保存請求不新增重複紀錄 |
 | 失敗恢復 | 拒絕麥克風／定位、天氣失效、無效工具 JSON、MCP 中斷、avatar 失敗時有可操作的替代流程 |
-| 雲端交付 | 公開 HTTPS 網站可完成主要流程；關閉組員電腦後仍可使用；新環境依版本清單可重現，不依賴未記錄檔案 |
-| 免費額度與成本控制 | 模擬供應者限流、日／月額度耗盡與並行請求；不自動升級或轉付費，Gemini 對話／照片用量合併計算 |
-| Vercel 部署與資料保存 | 實測冷啟動、重新部署、跨 instance 讀取與資料保存；正式資料不依賴函式磁碟 |
-| WS 時限與恢復 | 驗證連線到期、回合時間不足及非預期中斷；重連可讀回已保存資料，不重播音訊或重做保存 |
-| 照片與非同步作業 | 驗證直傳 10 MB、越權／偽造格式、孤立檔案清理；關閉瀏覽器後 job 仍執行，函式逾時可依租約恢復 |
+| Tunnel 交付 | 公開 HTTPS 網站可完成授權流程；服務主機保持開機；停止主機時服務應不可用，重新啟動後依文件恢復 |
+| 外部 API 額度與成本控制 | 模擬 DeepSeek／vision／STT provider 限流、額度耗盡與並行請求；不自動升級或轉付費 |
+| D1 持久化 | 驗證本機服務重啟後仍可讀取 D1 資料與 job；驗證 D1 匯出／備份可還原；D1 binding 不對外暴露 |
+| WS 中斷與恢復 | 驗證網路／主機重啟造成的中斷；重連可讀回已保存資料，不重播音訊或重做保存 |
+| 照片與非同步作業 | 驗證 10 MB 上限、越權／偽造格式、孤立檔案清理；關閉瀏覽器後本機 worker 仍可執行，worker 中斷後可依租約恢復 |
 
 ### 13.2 測試與量測
 
@@ -1366,9 +1392,9 @@ avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定
 | 免費帳號與額度 | M0 記錄各供應者的實際方案、專案共用額度與重置週期，完成額度耗盡及禁止自動付費驗證 |
 | 模型資料使用 | 依第 3.2 節確認正式個人／健康資料處理方案 |
 | 需求規則與預算 | M0 以正常／拒絕測試集確認意圖規則、每日配額、圖像／音訊成本上限與可接受誤拒率 |
-| 口型核心、素材與成本 | M0 補齊核心與權重並確認雲端運算成本；若採省 GPU 角色候選，先同步設計；M2 固定角色與音色 |
+| 口型核心、素材與資源 | M0 補齊核心與權重並量測本機 GPU／VRAM；M2 固定角色與音色 |
 | 整合與慢跑業務負責人 | M0 前指定主入口、共用契約及 run 模組 owner |
 | 期末日期與工時 | 依截止日與組員工時安排 M0–M4 |
 | 照片保存期限 | M3 前確認期限與刪除規則，初始建議 7 天 |
-| Vercel 部署驗證 | 前後端確定使用 Vercel CDN＋FastAPI Functions；M0 驗證 Hobby 資格、WS Beta、時限、Storage 直傳、Supabase Cron 與 MCP 執行方式；口型雲端資源另行定案 |
+| D1 與本機部署驗證 | M0 驗證 D1 Gateway/binding、schema migration、備份還原、Tunnel、WSS、本機 worker、Gmail 驗證與 GPU 私有綁定 |
 | 第二階段感測來源 | GPS 作位置來源；步數與姿態另選感測方式及驗收條件 |

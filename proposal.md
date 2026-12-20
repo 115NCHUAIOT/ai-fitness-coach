@@ -12,13 +12,13 @@
 我們提出 AI Fitness Coach——以對話為唯一入口的慢跑教練網站。整合語音 Agent、數位人像口型、天氣路線、食物視覺辨識與營養建議，讓使用者進入首頁即可自然互動並獲得可執行計畫。
 
 **D. Development 方法設計**  
-本方法基於 CyborAgent（語音對話與工具迴圈）與 CyborAssistant（數位人像與口型）整併至單一主倉，採用 Vanilla JS + FastAPI 架構，部署於 Vercel + Supabase，並以單一 FitnessCoachAgent 搭配嚴格 ScopeGuard 與用量預算控制成本。
+本方法基於 CyborAgent（語音對話與工具迴圈）與 CyborAssistant（數位人像與口型）整併至單一主倉，採用 Vanilla JS + FastAPI 架構；本機服務透過 Cloudflare Tunnel 以有限 HTTPS／WSS 對外，結構化資料保存於 Cloudflare D1（SQLite 相容），並以單一 FitnessCoachAgent 搭配嚴格 ScopeGuard 與用量預算控制成本。
 
 **E. Experiments**  
 為評估所提方案，我們進行端到端流程驗證，包含對話建議、天氣與路線查詢、手動運動紀錄、食物熱量辨識、MCP 營養菜單，以及數位人像口型同步展示。
 
 **F. Findings**  
-結果顯示，系統可在免費優先的雲端環境下完成主要使用者流程，並透過工具迴圈與 ScopeGuard 有效控制模型用量，為 AIoT 專題提供可公開展示的整合架構。
+預期系統可透過受限的 HTTPS／WSS 入口完成主要使用者流程，並透過工具迴圈與 ScopeGuard 有效控制模型用量；D1 保存結構化資料，本機 GPU 服務留在主機內，形成可公開存取但受認證控制的 AIoT 展示架構。
 
 ---
 
@@ -34,10 +34,10 @@
 文獻中有關此問題的解決方法可大致分為傳統表單式健身 App、純語音助理、姿勢偵測系統，以及近年的 LLM Agent 與即時語音口型方案，從舊式記錄工具到較複雜的多模態系統。
 
 **J. Judgement**  
-評論各方法優缺點：表單式易於實作但互動生硬；語音助理自然但缺乏視覺臨場感與環境工具；完整數位人系統成本高且整合困難。本方案以單一 Agent + 工具迴圈在免費優先前提下取得平衡。
+評論各方法優缺點：表單式易於實作但互動生硬；語音助理自然但缺乏視覺臨場感與環境工具；完整數位人系統成本高且整合困難。本方案以單一 Agent + 工具迴圈、本機 GPU 與有限公開 Tunnel 取得平衡。
 
 **K. Keypoint**  
-本文主要目標與貢獻為：(1) 建立以對話為入口的慢跑教練系統；(2) 整合天氣、路線、飲食與數位人像；(3) 提供可公開連線的雲端部署；(4) 實作 ScopeGuard 與用量預算機制。
+本文主要目標與貢獻為：(1) 建立以對話為入口的慢跑教練系統；(2) 整合天氣、路線、飲食與數位人像；(3) 以 Cloudflare Tunnel 提供有限公開連線；(4) 實作 ScopeGuard 與用量預算機制。
 
 **L. List the organization**  
 本文結構如下：第 II 節相關研究、第 III 節提出方法、第 IV 節模擬與驗證、第 V 節結論。
@@ -70,8 +70,8 @@
 
 **PD. Design 架構**  
 - 前端：HTML / CSS / Vanilla JavaScript ES modules  
-- 後端：Python FastAPI（Vercel Functions）  
-- 資料：開發 SQLite、正式 Supabase Postgres  
+- 後端：Python FastAPI（本機主機常駐，Cloudflare Tunnel 對外）
+- 資料：Cloudflare D1（SQLite 相容的唯一權威資料庫；不使用 PostgreSQL）
 - 即時：WebSocket 傳送對話與語音事件  
 - 模型：LLM / STT / TTS / Vision 各設 provider adapter  
 - 口型：獨立服務，與主站分離 GPU 依賴  
@@ -95,7 +95,7 @@ REST 負責業務資料保存（計畫、運動、飲食），WebSocket 負責�
 範例：「今天想跑 30 分鐘」→ 取得天氣與路線 → 產生計畫草案 → 使用者確認「採用並開始慢跑」→ 建立 active run → 完成後手動輸入距離並保存。
 
 **PK. Key points contribution**  
-主要貢獻為對話入口整合、嚴格範圍與用量控制、可公開雲端部署，以及模組化整併策略。
+主要貢獻為對話入口整合、嚴格範圍與用量控制、Cloudflare D1／本機 GPU 搭配有限公開 Tunnel，以及模組化整併策略。
 
 **PL. Later how to do simulation**  
 第一階段以手動距離與展示帳號驗證完整流程；第二階段再擴充持續 GPS 與感測。
@@ -133,7 +133,7 @@ REST 負責業務資料保存（計畫、運動、飲食），WebSocket 負責�
 回顧研究意義與動機：提出以對話為入口、整合環境感知與數位人像的 AI 慢跑教練系統，解決現有應用互動不足的問題。
 
 **X. eXcel**  
-強調方法與解決方案優勢：單一 Agent + ScopeGuard 降低複雜度與成本，免費優先雲端架構提升可部署性，模組化整併便於維護。
+強調方法與解決方案優勢：單一 Agent + ScopeGuard 降低複雜度與成本，Cloudflare D1／本機 GPU 搭配有限公開 Tunnel 提供受控展示方式，模組化整併便於維護。
 
 **Y. Yields**  
 實驗與結果簡述：第一階段可完成端到端主要流程並公開展示，用量控制機制有效避免超額。

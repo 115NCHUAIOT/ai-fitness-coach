@@ -1,7 +1,7 @@
-# ai-fitness-coach 整合 Plan（v2 — icon 分支整合開發）
+# ai-fitness-coach 整合 Plan（v4 — icon 分支整合、PC/mobile UX 與 Cloudflare D1）
 
 > 目標：**整合開發直接在 `icon` 分支進行**——把三個功能分支合併進 `icon`，補齊 AI 人像即時回應、各數據視窗與 Agent 資料視窗，PC + mobile 響應式前端；完成後 `icon` → PR 到 `dev` → `main`。
-> 技術棧（全專案統一）：**後端 Python（FastAPI）／前端 JavaScript（Vanilla JS）／SQLite**。
+> 技術棧：**主後端 Python（FastAPI）／前端 JavaScript（Vanilla JS）／Cloudflare D1（SQLite 相容）／本機 GPU 人像服務**。
 > 合併流程遵循 `readme.md`；本次整合分支改為 `icon`（readme 已同步更新）。
 
 ---
@@ -77,8 +77,11 @@ app.py / backend/app/main.py
 ├── router: nutrition      （nutrition/backend/nutrition/api.py）
 ├── router: auth           （新增，§5.3）
 ├── router: chat           （新增，§5.4：本地 LLM / DeepSeek 分流）
-└── router: avatar-proxy   （新增，§5.5：轉發 /api/avatar/* 到本機 GPU 服務）
+├── router: avatar-proxy   （新增，§5.5：轉發 /api/avatar/* 到本機 GPU 服務）
+└── repository adapter     （FastAPI → Cloudflare D1 Gateway；§5.2）
 ```
+
+D1 Gateway 是部署於 Cloudflare Workers 的窄範圍資料 API，持有 D1 binding；Python FastAPI 只呼叫授權的業務端點，不直接連接本機 SQLite，也不傳任意 SQL。採用理由與官方 D1 proxy Worker 模式見 `design.md` §4.4。
 
 ---
 
@@ -111,15 +114,20 @@ app.py / backend/app/main.py
 
 ### 4.4 前端：PC + mobile（Impeccable 標準）
 
-- 同一套 Vanilla JS 前端響應式，**mobile 優先**：
-  - mobile（min 375px）：單欄堆疊＋底部 tab（教練／地圖／運動／飲食）；所有互動 touch 可達（tap 切換或常駐，不靠 hover）；按鍵 hit area ≥ 44px。
-  - PC（≥ 1280px）：左欄＝人像＋對話框，右欄＝數據視窗（地圖/運動/飲食/Agent 分頁）；hover 效果只是加分。
-- 品質標準（Impeccable，每頁驗收項）：
-  - 排版：正文 ≥ 16px、行高 1.5、數字 `font-variant-numeric: tabular-nums`；WCAG AA 對比。
-  - 一致性：色板/間距/字級只用 `web/src/theme.js` 變量；圖示統一 lucide；不混第二套 UI 庫。
-  - 回饋：所有 async 操作有 loading/成功/失敗回饋；無 layout shift；空態有下一步指引。
-  - 可及性：`aria-label`、`focus-visible`、鍵盤可走完整流程。
-  - 效能：首屏 JS 分頁延載（沿用 codex 分支 page module 模式）；圖片/影片 lazy。
+同一套 Vanilla JS 響應式 UI；兩種尺寸均有文字與語音輸入、語音輸出。人像是預設焦點，數據面板依對話與認證狀態顯示。
+
+| 狀態 | PC | Mobile |
+| --- | --- | --- |
+| 初次開啟 | 首屏顯示 AI 人像與對話輸入；尚未對話時地圖／數據面板不搶首屏 | 預設顯示 AI 人像；對話框與數據視窗置於其下，向下捲動可到達 |
+| 第一輪對話後 | 顯示地圖路線、設施、運動／天氣、飲食及 Agent 資訊視窗；Agent 面板顯示本回合工具與結果 | 保留人像在上方，數據／對話區可向下瀏覽；提供可觸控的區塊導覽 |
+| Gmail 認證失敗 | 人像顯示「認證失敗」提示並保持靜止；可繼續 DeepSeek 對話 | 人像上顯示「認證失敗」並保持靜止；自動將焦點／畫面移至下方數據與對話區，並語音說明認證未通過 |
+| Gmail 認證成功 | 啟用本機 GPU 人像待機、口型及即時動作 | 同 PC；保持可見的認證狀態與停止／插話控制 |
+
+- 語音輸入：麥克風權限允許後可語音提問；支援瀏覽器語音辨識或現有 STT adapter，辨識中／失敗有明確狀態。文字輸入始終可用。
+- 語音輸出：認證成功使用整合語音／口型管線；未認證時 DeepSeek 產生文字，由非 GPU 語音輸出朗讀，數位人像不動。
+- Mobile（基準 375px 起）：單欄、safe-area-aware、固定操作不遮擋內容、觸控目標至少 44px；不依賴 hover。
+- PC（基準 ≥1280px）：初始以人像／對話為主；對話開始後以人像與數據區並列，數據區可切換地圖、運動、飲食與 Agent。
+- Impeccable 驗收：清晰視覺層級、正文可讀且對比足夠、統一設計 token、完整 loading／empty／error 狀態、鍵盤與觸控可達；實際在手機與桌面寬度檢查，不只做桌面縮放。
 
 ---
 
@@ -130,7 +138,7 @@ app.py / backend/app/main.py
 | 狀態 | 人像 | 對話 |
 | --- | --- | --- |
 | **已認證**（8 位數碼驗證通過） | 本地 GPU 驅動、會動（口型／待機動畫） | 本地 GPU 管線（本地 LLM → TTS → 口型） |
-| **未認證 / 認證失敗** | **不動作**（靜態人像） | 僅 **DeepSeek API** 文字輸出（不進 GPU） |
+| **未認證 / 認證失敗** | **不動作**（靜態人像並顯示認證狀態） | **DeepSeek API** 產生文字；語音輸入走非 GPU STT，語音輸出由非 GPU 語音朗讀；不觸碰本機 GPU |
 
 ### 5.2 部署（有限開放）
 
@@ -144,12 +152,20 @@ app.py / backend/app/main.py
   ├─ /api/v1/auth/*     Gmail 白名單 + 8 位數碼
   ├─ /api/v1/chat       分流：已認證→本地 LLM；未認證→DeepSeek
   ├─ /api/avatar/*      反代轉發本機 GPU 服務
-  └─ 靜態 web/
-      ▼（LAN / loopback，不經 Tunnel）
-[本機 GPU 服務 :8100]  本地 LLM（OpenAI 相容）+ TTS + 口型渲染（GPU）
+  ├─ repository adapter ── HTTPS + service auth ──┐
+  └─ 靜態 web/                                     │
+       ▼（loopback，不經 Tunnel）                  ▼
+[本機 GPU 服務 :8100]                  [Cloudflare Worker D1 Gateway]
+ 本地 LLM + TTS + 口型（GPU）                       │ D1 binding
+                                                   ▼
+                                      [Cloudflare D1（SQLite 相容）]
 ```
 
 - Tunnel 只開 `/`、`/api/v1/*`、`/api/avatar/*`、`/health`；GPU 8100 不上網。
+- Cloudflare D1 是唯一權威資料庫（SQLite 相容），不使用 PostgreSQL 或本機正式 SQLite 檔；D1 經 Worker binding 存取。
+- Python FastAPI 透過 D1 Gateway 的 allowlisted 業務操作存取資料；服務憑證只放本機後端與 Worker secret，瀏覽器永不取得。拒絕任意 SQL，使用參數化查詢。
+- D1 保存帳號、session、驗證碼、業務資料與 job 狀態；照片檔案仍放本機私有媒體目錄，D1 只存 `image_ref`。
+- 需驗證 D1 migration、外鍵、交易/batch、限流與備份匯出；本機單元測試可用本機 D1 模擬環境，不得把本機 SQLite 檔當正式 DB。
 
 ### 5.3 認證流程（Gmail 白名單 + 8 位數碼）
 
@@ -157,7 +173,7 @@ app.py / backend/app/main.py
 POST /api/v1/auth/request-code  { email }
   1. email 正規化 → 查白名單（env AUTH_EMAIL_WHITELIST）
      └─ 不在 → 403 EMAIL_NOT_ALLOWED
-  2. 8 位隨機數字碼（secrets），存 SQLite auth_codes：
+  2. 8 位隨機數字碼（secrets），以 D1 repository 存入 auth_codes：
      { code_hash, email, expires_at=+10min, attempts=0, consumed=false }
   3. 同 email 5 分鐘內重請 → 429
   4. Gmail SMTP 寄信（只含數字碼與期限）
@@ -170,7 +186,7 @@ POST /api/v1/auth/verify  { email, code }
 
 ### 5.4 對話分流
 
-- `POST /api/v1/chat`：已認證 → 本地管線（文字＋TTS＋口型 WS 串流）；未認證 → DeepSeek 文字 only，GPU 零負載。
+- `POST /api/v1/chat`：已認證 → 本地管線（文字＋TTS＋口型 WS 串流）；未認證 → DeepSeek 產生文字，再由瀏覽器／非 GPU TTS 朗讀，GPU 零負載。認證失敗說明也必須可聽見，且不得啟動人像動作。
 - `DEEPSEEK_API_KEY` 只存主後端 env，不上前端。
 
 ### 5.5 avatar service
@@ -191,6 +207,8 @@ POST /api/v1/auth/verify  { email, code }
 | `DEEPSEEK_API_KEY` | 未認證對話 |
 | `AVATAR_SERVICE_URL` | 本機 GPU 服務（預設 http://127.0.0.1:8100） |
 | `LOCAL_LLM_BASE_URL` | 本地 LLM 端點 |
+| `D1_GATEWAY_URL` | Cloudflare Worker D1 Gateway 的服務端 URL |
+| `D1_GATEWAY_SECRET` | FastAPI 呼叫 D1 Gateway 的服務認證；不可送到瀏覽器 |
 
 ---
 
@@ -201,9 +219,7 @@ POST /api/v1/auth/verify  { email, code }
 
   ```bash
   # 例：在 icon 分支做地圖設施視窗
-  codex exec "依 plan.md §4.2 實作設施數據視窗：Leaflet 標記＋分類列表（便利商店/診所/藥局/警局），
-  資料來源用既有 /api/outdoors/facilities，mobile 單欄 PC 右欄，遵循 §4.4 Impeccable 驗收項。
-  只改 web/src 相關檔案，不要動後端契約。"
+  codex exec -s workspace-write -C /home/sev/dev/aiFitnessCoach "依 plan.md §4.2/§4.4 實作設施數據視窗：Leaflet 標記＋分類列表（便利商店/診所/藥局/警局）。PC 初始以人像為主，開始對話後顯示數據面板；Mobile 初始顯示人像，認證失敗時顯示狀態並移至下方對話／數據區。支援文字與語音操作，遵循 Impeccable 驗收項。只改 web/src 相關檔案，不要動後端契約。"
   ```
 
 - 每輪流程：codex 出 diff → 跑該模組 tests → 瀏覽器驗 PC + mobile 兩斷點 → 人工 review 才 commit（commit 格式遵循 readme）。
@@ -218,14 +234,15 @@ POST /api/v1/auth/verify  { email, code }
 
 | # | 工作 | 驗收 |
 | --- | --- | --- |
-| M0 ✅ | `icon` 分支準備、readme/plan 更新 | 本 commit |
+| M0 ✅ | `icon` 分支準備；readme、plan、design 更新整合範圍與架構 | UI 狀態、D1 決策與 Codex 流程已記錄 |
+| M0.5 | 建立 D1 Gateway 最小 PoC：Worker binding、限縮業務端點、service auth、D1 migration；FastAPI repository 呼叫 | FastAPI 可經授權 Worker 建立／讀取測試資料；無任意 SQL；遠端憑證不進前端；wrangler local 與遠端 smoke test 可分別驗證 |
 | M1 | 合併 `codex/weather-route` → icon（requirements 並集、導覽底座） | §3.2 全過；天氣/地圖頁可玩 |
 | M2 | 合併 `feat/food-calories` → icon，掛入主 app 與導覽 | food 拍照→辨識→保存可跑 |
 | M3 | 合併 `feat/nutrition-mcp` → icon，掛入主 app 與導覽 | 菜單查詢/保存可跑；MCP stdio 可初始化 |
-| M4 | 數據視窗 ×3（地圖設施／運動數據／食物營養）＋ PC/mobile 響應式（§4.2、§4.4） | 兩斷點 Impeccable 驗收項全過 |
+| M4 | 數據視窗 ×3（地圖設施／運動數據／食物營養）＋ PC/mobile 響應式（§4.2、§4.4） | PC 初始人像、對話後出現數據；手機初始人像、認證失敗顯示提示並自動移至下方區域；PC/mobile 均通過 Impeccable 驗收 |
 | M5 | Agent 資料視窗（§4.3） | 工具呼叫/結果/用量即時顯示 |
 | M6 | 人像模組搬入（§4.1）＋即時回應對話框（停止/插話） | 口型與音訊同步；降級模式驗收 |
-| M7 | auth（§5.3）＋ chat 分流（§5.4）＋ avatar service 打包（§5.5） | 未認證：人像靜止＋DeepSeek 文字；已認證：本地管線；外掃 8100 不可達 |
+| M7 | auth（§5.3）＋ chat 分流（§5.4）＋ avatar service 打包（§5.5） | 未認證：人像靜止＋DeepSeek 文字與非 GPU 語音；已認證：本地管線；外掃 8100 不可達 |
 | M8 | Cloudflare Tunnel 上線（只公開主 hostname 與允許 path） | 外網走通完整流程 |
 | M9 | `icon` → PR 到 `dev`（附整合說明）→ 穩定後 `dev` → `main` | main 可展示；readme 更新整合結果 |
 
