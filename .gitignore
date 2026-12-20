@@ -19,3 +19,5 @@ uploads/
 seeds/public-toilets-taiwan.json
 /CyborAgent-main/
 /CyborAssistant-main/
+data/
+public/
