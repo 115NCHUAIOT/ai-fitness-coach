@@ -22,14 +22,32 @@
 - 功能分支從 `dev` 拉出，完成後 PR 回 `dev`。
 - `dev` 穩定後再 PR 到 `main`。
 
-既有功能分支：
+既有功能分支（遠端實際分支名）：
 
 | 分支 | 範圍 | 負責人 |
 | --- | --- | --- |
-| `GAS` | 天氣、定位、地圖路線 | 怡禎 |
-| `calories` | 拍照、Agent、食物熱量 | 允柔 |
-| `MCP` | 營養菜單、資料庫 / MCP | 順陞 |
-| `icon` | AI 人像、即時說話與動作、對話框 | Shaun |
+| `codex/weather-route` | 天氣、定位、地圖路線（weather） | 怡禎 |
+| `feat/food-calories` | 拍照、Agent、食物熱量（food） | 允柔 |
+| `feat/nutrition-mcp` | 營養菜單、資料庫 / MCP（nutrition） | 順陞 |
+| `icon` | AI 人像、即時說話與動作、對話框；本次整合開發分支 | Shaun |
+
+## 本次整合開發（進行中）
+
+整合開發直接在 `icon` 分支進行，完成後 `icon` → PR 到 `dev` → 穩定後 `dev` → PR 到 `main`（取代本次「各功能分支各自 PR 到 dev」的常規順序）。
+
+本次整合的功能範圍：
+
+| 功能 | 來源 |
+| --- | --- |
+| AI 人像即時回應（說話、動作、對話框） | CyborAssistant（`Asststant`） |
+| 數據視窗：地圖路線、大眾便利設施（便利商店、診所、藥局、警局等） | `codex/weather-route` |
+| 數據視窗：運動步數、距離、天氣 | `codex/weather-route` |
+| 數據視窗：使用者上傳相片，諮詢食物營養與卡路里 | `feat/food-calories`、`feat/nutrition-mcp` |
+| 資料視窗：Agent（工具呼叫與結果紀錄） | 整合新增 |
+
+- 整合目標裝置：**PC 與 mobile**（同一套前端響應式，mobile 優先可觸及）。
+- 輔助開發：OpenAI Codex CLI（`codex`），UI 品質標準依 Impeccable 規範；開發細則與里程碑見 `plan.md`。
+- 來源參考碼放本機 `CyborAgent-main/`、`CyborAssistant-main/`（未版控，僅對照用）。
 
 命名：
 
