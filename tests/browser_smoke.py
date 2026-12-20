@@ -1,6 +1,7 @@
 """Optional live smoke test. Run from the project root with python -m tests.browser_smoke."""
 
 import os
+import tempfile
 import base64
 import socket
 import time
@@ -11,7 +12,26 @@ from threading import Thread
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
-from app import app
+os.environ.update(
+    AMY_PASS="",
+    AVATAR_URL="",
+    BLOCKCHAIN_PUBLIC_SUMMARY_URL="",
+    LIVETALKING_URL="",
+    LLM_BASE_URL="",
+    LLM_MODEL="",
+    LOAD_BALANCER_URL="",
+    OPENAI_API_KEY="",
+    S2S_LLM_PROVIDER="",
+    SPEECH_TO_SPEECH_URL="",
+)
+
+from backend.app.main import app
+from backend.app import auth
+from auth_fixtures import seed_auth_session
+
+_auth_tmp = tempfile.TemporaryDirectory()
+os.environ.update(AUTH_DB_PATH=_auth_tmp.name + '/auth.db', AUTH_EMAIL_WHITELIST='test@gmail.com', AUTH_SECRET='t' * 32, GMAIL_USER='test@gmail.com', GMAIL_APP_PASSWORD='test', AUTH_COOKIE_SECURE='false', AUTH_PUBLIC_ORIGIN='')
+_auth_token = seed_auth_session('test@gmail.com')
 
 
 def stub_network(page):
@@ -71,7 +91,7 @@ def check_module_reuse(page):
     """Mount the public modules in containers with no PACE page IDs."""
     page.evaluate("""async () => {
         const {createRunningMap, searchNearby, createLocationTracker, createRunRecorder} =
-            await import("/src/modules/outdoors.js?v=modules1");
+            await import("/map-assets/src/modules/outdoors.js?v=modules1");
         const containers = [document.createElement("div"), document.createElement("div")];
         const tileUrl = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
         const center = [24.1211, 120.6743];
@@ -141,7 +161,7 @@ def check_module_reuse(page):
 def check_gps_distance_measurement(page, context):
     """Exercise the pure distance filter and the real page using simulated positions."""
     page.evaluate("""async () => {
-        const {createGpsDistanceTracker, gpsDistanceMeters} = await import("/src/modules/gps-distance.js");
+        const {createGpsDistanceTracker, gpsDistanceMeters} = await import("/map-assets/src/modules/gps-distance.js");
         const originalNow = Date.now;
         const start = originalNow();
         let now = start;
@@ -218,10 +238,10 @@ def check_gps_distance_measurement(page, context):
 
 def check_route_preview(page):
     page.evaluate("""async () => {
-        const {createRoutePreview} = await import("/src/modules/route-preview.js");
+        const {createRoutePreview} = await import("/map-assets/src/modules/route-preview.js");
         const stylesheet = document.createElement("link");
         stylesheet.rel = "stylesheet";
-        stylesheet.href = "/src/modules/route-preview.css";
+        stylesheet.href = "/map-assets/src/modules/route-preview.css";
         document.head.append(stylesheet);
         const details = document.createElement("details");
         details.id = "preview-test";
@@ -251,6 +271,7 @@ def check_browser(url):
             geolocation={"latitude": 24.1171, "longitude": 120.6741, "accuracy": 25},
             viewport={"width": 1440, "height": 1000},
         )
+        context.add_cookies([{'name': auth.COOKIE, 'value': _auth_token, 'url': url}])
         page = context.new_page()
         if os.getenv("LIVE_OUTDOORS") != "1":
             stub_network(page)

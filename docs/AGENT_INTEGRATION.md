@@ -17,14 +17,14 @@
 在 `codex/weather-route` 分支的專案根目錄執行（Windows PowerShell）。
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn backend.app.outdoor_app:app --host 127.0.0.1 --port 8002 --no-access-log
+python install.py
+cd app
+.\.venv\Scripts\python.exe -m uvicorn backend.app.outdoor_app:app --host 127.0.0.1 --port 8003 --no-access-log
 ```
 
-- Swagger 互動測試：http://127.0.0.1:8002/docs
-- OpenAPI JSON：http://127.0.0.1:8002/openapi.json
-- 提供給 Agent 的服務基底網址：http://127.0.0.1:8002/api/v1
+- Swagger 互動測試：http://127.0.0.1:8003/docs
+- OpenAPI JSON：http://127.0.0.1:8003/openapi.json
+- 提供給 Agent 的服務基底網址：http://127.0.0.1:8003/api/v1
 
 若 Agent 是另一個程序，將服務基底網址設定為戶外服務的實際網址。在 Render 雲端部署時，服務啟動必須設定 `OUTDOORS_API_TOKEN`。本機獨立 API 設定此變數後也會啟用驗證。Swagger 文件與基本健康檢查可公開開啟，所有 `/api/v1/` 工具均受 Token 保護。
 
@@ -45,8 +45,8 @@ Agent 後端呼叫時在 HTTP 請求中加入 `Authorization: Bearer <token>`。
 | GitHub repository | 115NCHUAIOT/ai-fitness-coach |
 | Branch | codex/weather-route |
 | Runtime | Python 3 |
-| Build Command | `pip install -r requirements.txt` |
-| Start Command | `uvicorn backend.app.outdoor_app:app --host 0.0.0.0 --port $PORT --no-access-log` |
+| Build Command | `pip install -r config/requirements.txt` |
+| Start Command | `cd app && uvicorn backend.app.outdoor_app:app --host 0.0.0.0 --port $PORT --no-access-log` |
 | Health Check Path | `/healthz` |
 | Instance | Free（閒置時服務會休眠） |
 

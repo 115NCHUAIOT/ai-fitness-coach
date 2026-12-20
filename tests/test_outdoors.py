@@ -1,4 +1,5 @@
 import os
+import tempfile
 from datetime import datetime, timedelta
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
@@ -6,9 +7,11 @@ from unittest.mock import patch
 import httpx
 
 from app import app
+from backend.app import auth
 from backend.app.integrations.forecast import CWA, METEO, parse_cwa, parse_meteo
 from backend.app.services import weather
 from backend.app.services.routes import AREAS, ROUTES, TAIPEI
+from tests.auth_fixtures import seed_auth_session
 
 NOW = datetime(2026, 12, 15, 10, 10, tzinfo=TAIPEI)
 HOUR = NOW.replace(minute=0)
@@ -69,8 +72,11 @@ def meteo_fixture():
 
 class OutdoorTests(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {'AUTH_DB_PATH': tmp + '/auth.db', 'AUTH_EMAIL_WHITELIST': 'test@gmail.com', 'AUTH_SECRET': 't' * 32, 'GMAIL_USER': 'test@gmail.com', 'GMAIL_APP_PASSWORD': 'test', 'AUTH_PUBLIC_ORIGIN': ''}))
+        token = seed_auth_session('test@gmail.com')
         self.client = httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test/api/v1/"
+            transport=httpx.ASGITransport(app=app), base_url="http://test/api/v1/", cookies={auth.COOKIE: token}
         )
         self.addAsyncCleanup(self.client.aclose)
         self.enterContext(patch.dict(os.environ, CWA_API_KEY="", MAP_TILE_URL=""))

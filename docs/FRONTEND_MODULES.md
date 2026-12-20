@@ -12,8 +12,8 @@ Render 地圖示範服務使用 `backend.app.frontend_app:app`，同網域代理
 | --- | --- |
 | Branch | codex/weather-route |
 | Runtime | Python 3 |
-| Build Command | `pip install -r requirements.txt` |
-| Start Command | `uvicorn backend.app.frontend_app:app --host 0.0.0.0 --port $PORT --no-access-log` |
+| Build Command | `pip install -r config/requirements.txt` |
+| Start Command | `cd app && uvicorn backend.app.frontend_app:app --host 0.0.0.0 --port $PORT --no-access-log` |
 | Health Check Path | `/healthz` |
 | OUTDOORS_API_BASE_URL | `https://pace-weather-route.onrender.com` |
 | OUTDOORS_API_TOKEN | 與戶外工具服務的團隊 Token 相同，透過 Render Environment 設定 |
@@ -24,18 +24,18 @@ Render 地圖示範服務使用 `backend.app.frontend_app:app`，同網域代理
 
 | 路徑 | 提供功能 |
 | --- | --- |
-| web/src/modules/outdoors.js | 公開匯入入口 |
-| web/src/modules/running-map.js | 地圖實例、路線、實際軌跡、定位、設施圖示及選點 |
-| web/src/api/location.js | 裝置單次 / 即時定位、選用本機 Windows 備援 |
-| web/src/api/outdoors.js | routes、weather、areas 等 API 呼叫 |
-| web/src/api/facilities.js | 附近設施查詢 |
-| web/src/modules/route-preview.js | Agent 回傳路線的可展開詳細地圖 |
-| web/src/modules/run-recorder.js | GPS 位置監聽、排隊傳送及跑步紀錄 UI 介面 |
-| web/src/modules/gps-distance.js | 裝置端距離計算、定位品質與速度過濾、分段軌跡 |
-| web/src/modules/running-map.css | 地圖及設施標記樣式 |
-| web/src/modules/route-preview.css | 詳細路線預覽樣式 |
+| app/web/src/modules/outdoors.js | 公開匯入入口 |
+| app/web/src/modules/running-map.js | 地圖實例、路線、實際軌跡、定位、設施圖示及選點 |
+| app/web/src/api/location.js | 裝置單次 / 即時定位、選用本機 Windows 備援 |
+| app/web/src/api/outdoors.js | routes、weather、areas 等 API 呼叫 |
+| app/web/src/api/facilities.js | 附近設施查詢 |
+| app/web/src/modules/route-preview.js | Agent 回傳路線的可展開詳細地圖 |
+| app/web/src/modules/run-recorder.js | GPS 位置監聽、排隊傳送及跑步紀錄 UI 介面 |
+| app/web/src/modules/gps-distance.js | 裝置端距離計算、定位品質與速度過濾、分段軌跡 |
+| app/web/src/modules/running-map.css | 地圖及設施標記樣式 |
+| app/web/src/modules/route-preview.css | 詳細路線預覽樣式 |
 
-主站應提供 `web/src/`、`web/vendor/` 目錄中的靜態資源，並將 `/api/v1/` 轉接至戶外 API 或直接掛入其 router。下列範例以專案內建的靜態路徑為例。
+主站應提供 `app/web/src/`、`app/web/vendor/` 目錄中的靜態資源，並將 `/api/v1/` 轉接至戶外 API 或直接掛入其 router。下列範例以專案內建的靜態路徑為例。
 
 部署於 Render 且啟用 Token 驗證時，由主站後端加入 Bearer Token 並代理 API 請求；前端 JavaScript 使用原同域 API 路徑即可，團隊 Token 放在伺服器端環境變數。
 

@@ -18,19 +18,19 @@
 
 | 模組 | 程式位置與職責 |
 | --- | --- |
-| 前端 | web/src/pages/outdoors.js，提交位置、公里數並繪製 Agent 回傳路線 |
-| Agent | backend/app/coach/api.py 和 planner.py，呼叫戶外 API、呼叫模型並整理規劃結果 |
+| 前端 | app/web/src/pages/outdoors.js，提交位置、公里數並繪製 Agent 回傳路線 |
+| Agent | app/backend/app/coach/api.py 和 planner.py，呼叫戶外 API、呼叫模型並整理規劃結果 |
 | 天氣 API | POST /api/v1/weather/current，body 為 lat、lon，回傳當下天氣與溫度 |
 | 路由 API | POST /api/v1/routes/plan，body 為 lat、lon、distance_km、strategy。strategy 包含 layout（circuit / return）和 laps（1 / 2），回傳實際距離及 GeoJSON |
-| 戶外服務 | backend/app/services/dynamic.py，執行天氣查詢與步行路網計算 |
+| 戶外服務 | app/backend/app/services/dynamic.py，執行天氣查詢與步行路網計算 |
 
-獨立工具服務可使用 backend.app.outdoor_app:app，或由主站掛入 backend.app.api.outdoors.router。其他組員的 Agent 直接呼叫戶外工具 API，模型金鑰由 Agent 執行環境管理。獨立展示入口 app.py 仍保留教練範例，可透過 ASGI HTTP transport 或 OUTDOORS_API_BASE_URL 呼叫相同戶外 API。原 POST /api/v1/run-plans/preview 保留為相容入口並標為 deprecated。
+獨立工具服務可使用 backend.app.outdoor_app:app，或由主站掛入 backend.app.api.outdoors.router。其他組員的 Agent 直接呼叫戶外工具 API，模型金鑰由 Agent 執行環境管理。獨立展示入口 app/app.py 仍保留教練範例，可透過 ASGI HTTP transport 或 OUTDOORS_API_BASE_URL 呼叫相同戶外 API。原 POST /api/v1/run-plans/preview 保留為相容入口並標為 deprecated。
 
 動態服務支援路由服務涵蓋區域。頁面載入地圖後，可直接選點並要求 Agent 規劃。地圖傳回的事件為 pace:dynamic-plan，detail 含 geojson、distance_m、distance_km、laps、snap_m、route_id、weather、agent、target_km、layout 及 source。這次新增的 dynamic route_id 是該次預覽識別，後續採用需保存並驗證這份預覽。
 
 ### 選用的本機教練範例模型設定
 
-在 Agent 的伺服器環境設定以下變數。本機整合展示使用專案根目錄 .env，儲存後重新啟動。
+在 Agent 的伺服器環境設定以下變數。本機整合展示使用config/.env，儲存後重新啟動。
 
 ```dotenv
 ROUTE_AGENT_MODEL=gpt-6-luna
@@ -49,25 +49,24 @@ Open-Meteo 接收取至小數點後兩位的出發座標，Valhalla 接收精確
 
 ## 本機展示
 
-使用 Python 3.11 或 3.12。在 Windows 專案根目錄執行 `.\start-local.cmd`。啟動檔會建立 `.venv`、安裝依賴並在 127.0.0.1 的 8001 埠啟動，方便與 8000 埠的營養後端同時執行。按 Ctrl+C 停止。
+使用 Python 3.11 或 3.12。在 Windows 專案根目錄執行 `.\scripts\windows\start-local.cmd`。啟動檔需要時透過根目錄的 `install.py` 建立 `app/.venv`、安裝依賴並在 127.0.0.1 的 8001 埠啟動，方便與 8000 埠的營養後端同時執行。按 Ctrl+C 停止。
 
 其他平台可執行下列指令。
 
 ```sh
-python -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
+python install.py
+cd app
+.venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 ```
 
-1. 開啟 [慢跑地圖](http://127.0.0.1:8001/)，頁面載入後會自動請求裝置定位。亦可手動選取「中興大學與興大園道」或「興大康橋水岸公園」後選點。
+1. 開啟 [慢跑地圖](http://127.0.0.1:8001/map.html)，頁面載入後會自動請求裝置定位。亦可手動選取「中興大學與興大園道」或「興大康橋水岸公園」後選點。
 2. 按「定位一次」或「開始即時定位」並授權後，地圖會標出裝置位置與精度範圍。「停止定位」會解除位置監聽。也可以按「地圖選點」，點選地圖或拖曳橘點後按「設為出發點」。瀏覽器須在 localhost、127.0.0.1 或 HTTPS 上使用。拒絕、超時、範圍外或精度不足時，保留原選區並提示改用手動選區。
 3. 在地圖選擇出發點，輸入目標公里數後按「規劃慢跑路線」。取得動態路線後可複製走法與實際里程，地圖右上方按鈕可回到完整路線。附近設施可依公廁及便利商店分類搜尋。
 4. 在 [Swagger](http://127.0.0.1:8001/docs) 查看模型與試用 API。只有公開區域、預報與路線的唯讀展示，沒有登入、寫入資料或代呼叫營養服務。
 
 ### 環境設定
 
-預設不需 `.env`。需要切換供應者時，複製專案根目錄的 `.env.example` 為 `.env`，在本機設定後重新啟動。已有的環境變數優先。
+預設不需 `.env`。需要切換供應者時，複製 `config/.env.example` 為 `config/.env`，在本機設定後重新啟動。已有的環境變數優先。
 
 | 名稱 | 用途 |
 | --- | --- |
@@ -88,9 +87,9 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 
 | 模組 | 職責 |
 | --- | --- |
-| backend/app/services/facilities.py | 正規化、合併、去重、精確距離過濾與來源備援 |
-| backend/app/integrations/facility_providers.py | Geoapify、Overpass 介接及 15 分鐘快取；失敗時可使用最多 24 小時的既有結果 |
-| backend/app/integrations/public_toilets.py | 官方開放資料下載、更新與本機查詢 |
+| app/backend/app/services/facilities.py | 正規化、合併、去重、精確距離過濾與來源備援 |
+| app/backend/app/integrations/facility_providers.py | Geoapify、Overpass 介接及 15 分鐘快取；失敗時可使用最多 24 小時的既有結果 |
+| app/backend/app/integrations/public_toilets.py | 官方開放資料下載、更新與本機查詢 |
 
 公廁優先採用官方建檔座標與名稱，再合併 Geoapify 資訊。Geoapify 提供公廁與便利商店，服務無法取得完整結果時使用 Overpass 備援。興大本機圖資也會補充校園周邊。重複設施在短距離內合併，附近搜尋仍為 1000 公尺、沿途搜尋仍為 150 公尺。回傳的 `source` 會標示各來源、快取或部分資料缺漏。
 
@@ -99,7 +98,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8001 --no-access-log
 1. 進入 [Geoapify My Projects](https://myprojects.geoapify.com/)，使用免費帳號註冊並登入。
 2. 按 Create project，輸入專案名稱，例如 PACE。
 3. 進入 API keys 頁籤，複製自動產生的 API Key。免費方案不需信用卡。
-4. 在專案根目錄的本機 `.env` 增加一行：
+4. 在本機 `config/.env` 增加一行：
 
 ```dotenv
 GEOAPIFY_API_KEY=你的金鑰
@@ -117,9 +116,9 @@ Geoapify Places 依搜尋結果收取點數，免費方案目前每日 3,000 點
 
 ### 官方公廁資料更新
 
-隨附 `seeds/public-toilets-taichung.json` 是 2026-12-15 的臺中市政府環境保護局[建檔公廁開放資料](https://data.gov.tw/dataset/84010) 整理版，採政府資料開放授權條款第 1 版，含 6,099 筆有效建檔記錄。多個廁間可能共用一個位置，查詢時會做地理去重。
+隨附 `app/seeds/public-toilets-taichung.json` 是 2026-12-15 的臺中市政府環境保護局[建檔公廁開放資料](https://data.gov.tw/dataset/84010) 整理版，採政府資料開放授權條款第 1 版，含 6,099 筆有效建檔記錄。多個廁間可能共用一個位置，查詢時會做地理去重。
 
-可在專案根目錄更新臺中市圖資：
+可在 `app/` 目錄更新臺中市圖資：
 
 ```powershell
 python -m backend.app.integrations.public_toilets
@@ -131,7 +130,7 @@ python -m backend.app.integrations.public_toilets
 python -m backend.app.integrations.public_toilets --national
 ```
 
-公開下載連結有共享額度限制。若出現額度不足，可在 [環境部開放資料平台](https://data.moenv.gov.tw/) 免費註冊申請自己的 API Key，於 `.env` 設定 `MOENV_API_KEY` 後重試。同步成功後使用本機全國圖資；下載失敗會保留原有資料。全國快取檔案 seeds/public-toilets-taiwan.json 已列入 Git 忽略清單。全國資料尚未同步時，臺中以外範圍由 Geoapify 或 Overpass 提供設施。
+公開下載連結有共享額度限制。若出現額度不足，可在 [環境部開放資料平台](https://data.moenv.gov.tw/) 免費註冊申請自己的 API Key，於 `config/.env` 設定 `MOENV_API_KEY` 後重試。同步成功後使用本機全國圖資；下載失敗會保留原有資料。全國快取檔案 app/seeds/public-toilets-taiwan.json 已列入 Git 忽略清單。全國資料尚未同步時，臺中以外範圍由 Geoapify 或 Overpass 提供設施。
 
 也可以從環境部資料集頁面的歷史資料下載取得全國 CSV 或 JSON，再使用以下指令離線匯入：
 
@@ -144,7 +143,7 @@ python -m backend.app.integrations.public_toilets --national-file "C:\path\to\FA
 使用完整的本機展示時，main.py 會掛入戶外 router 和教練範例 router。分工整合時，可由 Agent 組員呼叫獨立戶外服務的 REST API，資料格式與使用方式見 [Agent 串接指南](AGENT_INTEGRATION.md)。
 
 
-`app.py` 是獨立展示入口。已有 FastAPI 主站時，只需掛入 router，沿用主站登入驗證。保留 `seeds/` 和 `web/` 路徑。主站需自行載入環境設定並提供前端靜態資源，別把獨立展示的根目錄掛載蓋到主站其他頁面。
+`app/app.py` 是獨立展示入口。已有 FastAPI 主站時，只需掛入 router，沿用主站登入驗證。保留 `app/seeds/` 和 `app/web/` 路徑。主站需自行載入環境設定並提供前端靜態資源，別把獨立展示的根目錄掛載蓋到主站其他頁面。
 
 ```python
 from fastapi import Depends
@@ -202,7 +201,7 @@ GET /api/v1/routes 固定清單端點已移除。GET /api/v1/routes/{route_id} �
 
 ## 路線核對與授權
 
-[地區設定](../seeds/areas.json)與[路線種子](../seeds/routes.geojson)為唯讀，可隨服務部署，不需額外資料庫。2026-12-15 依公開場地介紹及 OpenStreetMap 步道節點核對，沿相鄰座標以 Haversine 公式加總後四捨五入至公尺。以下名稱為展示用。尚未實地踏查，不保證即時通行；校園活動、路口號誌、河道封閉與現場告示優先。
+[地區設定](../app/seeds/areas.json)與[路線種子](../app/seeds/routes.geojson)為唯讀，可隨服務部署，不需額外資料庫。2026-12-15 依公開場地介紹及 OpenStreetMap 步道節點核對，沿相鄰座標以 Haversine 公式加總後四捨五入至公尺。以下名稱為展示用。尚未實地踏查，不保證即時通行；校園活動、路口號誌、河道封閉與現場告示優先。
 
 | 路線 | 單次長度 | 對照來源與節點 |
 | --- | ---: | --- |
@@ -211,20 +210,20 @@ GET /api/v1/routes 固定清單端點已移除。GET /api/v1/routes/{route_id} �
 | 康橋西岸環線 | 781 m | [興大康橋](https://travel.taichung.gov.tw/zh-tw/Attractions/Intro/1141/)，[464622045](https://www.openstreetmap.org/way/464622045)、[383425451 西段](https://www.openstreetmap.org/way/383425451)、[547205906](https://www.openstreetmap.org/way/547205906) 經橋頭回起點 |
 | 康橋河畔折返 | 1,056 m | [興大康橋](https://travel.taichung.gov.tw/zh-tw/Attractions/Intro/1141/)，[399256080](https://www.openstreetmap.org/way/399256080) 原路折返 |
 
-- 路線幾何含 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 資料。衍生路線資料庫 `seeds/routes.geojson` 依 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。
-- 互動地圖使用本機隨附的 [Leaflet 1.9.4](../web/vendor/leaflet/LICENSE)。圖示取自 Lucide 0.468.0，選取部分圖示轉為 SVG sprite，[授權聲明](../web/lucide-license.txt)。
+- 路線幾何含 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 資料。衍生路線資料庫 `app/seeds/routes.geojson` 依 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。
+- 互動地圖使用本機隨附的 [Leaflet 1.9.4](../app/web/vendor/leaflet/LICENSE)。圖示取自 Lucide 0.468.0，選取部分圖示轉為 SVG sprite，[授權聲明](../app/web/lucide-license.txt)。
 
 ## 驗證
 
 ```sh
-python -m unittest discover -v
+app/.venv/bin/python -I -m unittest discover -s tests -t . -p "test_*.py" -v
 ```
 
 上述測試離線執行，使用固定的氣象署、Open-Meteo 及路由範例回應。瀏覽器測試另需安裝 Chrome 與 Playwright，會啟動暫時的本機服務，使用測試圖磚及氣象路由回應驗證地圖操作與模組重用，並以模擬座標測試位置。
 
 ```sh
-python -m pip install playwright
-python -m tests.browser_smoke
+app/.venv/bin/python -m pip install playwright
+app/.venv/bin/python -m tests.browser_smoke
 ```
 
 若要改用實際的公開圖磚、路由及氣象服務，在 PowerShell 設定 `$env:LIVE_OUTDOORS="1"` 後執行相同瀏覽器測試。

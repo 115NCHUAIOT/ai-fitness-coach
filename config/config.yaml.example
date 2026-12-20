@@ -1,0 +1,29 @@
+auth:
+  email_whitelist: []
+  secret: ""
+  cookie_secure: true
+  public_origin: ""
+  db_path: ""
+  code_ttl_seconds: 600
+  session_ttl_hours: 24
+gmail:
+  user: ""
+  app_password: ""
+model_api:
+  provider: deepseek
+  base_url: https://api.deepseek.com
+  model: deepseek-flash
+  api_key: ""
+edge_tts:
+  enabled: false
+  voice: zh-TW-HsiaoChenNeural
+stt:
+  provider: faster-whisper
+  model: mobiuslabsgmbh/faster-whisper-large-v3-turbo
+  language: zh
+  device: cuda
+  compute_type: float16
+icon_live_gpu:
+  enabled: false
+  base_url: ""
+  api_key: ""

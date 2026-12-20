@@ -1,13 +1,13 @@
 # 食物拍照辨識與熱量模組（允柔）
 
-本模組為 AI Fitness Coach 第一階段「拍照、食物熱量、教練工具契約」之獨立可運作版本，對應分支 `feat/food-calories`（[design.md](file:///../design.md) 第 7.3、8.1、9.1–9.3、12.3 節）。
+本模組為 AI Fitness Coach 第一階段「拍照、食物熱量、教練工具契約」之獨立可運作版本，對應分支 `feat/food-calories`（[design.md](design.md) 第 7.3、8.1、9.1–9.3、12.3 節）。
 
 ## 本機快速啟動
 
 ### Windows 一鍵啟動
 
 ```cmd
-.\start-food-local.cmd
+.\scripts\windows\start-food-local.cmd
 ```
 
 啟動後：
@@ -20,7 +20,7 @@
 - `yunrou` / `demo-password-yunrou`（Bearer: `demo-token-yunrou`）
 - `runner2` / `demo-password-runner2`（Bearer: `demo-token-runner2`）
 
-## 環境設定說明（`.env.food.example` → `.env`）
+## 環境設定說明（`config/.env.food.example` → `config/.env.food`）
 
 1. **無 API Key 開發模式（預設）**：`FOOD_VISION_PROVIDER=mock`，不需 `GEMINI_API_KEY` 即可在本機執行照片上傳、EXIF 移除、非同步 job、份量修正重算、保存與刪圖。
 2. **切換真實 Gemini Vision**：將 `FOOD_VISION_PROVIDER=gemini` 並填入 `GEMINI_API_KEY`。
@@ -29,5 +29,5 @@
 ## 測試
 
 ```powershell
-.venv\Scripts\python.exe -m unittest discover -s tests -p "test_food*.py" -v
+app\.venv\Scripts\python.exe -I -m unittest discover -s tests -t . -p "test_food*.py" -v
 ```

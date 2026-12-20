@@ -1,11 +1,13 @@
 import json
 import os
+import tempfile
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import MagicMock, patch
 
 import httpx
 
 from app import app
+from backend.app import auth
 from backend.app.coach.planner import choose_strategy, plan_run
 from backend.app.services.dynamic import (
     RunRequest,
@@ -15,6 +17,7 @@ from backend.app.services.dynamic import (
 from backend.app.services.route_profile import candidate_score, sample_path
 from backend.app.services.facilities import corridor_distance
 from backend.app.services.routes import LookupProblem
+from tests.auth_fixtures import seed_auth_session
 
 REQUEST = RunRequest(lat=24.1211, lon=120.6743, distance_km=3)
 
@@ -110,6 +113,11 @@ class DynamicTests(TestCase):
 
 
 class CoachApiTests(IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {'AUTH_DB_PATH': tmp + '/auth.db', 'AUTH_EMAIL_WHITELIST': 'test@gmail.com', 'AUTH_SECRET': 't' * 32, 'GMAIL_USER': 'test@gmail.com', 'GMAIL_APP_PASSWORD': 'test', 'AUTH_PUBLIC_ORIGIN': ''}))
+        self.token = seed_auth_session('test@gmail.com')
+
     async def test_agent_calls_weather_then_routes_through_http(self):
         paths = []
 
@@ -150,7 +158,7 @@ class CoachApiTests(IsolatedAsyncioTestCase):
             ) as agent,
         ):
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app),
+                transport=httpx.ASGITransport(app=app), cookies={auth.COOKIE: self.token},
                 base_url="http://test",
                 event_hooks={"request": [capture]},
             ) as client:
@@ -189,7 +197,7 @@ class CoachApiTests(IsolatedAsyncioTestCase):
             patch("backend.app.api.outdoors.plan_pedestrian_route") as route,
         ):
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), base_url="http://test"
+                transport=httpx.ASGITransport(app=app), cookies={auth.COOKIE: self.token}, base_url="http://test"
             ) as client:
                 response = await client.post(
                     "/api/v1/coach/run-plans/preview", json=REQUEST.model_dump()
