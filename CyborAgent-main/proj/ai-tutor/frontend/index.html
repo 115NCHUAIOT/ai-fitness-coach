@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>智慧助教 — 免按鍵對話</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 680px; margin: 2rem auto; padding: 0 1rem; background: #0f1117; color: #e6e6e6; }
+  h1 { font-size: 1.25rem; }
+  #chips { display: flex; gap: .5rem; align-items: center; margin: .6rem 0; flex-wrap: wrap; }
+  .chip { font-size: .8rem; padding: .25rem .6rem; border-radius: 999px; background: #1e2430; }
+  .chip.on { background: #2d6cdf; }
+  #state { font-weight: 600; }
+  #chat { display: flex; flex-direction: column; gap: .5rem; padding: .8rem; background: #1a1d27; border-radius: 10px; min-height: 260px; max-height: 55vh; overflow-y: auto; }
+  .msg { max-width: 92%; padding: .55rem .8rem; border-radius: 14px; font-size: .92rem; line-height: 1.5; word-break: break-word; }
+  .msg .who { display:block; font-size:.72rem; opacity:.65; margin-bottom:.15rem; }
+  .msg.user { align-self: flex-end; background: #2d6cdf; border-bottom-right-radius: 4px; }
+  .msg.assistant { align-self: flex-start; background: #242a39; border-bottom-left-radius: 4px; }
+  .msg.sys { align-self: center; background: transparent; color: #8b93a7; font-size: .8rem; }
+  .msg pre { background: #0f1219; border: 1px solid #2c3345; border-radius: 8px; padding: .5rem .65rem; overflow-x: auto; font-size: .82rem; margin: .3rem 0; }
+  .msg code { background: #0f1219; border-radius: 4px; padding: 0 .25rem; font-size: .85em; }
+  .msg pre code { background: none; padding: 0; }
+  .msg p { margin: .25rem 0; }
+  .msg table { border-collapse: collapse; margin: .4rem 0; font-size: .85em; }
+  .msg th, .msg td { border: 1px solid #333; padding: .3rem .6rem; }
+  .msg th { background: #242a39; }
+  .msg .katex-display { margin: .4rem 0; overflow-x: auto; overflow-y: hidden; }
+  .msg a { color: #6ea8fe; }
+  #mic { padding: .9rem 1.4rem; font-size: 1.05rem; border: 0; border-radius: 12px; background: #2d6cdf; color: #fff; cursor: pointer; }
+  #mic.off { background: #4a5163; }
+  #mic.live { background: #c0392b; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .6; } }
+  #soulBtn { padding: .6rem 1rem; font-size: .95rem; border: 0; border-radius: 12px; background: #3a4160; color: #fff; cursor: pointer; }
+  #apiBtn { padding: .6rem 1rem; font-size: .95rem; border: 0; border-radius: 12px; background: #3a4160; color: #fff; cursor: pointer; }
+  #soulPanel { background: #161a24; border: 1px solid #2a2f3f; border-radius: 12px; padding: 1rem; margin: .8rem 0; }
+  #soulPanel label { display: block; margin: .5rem 0 .2rem; font-size: .85rem; color: #9aa3b5; }
+  #soulPanel input, #soulPanel select, #soulPanel textarea { width: 100%; box-sizing: border-box; padding: .55rem; border-radius: 8px; border: 1px solid #333; background: #0f1219; color: #eee; font-size: .9rem; }
+  #soulPanel textarea { font-family: ui-monospace, monospace; }
+  .pbtn { margin: .2rem .3rem .2rem 0; padding: .3rem .7rem; border-radius: 999px; border: 1px solid #3a4160; background: transparent; color: #c6cddd; cursor: pointer; font-size: .8rem; }
+  .pbtn:hover { background: #2d6cdf; border-color: #2d6cdf; }
+  #sSave { background: #2d6cdf; color:#fff; border:0; border-radius:8px; padding:.5rem 1.2rem; cursor:pointer; margin-top:.6rem; }
+  #sClose { background: transparent; color:#9aa3b5; border:1px solid #333; border-radius:8px; padding:.5rem 1rem; cursor:pointer; }
+  .hint { font-size: .8rem; color: #888; margin-top: .4rem; }
+  .composer { display: flex; gap: .5rem; align-items: center; margin-top: .8rem; }
+  #textin { flex: 1; min-width: 0; padding: .8rem 1.1rem; border-radius: 999px; border: 1px solid #2a2f3f; background: #0f1219; color: #eee; font-size: 1rem; box-sizing: border-box; outline: none; }
+  #textin:focus { border-color: #2d6cdf; }
+  #sendbtn { flex: none; width: 3rem; height: 3rem; border-radius: 999px; border: 0; background: #2d6cdf; color: #fff; font-size: 1.25rem; cursor: pointer; line-height: 1; }
+  #sendbtn:hover { background: #3b7bf0; }
+  #outBtn { padding: .6rem 1rem; font-size: .95rem; border: 0; border-radius: 12px; background: #3a4160; color: #fff; cursor: pointer; }
+  #outPanel { margin-top: .8rem; background: #131722; border: 1px solid #2a2f3f; border-radius: 10px; padding: .6rem; }
+  .outHead { display: flex; justify-content: space-between; align-items: center; color: #8b93a7; font-size: .85rem; margin-bottom: .4rem; }
+  #outClear { background: transparent; color: #8b93a7; border: 1px solid #333; border-radius: 6px; padding: .2rem .6rem; cursor: pointer; font-size: .75rem; }
+  #outCards { display: flex; flex-direction: column; gap: .5rem; max-height: 45vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4160 transparent; }
+  #outCards::-webkit-scrollbar { width: 8px; }
+  #outCards::-webkit-scrollbar-thumb { background: #3a4160; border-radius: 4px; }
+  .ocard { border: 1px solid #262c3c; border-radius: 8px; overflow: hidden; background: #0d1017; display: block; flex: none; }
+  .ohead { display: flex; justify-content: space-between; align-items: center; background: #1a1f2e; padding: .3rem .6rem; position: sticky; top: 0; }
+  .otag { font-size: .75rem; color: #9fb6e8; font-weight: 600; }
+  .ocopy { background: transparent; color: #9aa3b5; border: 1px solid #33384a; border-radius: 6px; padding: .15rem .55rem; cursor: pointer; font-size: .75rem; }
+  .ocopy:hover { color: #fff; border-color: #2d6cdf; }
+  .ocard pre { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: .7rem .9rem; overflow: auto; max-height: 320px; font-family: Consolas, "Courier New", monospace; font-size: .9rem; line-height: 1.6; color: #d8dee9; background: #0b0e15; white-space: pre !important; word-break: normal !important; overflow-wrap: normal !important; scrollbar-width: thin; scrollbar-color: #3a4160 transparent; }
+  .ocard pre code { display: inline; white-space: pre !important; font-family: inherit; font-size: inherit; background: none; padding: 0; }
+  .ocard .okatex { padding: .7rem .9rem; overflow-x: auto; background: #0b0e15; }
+</style>
+</head>
+<body>
+<h1>🎓 智慧助教 — 免按鍵語音對話</h1>
+<div id="chips">
+  <button id="mic" class="off">🎤 開始聆聽</button>
+  <button id="soulBtn">⚙️ SOUL</button>
+  <button id="apiBtn">🔌 API</button>
+  <button id="outBtn">📟 輸出</button>
+  <span class="chip" id="wsChip">連線中…</span>
+  <span id="state">—</span>
+  <span id="vol" style="min-width:6em"></span>
+</div>
+<div id="chat"></div>
+
+<div id="outPanel" hidden>
+  <div class="outHead"><span>📟 程式碼 / 數學輸出</span><button id="outClear">🗑 清除</button></div>
+  <div id="outCards"></div>
+</div>
+
+<div id="soulPanel" hidden>
+  <h3 style="margin:0 0 .3rem">🧠 Agent SOUL 設定</h3>
+  <div class="hint">像 agent 的 soul：定義它是誰、怎麼說話。儲存後下一回合立即生效。</div>
+  <label>名稱 <input id="sName" placeholder="例：小助"></label>
+  <label>語音 <select id="sVoice"></select></label>
+  <label>載入預設人格</label>
+  <div id="sPresets"></div>
+  <label>SOUL（系統提示詞）<textarea id="sSystem" rows="14" placeholder="你是…"></textarea></label>
+  <button id="sSave">💾 儲存</button>
+  <button id="sClose">關閉</button>
+  <span class="hint" id="sMsg"></span>
+</div>
+
+<div id="apiPanel" hidden>
+  <h3 style="margin:0 0 .3rem">🔌 Model API 設定</h3>
+  <div class="hint">先從「已設定 / 歷史」選一個組合，或手動改欄位後按測試、儲存。</div>
+  <label>已設定 / 歷史 API</label>
+  <select id="apiSel"><option value="">— 手動輸入 —</option></select>
+  <label>Address（Base URL）<input id="aBase" placeholder="http://127.0.0.1:1234/v1"></label>
+  <label>模型 <select id="aModel"><option value="">（伺服器預設 / 按測試列出）</option></select></label>
+  <label>API Key <input id="aKey" type="password" placeholder="本機填 lm-studio 或留空"></label>
+  <div style="margin-top:.5rem">
+    <button id="aTest">🧪 測試連線</button>
+    <button id="aSave">💾 儲存</button>
+    <button id="aClose">關閉</button>
+  </div>
+  <span class="hint" id="aMsg"></span>
+</div>
+
+<div class="composer">
+  <input type="text" id="textin" placeholder="輸入文字問題…（Enter 送出）" autocomplete="off">
+  <button id="sendbtn" title="送出">➤</button>
+</div>
+
+<script>
+const chatEl = document.getElementById('chat');
+const stateEl = document.getElementById('state');
+const wsChip = document.getElementById('wsChip');
+const micBtn = document.getElementById('mic');
+const textin = document.getElementById('textin');
+const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+
+// ---------- 聊天渲染：Markdown + 說話者標示 ----------
+let messages = [];      // {role:'user'|'assistant'|'sys', text, who}
+let draftIdx = -1;      // 進行中的 assistant 氣泡
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function mdToHtml(t) {
+  // 行處理：程式碼圍欄 / 標題 / 列表 / 粗體 / inline code / 連結
+  const lines = t.split('\n');
+  let html = '', inCode = false, codeBuf = [];
+  const inline = s => esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  for (const line of lines) {
+    if (/^```/.test(line.trim())) {
+      if (inCode) { html += '<pre><code>' + esc(codeBuf.join('\n')) + '</code></pre>'; codeBuf = []; }
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) { codeBuf.push(line); continue; }
+    const L = line.trim();
+    if (!L) { html += '<p></p>'; continue; }
+    if (/^---+$/.test(L)) { html += '<hr style="border:0;border-top:1px solid #333;margin:.4rem 0">'; continue; }
+    if (/^#{1,4}\s/.test(L)) { html += `<p><strong>${inline(L.replace(/^#{1,4}\s/,''))}</strong></p>`; continue; }
+    if (/^[-*]\s/.test(L)) { html += `<p>• ${inline(L.replace(/^[-*]\s/,''))}</p>`; continue; }
+    html += `<p>${inline(L)}</p>`;
+  }
+  if (inCode && codeBuf.length) html += '<pre><code>' + esc(codeBuf.join('\n')) + '</code></pre>';
+  return html;
+}
+function finalMd(t) {
+  // 完整 Markdown（marked）+ XSS 消毒（DOMPurify）+ 數學（KaTeX）
+  let html = t;
+  try { html = marked.parse(t, { breaks: true, gfm: true }); } catch (e) {}
+  try { html = DOMPurify.sanitize(html); } catch (e) {}
+  return html;
+}
+function whoName() { return (soulData && soulData.soul && soulData.soul.name) || '助教'; }
+function render() {
+  chatEl.innerHTML = messages.map(m => {
+    if (m.role === 'user') return `<div class="msg user"><span class="who">你</span><span>${esc(m.text)}</span></div>`;
+    if (m.role === 'sys') return `<div class="msg sys">${esc(m.text)}</div>`;
+    // 串流中顯示純文字；回合結束(final)才做完整 Markdown/LaTeX 渲染
+    if (!m.final) return `<div class="msg assistant"><span class="who">${esc(m.who || whoName())}</span><span style="white-space:pre-wrap">${esc(m.text)}</span></div>`;
+    return `<div class="msg assistant"><span class="who">${esc(m.who || whoName())}</span>${finalMd(m.text)}</div>`;
+  }).join('');
+  // KaTeX 渲染數學
+  try {
+    renderMathInElement(chatEl, {
+      delimiters: [
+        { left: '$$', right: '$$', display: true },
+        { left: '$', right: '$', display: false },
+        { left: '\\[', right: '\\]', display: true },
+        { left: '\\(', right: '\\)', display: false },
+      ],
+      throwOnError: false,
+    });
+  } catch (e) {}
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+function addMsg(role, text, who) {
+  if (role === 'assistant') {
+    if (draftIdx >= 0) { messages[draftIdx].text += text; }
+    else { messages.push({ role, text, who, final: false }); draftIdx = messages.length - 1; }
+  } else {
+    finalizeDraft();
+    messages.push({ role, text, who });
+  }
+  render();
+}
+function finalizeDraft() {
+  if (draftIdx >= 0) { messages[draftIdx].final = true; draftIdx = -1; render(); }
+}
+function log(t) { addMsg('sys', t); }
+function setState(s) {
+  const map = { listening: '👂 聆聽中', hearing: '🗣️ 聽到你說話…', thinking: '🧠 思考中…', speaking: '🔊 說話中' };
+  stateEl.textContent = map[s] || s;
+}
+
+// ---------- WebSocket ----------
+const ws = new WebSocket(WS_URL);
+ws.onopen = () => { wsChip.textContent = '✅ 已連線'; wsChip.classList.add('on'); };
+ws.onclose = () => { wsChip.textContent = '❌ 中斷'; wsChip.classList.remove('on'); };
+ws.onerror = () => wsChip.textContent = '⚠️ 錯誤';
+
+let audioQueue = [];
+let playing = false;
+let audioCtxOut = null;
+let currentSrc = null;
+
+function ensureAudioOut() {
+  // 瀏覽器自動播放政策：AudioContext 要在使用者手勢後建立/恢復，否則 suspended 無聲
+  if (!audioCtxOut) audioCtxOut = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtxOut.state === 'suspended') audioCtxOut.resume();
+  return audioCtxOut;
+}
+
+function stopPlayback() {
+  // 立即停止正在播的聲音 + 清空佇列（不關閉 context，避免閃斷）
+  audioQueue.length = 0;
+  playing = false;
+  if (currentSrc) { try { currentSrc.stop(); } catch (e) {} currentSrc = null; }
+  setState('listening');
+}
+
+ws.onmessage = ev => {
+  const m = JSON.parse(ev.data);
+  if (m.type === 'state') setState(m.state);
+  else if (m.type === 'text') {
+    const t = m.text || '';
+    if (t.startsWith('你：')) { addMsg('user', t.slice(2)); }
+    else addMsg('assistant', t, whoName());
+  }
+  else if (m.type === 'audio') { audioQueue.push(m.data); pump(); }
+  else if (m.type === 'audio_end') { finalizeDraft(); }
+  else if (m.type === 'interrupt') { finalizeDraft(); stopPlayback(); }
+  else if (m.type === 'block') addOutputBlock(m.kind, m.lang, m.content);
+  else if (m.type === 'error') log('❌ ' + m.text);
+};
+
+async function pump() {
+  if (playing || audioQueue.length === 0) return;
+  playing = true;
+  while (audioQueue.length) {
+    const b64 = audioQueue.shift();
+    try {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const ctx = ensureAudioOut();
+      const buf = await ctx.decodeAudioData(bytes.buffer.slice(0));
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      currentSrc = src;
+      setState('speaking');
+      await new Promise(res => { src.onended = () => { if (currentSrc === src) currentSrc = null; res(); }; src.start(); });
+    } catch (e) { log('❌ 播放錯誤: ' + e.message); }
+  }
+  playing = false;
+}
+
+// ---------- 麥克風：持續串流 16k mono PCM16 ----------
+let micStream = null, micCtx = null, micNode = null, micOn = false;
+const SEND_MS = 100;
+
+function stopMic() {
+  micOn = false;
+  if (micNode) { try { micNode.disconnect(); } catch(e){} micNode = null; }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  if (micCtx) { micCtx.close().catch(()=>{}); micCtx = null; }
+  micBtn.textContent = '🎤 開始聆聽';
+  micBtn.classList.remove('live');
+  micBtn.classList.add('off');
+}
+
+async function startMic() {
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    micCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = micCtx.createMediaStreamSource(micStream);
+    const targetRate = 16000;
+    const ratio = micCtx.sampleRate / targetRate;
+    let acc = new Float32Array(0);
+    let pending = [];
+    micNode = micCtx.createScriptProcessor(4096, 1, 1);
+    micNode.onaudioprocess = e => {
+      if (!micOn) return;
+      const ch = e.inputBuffer.getChannelData(0);
+      const merged = new Float32Array(acc.length + ch.length);
+      merged.set(acc); merged.set(ch, acc.length);
+      acc = merged;
+      const outLen = Math.floor(acc.length / ratio);
+      if (outLen > 0) {
+        const out = new Float32Array(outLen);
+        for (let i = 0; i < outLen; i++) out[i] = acc[Math.floor(i * ratio)];
+        acc = acc.slice(outLen * ratio);
+        pending.push(out);
+      }
+    };
+    const g = micCtx.createGain(); g.gain.value = 0;
+    src.connect(micNode); micNode.connect(g); g.connect(micCtx.destination);
+    micOn = true;
+    micBtn.textContent = '🔴 聆聽中（按此停止）';
+    micBtn.classList.add('live');
+    micBtn.classList.remove('off');
+    // 每 100ms flush 一包
+    setInterval(() => {
+      if (!micOn || pending.length === 0) return;
+      const all = new Float32Array(pending.reduce((a,c)=>a+c.length,0));
+      let off = 0;
+      for (const c of pending) { all.set(c, off); off += c.length; }
+      pending = [];
+      // 即時音量顯示：確認麥克風真的有收到聲音
+      let sq = 0;
+      for (let i = 0; i < all.length; i++) sq += all[i] * all[i];
+      const rms = Math.sqrt(sq / all.length);
+      const volEl = document.getElementById('vol');
+      if (volEl) volEl.textContent = rms > 0.004 ? `🎙️ ${rms.toFixed(3)}` : '';
+      // 本地插話打斷：正在播語音時麥克風收到聲音 → 立刻停止 + 通知伺服器取消後續
+      if (rms > 0.02 && (playing || audioQueue.length > 0)) {
+        ws.send(JSON.stringify({ type: 'interrupt' }));
+        stopPlayback();
+        finalizeDraft();
+        setState('hearing');
+      } else if (rms > 0.004) {
+        setState('hearing');
+      }
+      if (ws.readyState === WebSocket.OPEN) {
+        const pcm = new Int16Array(all.length);
+        for (let i = 0; i < all.length; i++) pcm[i] = Math.max(-1, Math.min(1, all[i])) * 32767;
+        const bytes = new Uint8Array(pcm.buffer);
+        let bin = '';
+        const CH = 0x8000;
+        for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i+CH));
+        ws.send(JSON.stringify({ type: 'audio', data: btoa(bin) }));
+      }
+    }, SEND_MS);
+  } catch (e) {
+    log('❌ 麥克風錯誤: ' + e.message + (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' ? '（需 localhost 或 HTTPS 才能用麥克風）' : ''));
+  }
+}
+
+micBtn.addEventListener('click', () => { ensureAudioOut(); micOn ? stopMic() : startMic(); });
+window.addEventListener('beforeunload', stopMic);
+
+function sendText() {
+  const t = textin.value.trim();
+  if (!t) return;
+  addMsg('user', t);
+  ws.send(JSON.stringify({ type: 'text', text: t }));
+  textin.value = '';
+}
+textin.addEventListener('keydown', e => { if (e.key === 'Enter') sendText(); });
+document.getElementById('sendbtn').addEventListener('click', sendText);
+
+// ---------- 📟 輸出面板（程式碼 / 數學）----------
+const outPanel = document.getElementById('outPanel');
+const outCards = document.getElementById('outCards');
+function addOutputBlock(kind, lang, content) {
+  outPanel.hidden = false;
+  const card = document.createElement('div');
+  card.className = 'ocard';
+
+  // 表頭：類型 + 複製（Markdown / LaTeX 語法）
+  const head = document.createElement('div');
+  head.className = 'ohead';
+  const tag = document.createElement('span');
+  tag.className = 'otag';
+  let copyText = '';
+  if (kind === 'math') {
+    tag.textContent = '∑ 數學 (LaTeX)';
+    copyText = '$$' + content + '$$';
+  } else {
+    tag.textContent = lang ? ('💻 ' + lang) : '💻 程式碼 (Markdown)';
+    copyText = '```' + lang + '\n' + content + '\n```';
+  }
+  const btn = document.createElement('button');
+  btn.className = 'ocopy';
+  btn.textContent = '⧉ 複製';
+  btn.dataset.copy = copyText;
+  btn.addEventListener('click', async ev => {
+    try {
+      await navigator.clipboard.writeText(ev.target.dataset.copy);
+      ev.target.textContent = '✅ 已複製';
+      setTimeout(() => { ev.target.textContent = '⧉ 複製'; }, 1500);
+    } catch (e) { log('❌ 複製失敗: ' + e.message); }
+  });
+  head.appendChild(tag);
+  head.appendChild(btn);
+  card.appendChild(head);
+
+  if (kind === 'math') {
+    const d = document.createElement('div');
+    d.className = 'okatex';
+    d.textContent = '$$' + content + '$$';
+    card.appendChild(d);
+  } else {
+    const pre = document.createElement('pre');
+    const code = document.createElement('code');
+    code.textContent = content;
+    pre.appendChild(code);
+    card.appendChild(pre);
+  }
+  outCards.appendChild(card);
+  try {
+    renderMathInElement(card, { delimiters: [{ left: '$$', right: '$$', display: true }], throwOnError: false });
+  } catch (e) {}
+  card.scrollIntoView({ block: 'nearest' });
+}
+document.getElementById('outBtn').addEventListener('click', () => { outPanel.hidden = !outPanel.hidden; });
+document.getElementById('outClear').addEventListener('click', () => { outCards.innerHTML = ''; });
+
+// ---------- Agent SOUL 設定面板 ----------
+const soulPanel = document.getElementById('soulPanel');
+const sName = document.getElementById('sName');
+const sVoice = document.getElementById('sVoice');
+const sSystem = document.getElementById('sSystem');
+const sMsg = document.getElementById('sMsg');
+let soulData = null;
+
+function fillSoul() {
+  if (!soulData) return;
+  sName.value = soulData.soul.name || '';
+  sVoice.value = soulData.soul.voice || '';
+  sSystem.value = soulData.soul.system || '';
+  document.querySelector('h1').textContent = `🎓 ${soulData.soul.name || '智慧助教'} — 免按鍵語音對話`;
+}
+
+async function loadSoul() {
+  try {
+    const r = await fetch('/api/soul');
+    soulData = await r.json();
+    sVoice.innerHTML = '';
+    for (const v of soulData.voices) {
+      const o = document.createElement('option');
+      o.value = v.id; o.textContent = v.label;
+      sVoice.appendChild(o);
+    }
+    const presets = document.getElementById('sPresets');
+    presets.innerHTML = '';
+    for (const p of soulData.presets) {
+      const b = document.createElement('button');
+      b.className = 'pbtn'; b.textContent = p.label;
+      b.onclick = () => { sName.value = p.label; sSystem.value = p.system; sMsg.textContent = `已載入「${p.label}」，可再修改後儲存`; };
+      presets.appendChild(b);
+    }
+    fillSoul();
+  } catch (e) { sMsg.textContent = '載入失敗: ' + e.message; }
+}
+
+document.getElementById('soulBtn').addEventListener('click', () => {
+  soulPanel.hidden = !soulPanel.hidden;
+  if (!soulPanel.hidden && !soulData) loadSoul();
+});
+document.getElementById('sClose').addEventListener('click', () => { soulPanel.hidden = true; });
+
+document.getElementById('sSave').addEventListener('click', async () => {
+  sMsg.textContent = '儲存中…';
+  try {
+    const r = await fetch('/api/soul', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: sName.value, voice: sVoice.value, system: sSystem.value }),
+    });
+    const d = await r.json();
+    soulData.soul = d.soul;
+    fillSoul();
+    sMsg.textContent = '✅ 已儲存，下一回合生效';
+    log('⚙️ SOUL 已更新：' + d.soul.name);
+  } catch (e) { sMsg.textContent = '儲存失敗: ' + e.message; }
+});
+
+loadSoul(); // 開啟頁面即載入（標題顯示名字）
+
+// ---------- 🔌 Model API 設定 ----------
+const apiPanel = document.getElementById('apiPanel');
+const apiSel = document.getElementById('apiSel');
+const aBase = document.getElementById('aBase');
+const aModel = document.getElementById('aModel');
+const aKey = document.getElementById('aKey');
+const aMsg = document.getElementById('aMsg');
+let apiCfg = null;
+
+function setModelOptions(models, current) {
+  aModel.innerHTML = '<option value="">（伺服器預設）</option>';
+  for (const id of models) {
+    const o = document.createElement('option');
+    o.value = id; o.textContent = id;
+    aModel.appendChild(o);
+  }
+  if (current && [...aModel.options].some(o => o.value === current)) aModel.value = current;
+}
+function fillApi() {
+  if (!apiCfg) return;
+  aBase.value = apiCfg.config.base_url || '';
+  const curModel = apiCfg.config.model || '';
+  aModel.innerHTML = '<option value="">（伺服器預設）</option>';
+  if (curModel) {
+    const o = document.createElement('option');
+    o.value = curModel; o.textContent = curModel + '（目前）';
+    aModel.appendChild(o); aModel.value = curModel;
+  }
+  aKey.value = '';
+  // 歷史/預設下拉（optgroup）
+  apiSel.innerHTML = '<option value="">— 手動輸入 —</option>';
+  const addGroup = (label, items) => {
+    if (!items || !items.length) return;
+    const g = document.createElement('optgroup');
+    g.label = label;
+    for (const it of items) {
+      const o = document.createElement('option');
+      o.value = JSON.stringify({ base_url: it.base_url, model: it.model || '' });
+      o.textContent = it.label || it.model || it.base_url;
+      g.appendChild(o);
+    }
+    apiSel.appendChild(g);
+  };
+  addGroup('📌 預設', apiCfg.presets);
+  addGroup('🕘 歷史', apiCfg.history || []);
+}
+async function loadApi() {
+  try {
+    const r = await fetch('/api/config');
+    apiCfg = await r.json();
+    fillApi();
+  } catch (e) { aMsg.textContent = '載入失敗: ' + e.message; }
+}
+apiSel.addEventListener('change', () => {
+  if (!apiSel.value) return;
+  const v = JSON.parse(apiSel.value);
+  aBase.value = v.base_url;
+  setModelOptions(v.model ? [v.model] : [], v.model || '');
+  if (v.model) aMsg.textContent = '已選 ' + v.model + '，按測試或儲存';
+});
+document.getElementById('apiBtn').addEventListener('click', () => {
+  apiPanel.hidden = !apiPanel.hidden;
+  if (!apiPanel.hidden && !apiCfg) loadApi();
+});
+document.getElementById('aClose').addEventListener('click', () => { apiPanel.hidden = true; });
+document.getElementById('aTest').addEventListener('click', async () => {
+  aMsg.textContent = '🧪 測試中…';
+  try {
+    const r = await fetch('/api/config/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ base_url: aBase.value, api_key: aKey.value || null }),
+    });
+    const d = await r.json();
+    if (!d.ok) { aMsg.textContent = '❌ ' + (d.error || '連線失敗'); return; }
+    setModelOptions(d.models, aModel.value);
+    aMsg.textContent = `✅ 連線成功，找到 ${d.count} 個模型（下拉選擇）`;
+  } catch (e) { aMsg.textContent = '❌ ' + e.message; }
+});
+document.getElementById('aSave').addEventListener('click', async () => {
+  aMsg.textContent = '儲存中…';
+  try {
+    const r = await fetch('/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ base_url: aBase.value, model: aModel.value, api_key: aKey.value }),
+    });
+    const d = await r.json();
+    apiCfg.config = d.config;
+    apiCfg.history = (apiCfg.history || []);
+    aMsg.textContent = '✅ 已儲存，下一回合改用新 API';
+    log('🔌 API 已更新：' + d.config.base_url + (d.config.model ? ' / ' + d.config.model : ''));
+  } catch (e) { aMsg.textContent = '儲存失敗: ' + e.message; }
+});
+</script>
+</body>
+</html>
