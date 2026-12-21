@@ -1,7 +1,7 @@
 const dynamicPath = (pathname) =>
   pathname === "/api" || pathname.startsWith("/api/") ||
   pathname === "/auth" || pathname.startsWith("/auth/") ||
-  pathname === "/login" || pathname === "/logout" || pathname === "/healthz";
+  pathname === "/healthz";
 
 function trustedApiOrigin(value) {
   if (typeof value !== "string" || !value.trim()) return "";
@@ -9,6 +9,8 @@ function trustedApiOrigin(value) {
     const url = new URL(value.trim());
     const loopback = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(url.hostname);
     if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) return "";
+    if (url.protocol === "https:" && url.hostname !== "cyb.hackmad.net") return "";
+    if (url.protocol === "https:" && url.port) return "";
     if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) return "";
     return url.origin;
   } catch {
@@ -35,8 +37,16 @@ export async function onRequest({ request, env, next }) {
 
   const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, apiOrigin);
   try {
-    const upstream = await fetch(new Request(upstreamUrl, request));
+    const upstream = await fetch(new Request(upstreamUrl, request), { redirect: "manual" });
     const headers = new Headers(upstream.headers);
+    headers.delete("Cf-Access-Jwt-Assertion");
+    const location = headers.get("Location");
+    if (location) {
+      const target = new URL(location, upstreamUrl);
+      if (target.origin !== apiOrigin) return unavailable(502, "API returned an invalid redirect");
+      const path = target.pathname.startsWith("//") ? "/." + target.pathname : target.pathname;
+      headers.set("Location", path + target.search + target.hash);
+    }
     headers.set("Cache-Control", "private, no-store");
     return new Response(upstream.body, {
       status: upstream.status,

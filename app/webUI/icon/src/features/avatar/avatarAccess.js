@@ -1,24 +1,58 @@
 (() => {
-  const form = document.getElementById('avatar-access-form');
   const panel = document.getElementById('avatar-access');
   const status = document.getElementById('avatar-access-status');
-  const clear = document.getElementById('avatar-access-clear');
+  const change = document.getElementById('avatar-access-change');
+  const dialog = document.getElementById('avatar-email-dialog');
+  const form = document.getElementById('avatar-email-form');
+  const emailInput = document.getElementById('avatar-email-input');
+  const result = document.getElementById('avatar-email-result');
+  const skip = document.getElementById('avatar-email-skip');
   panel.addEventListener('pointerdown', event => event.stopPropagation());
-  window.avatarAccessReady = fetch('/auth/status', {cache: 'no-store'})
-    .then(response => response.ok ? response.json() : {authenticated: false})
-    .then(data => {
-      const enabled = data.authenticated === true;
-      document.body.classList.toggle('avatar-locked', !enabled);
-      status.textContent = enabled ? '人像即時互動已啟用。' : '請登入以啟用人像互動。';
-      clear.hidden = !enabled;
-      return enabled;
-    }).catch(() => { status.textContent = '無法確認人像互動狀態。'; return false; });
-  form.addEventListener('submit', event => { event.preventDefault(); location.href = '/login'; });
-  clear.addEventListener('click', async () => {
+  let settleInitial;
+  window.avatarAccessReady = new Promise(resolve => { settleInitial = resolve; });
+
+  async function checkWhitelist(email) {
+    result.textContent = '正在確認白名單…';
+    form.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    let allowed = false;
     try {
-      const response = await fetch('/auth/logout', {method: 'POST'});
-      if (response.ok) location.reload();
-      else status.textContent = '無法停用，請稍後重試。';
-    } catch { status.textContent = '連線失敗，請稍後再試。'; }
+      const response = await fetch('/auth/avatar-status', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        cache: 'no-store',
+        body: JSON.stringify({email}),
+      });
+      const data = response.ok ? await response.json() : {};
+      allowed = data.avatarAllowed === true;
+      result.textContent = allowed ? 'email 在白名單內，人像互動已啟用。' : '不在白名單內；可繼續語音回覆，但不啟用人像。';
+    } catch {
+      result.textContent = '目前無法確認白名單；可繼續語音回覆，人像維持停用。';
+    } finally {
+      emailInput.value = '';
+      form.querySelectorAll('button').forEach(button => { button.disabled = false; });
+      status.textContent = allowed ? '人像即時互動已啟用。' : '白名單未確認；語音回覆仍可使用。';
+      document.body.classList.toggle('avatar-locked', !allowed);
+      dialog.close();
+      window.avatarAccessReady = Promise.resolve(allowed);
+      settleInitial?.(allowed);
+      settleInitial = null;
+      window.dispatchEvent(new CustomEvent('avatar-access-changed', {detail: {avatarAllowed: allowed}}));
+    }
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void checkWhitelist(emailInput.value.trim().toLowerCase());
   });
+  skip.addEventListener('click', () => { void checkWhitelist(''); });
+  change.addEventListener('click', () => {
+    result.textContent = '';
+    if (!dialog.open) dialog.showModal();
+    emailInput.focus();
+  });
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    void checkWhitelist('');
+  });
+  dialog.showModal();
 })();

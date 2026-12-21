@@ -7,11 +7,10 @@ from unittest.mock import patch
 import httpx
 
 from backend.app import app
-from backend import auth
 from backend.openStreet.integrations.forecast import CWA, METEO, parse_cwa, parse_meteo
 from backend.openStreet.services import weather
 from backend.openStreet.services.routes import AREAS, ROUTES, TAIPEI
-from tests.authFixtures import seed_auth_session, whitelist_file
+from tests.authFixtures import access_headers, access_verifier, whitelist_file
 
 NOW = datetime(2026, 12, 15, 10, 10, tzinfo=TAIPEI)
 HOUR = NOW.replace(minute=0)
@@ -73,10 +72,10 @@ def meteo_fixture():
 class OutdoorTests(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, {'AUTH_DB_PATH': tmp + '/auth.db', 'AUTH_WHITELIST_PATH': whitelist_file(tmp), 'AUTH_SECRET': 't' * 32, 'GMAIL_USER': 'test@gmail.com', 'GMAIL_APP_PASSWORD': 'test', 'AUTH_PUBLIC_ORIGIN': ''}))
-        token = seed_auth_session('test@gmail.com')
+        self.enterContext(patch.dict(os.environ, {'AUTH_WHITELIST_PATH': whitelist_file(tmp), 'AUTH_PUBLIC_ORIGIN': '', 'FOOD_DATABASE_PATH': tmp + '/food.db', 'NUTRITION_DB': 'sqlite', 'NUTRITION_SQLITE_PATH': tmp + '/nutrition.db'}))
+        self.enterContext(access_verifier())
         self.client = httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test/api/v1/", cookies={auth.COOKIE: token}
+            transport=httpx.ASGITransport(app=app), base_url="http://test/api/v1/", headers=access_headers()
         )
         self.addAsyncCleanup(self.client.aclose)
         self.enterContext(patch.dict(os.environ, CWA_API_KEY="", MAP_TILE_URL=""))

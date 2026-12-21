@@ -502,6 +502,8 @@ window.addEventListener("message", (event) => {
     if (data.route?.geojson?.type !== "LineString" || !Array.isArray(coords) || coords.length < 2 || coords.length > 10000 ||
         !coords.every(point => Array.isArray(point) && point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]) && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 85)) return;
     drawMap(data.route, tileURL);
+    showRouteFacilities(Array.isArray(data.route.facilities?.places) ? data.route.facilities.places : [],
+      data.route.facilities?.source);
     return;
   }
   if (!data || !Array.isArray(data.position || data.place?.point)) return;

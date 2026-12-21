@@ -139,6 +139,7 @@ export class S2sRealtimeClient extends EventTarget {
     this._playbackNode = null;
     this._playbackFrames = 0;
     this._deferOutputAudio = options.deferOutputAudio ?? false;
+    this._avatarOutputActive = false;
     this._deferredAudioByResponse = new Map();
     this._deferredChunkIndex = new Map();
     this._micAnalyser = null;
@@ -244,7 +245,9 @@ export class S2sRealtimeClient extends EventTarget {
       }
     });
     this._session.on("audio", (event) => this._onAudio(event));
-    this._session.on("audio_interrupted", () => this._clearPlayback());
+    this._session.on("audio_interrupted", () => {
+      if (!this._avatarOutputActive) this._clearPlayback();
+    });
 
     await this._session.connect({ apiKey: "s2s-local", url });
     if (this.options.transport === "webrtc") this._attachRtcOutput();
@@ -521,9 +524,14 @@ export class S2sRealtimeClient extends EventTarget {
     this._aiSpeaking = false;
   }
 
+  /** Suppress speaker feedback only during deferred WebSocket avatar output. @param {boolean} active */
+  setAvatarOutputActive(active) {
+    this._avatarOutputActive = !!active && this._deferOutputAudio && this.options.transport === "websocket";
+  }
+
   /** @param {ArrayBuffer} buffer */
   _onMicChunk(buffer) {
-    if (!this._session || this._muted || this._status === "connecting") return;
+    if (!this._session || this._muted || this._avatarOutputActive || this._status === "connecting") return;
     this._session.sendAudio(buffer);
     this._userAudioRecorder.append(buffer);
   }
@@ -535,6 +543,8 @@ export class S2sRealtimeClient extends EventTarget {
     if (this._debug) console.debug(`[${this.options.transport}]`, event);
     switch (type) {
       case "input_audio_buffer.speech_started": {
+        // A delayed VAD event must not discard audio already queued for the avatar.
+        if (this._avatarOutputActive) break;
         this._clearPlayback();
         const itemId = typeof event.item_id === "string" ? event.item_id : "";
         this._currentUserItemId = itemId;

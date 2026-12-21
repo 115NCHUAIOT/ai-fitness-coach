@@ -654,6 +654,49 @@ a:hover {
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.46), inset 0 1px rgba(255, 255, 255, 0.08);
 }
 
+.avatar-access {
+  position: absolute;
+  z-index: 10;
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  padding: 0 12px;
+  color: #f5f5f7;
+  background: rgba(10, 12, 19, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+}
+
+.avatar-access summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.avatar-access p {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+}
+
+.avatar-access-change {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 12px;
+  color: inherit;
+  text-decoration: underline;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+#avatar-email-dialog .field input,
+#avatar-email-dialog .btn {
+  min-height: 44px;
+}
+
 .avatar-media {
   position: absolute;
   inset: 0;

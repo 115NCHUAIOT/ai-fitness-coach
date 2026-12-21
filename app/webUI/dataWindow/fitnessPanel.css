@@ -79,6 +79,20 @@
     inset: auto max(8px, env(safe-area-inset-right)) max(148px, calc(124px + env(safe-area-inset-bottom))) max(8px, env(safe-area-inset-left));
     width: auto;
     max-height: min(56dvh, 480px);
+    scroll-padding-top: 60px;
+  }
+  .fitness-panel[open] summary {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    box-sizing: border-box;
+    min-height: 52px;
+    background: #263346;
+    border-bottom: 1px solid #8999ab;
+  }
+  .fitness-panel #fitness-map-frame {
+    height: 360px;
+    scroll-margin-block: 8px;
   }
 }
 

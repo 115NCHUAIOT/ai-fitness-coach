@@ -20,8 +20,7 @@ os.environ.update(
 from fastapi.testclient import TestClient
 
 from backend.main import app
-from backend import auth
-from tests.authFixtures import seed_auth_session, whitelist_file
+from tests.authFixtures import access_headers, access_verifier, whitelist_file
 
 
 class AssistantIntegrationTests(TestCase):
@@ -29,24 +28,20 @@ class AssistantIntegrationTests(TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         env = patch.dict(os.environ, {
-            'AUTH_DB_PATH': tmp.name + '/auth.db',
             'AUTH_WHITELIST_PATH': whitelist_file(tmp.name),
-            'AUTH_SECRET': 't' * 32,
-            'GMAIL_USER': 'test@gmail.com',
-            'GMAIL_APP_PASSWORD': 'test',
-            'AUTH_COOKIE_SECURE': 'false',
             'AUTH_PUBLIC_ORIGIN': '',
             'FOOD_DATABASE_PATH': tmp.name + '/food.db',
             'NUTRITION_DB': 'sqlite',
             'NUTRITION_SQLITE_PATH': tmp.name + '/nutrition.db',
             'NUTRITION_LOCAL_SYNC_ENABLED': 'false',
         })
+        self.enterContext(access_verifier())
         env.start()
         self.addCleanup(env.stop)
 
     def test_assistant_and_map_assets(self):
         with TestClient(app) as client:
-            client.cookies.set(auth.COOKIE, seed_auth_session('test@gmail.com'))
+            client.headers.update(access_headers())
             assistant = client.get('/')
             self.assertEqual(assistant.status_code, 200)
             self.assertIn('id="avatar-card"', assistant.text)

@@ -1,19 +1,8 @@
-# Email codes are sent only to addresses in config/whiteList.txt.
-# Set a fixed random secret whenever public_origin is set; leave public_origin blank only for local use.
+# Public origin used for same-origin mutation and WebSocket checks.
 auth:
-  email_whitelist: []  # Legacy setting; all login paths use whiteList.txt.
-  secret: ""
-  cookie_secure: true
-  public_origin: ""
-  cookie_domain: ""
-  db_path: ""
-  code_ttl_seconds: 600
-  session_ttl_hours: 24
+  public_origin: ""  # Browser origin for Origin checks.
 realtime:
-  public_url: ""  # Public, session-protected WSS proxy URL; never the upstream S2S URL.
-gmail:
-  user: ""
-  app_password: ""
+  public_url: ""  # Public WSS proxy URL; never the upstream S2S URL.
 cwa:
   api_key: ""  # 中央氣象署開放資料授權碼；留空使用既有環境變數或其他天氣來源
 model_api:

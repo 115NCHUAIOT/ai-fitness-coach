@@ -17,7 +17,8 @@
  * @typedef {S2sRealtimeClient} RealtimeClient
  */
 
-import { S2sRealtimeClient } from "./features/realtime/client.js";
+// @ts-expect-error Browser module URLs include a cache key; the static server resolves the file path.
+import { S2sRealtimeClient } from "./features/realtime/client.js?v=avatar-output-guard-v1";
 import { $, truncateError, DEBUG } from "./shared/dom.js";
 import { ChatView } from "./features/chat/chat.js";
 import { Account } from "./features/account/account.js";
@@ -112,7 +113,7 @@ const TOOL_DEFS = {
   plan_running_route: {
     type: "function",
     name: "plan_running_route",
-    description: "依使用者目前實際位置規劃慢跑路線並取得路線天氣。使用者未提供距離時，先詢問距離，不要自行假設；不要猜座標。departure_at 可省略表示現在出發。",
+    description: "依使用者目前實際位置規劃慢跑路線並取得路線天氣。使用者可提供公里數，或提供時間並沿用本次對話已給的配速；若只有時間且尚無配速，只追問每公里配速，不要自行假設。不要猜座標。departure_at 可省略表示現在出發。",
     parameters: {
       type: "object",
       properties: {
@@ -280,6 +281,14 @@ const toolWebHint = $("#tool-web-hint");
 const toolCamHint = $("#tool-cam-hint");
 /** @type {HTMLInputElement} */
 const searchKeyInput = $("#search-key");
+/** @type {HTMLInputElement} */
+const deepSeekKeyInput = $("#deepseek-key-input");
+/** @type {HTMLElement} */
+const deepSeekKeyStatus = $("#deepseek-key-status");
+/** @type {HTMLButtonElement} */
+const deepSeekKeyEnable = $("#deepseek-key-enable");
+/** @type {HTMLButtonElement} */
+const deepSeekKeyClear = $("#deepseek-key-clear");
 /** @type {HTMLElement} */
 const camPip = $("#cam-pip");
 /** @type {HTMLVideoElement} */
@@ -344,14 +353,16 @@ const avatar = new AvatarView({
   detachAudio() { client?.detachAvatarAudio(); },
   onState(state) {
     if (!client) return;
+    client.setAvatarOutputActive(state === "preparing" || state === "playing");
     if (state === "preparing") {
       setState("processing");
-      setCaption("正在准备第一段口型", "muted");
+      setCaption("正在準備人像回答，請稍候。", "muted");
     } else if (state === "playing") {
       setState("ai-speaking");
-      setCaption("");
+      setCaption("人像回答中；播完後恢復聆聽，可按停止中斷。", "muted");
     } else if (currentState === "processing" || currentState === "ai-speaking") {
       setState("listening");
+      setCaption("");
     }
   },
 });
@@ -517,6 +528,39 @@ let cameraStream = null;
 function searchAvailable() {
   return serverSearchKey || !!userSearchKey;
 }
+
+deepSeekKeyEnable.addEventListener("click", () => {
+  const key = deepSeekKeyInput.value.trim();
+  if (!key) {
+    deepSeekKeyStatus.textContent = "請輸入 DeepSeek API key。";
+    deepSeekKeyInput.focus();
+    return;
+  }
+  const setter = /** @type {any} */ (window).setDataAgentApiKey;
+  if (typeof setter !== "function") {
+    deepSeekKeyStatus.textContent = "資料助理目前不可用，請重新載入頁面。";
+    return;
+  }
+  setter(key);
+  deepSeekKeyInput.value = "";
+  deepSeekKeyStatus.textContent = "已啟用；key 僅保存在目前頁面記憶體，key 與資料助理所需文字／上下文直接送到 DeepSeek，不經本機後端。重新載入後需重新輸入。";
+});
+
+deepSeekKeyInput.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    deepSeekKeyEnable.click();
+  }
+});
+
+deepSeekKeyClear.addEventListener("click", () => {
+  const setter = /** @type {any} */ (window).setDataAgentApiKey;
+  if (typeof setter === "function") setter("");
+  deepSeekKeyInput.value = "";
+  deepSeekKeyStatus.textContent = "資料助理已停用。";
+});
+
+settingsModal.addEventListener("close", () => { deepSeekKeyInput.value = ""; });
 
 /** Tool definitions for the currently-enabled (and usable) tools. */
 function activeToolDefs() {
@@ -1151,19 +1195,20 @@ function outdoorToolSummary(name, data) {
 
 /** @param {string} name @param {Record<string, unknown>} args */
 async function runOutdoorTool(name, args) {
+  // @ts-expect-error This versioned module is served from the browser's static root.
+  const {resolveRunDistance, showRunRoute} = await import('/runAssist.mjs?v=run-route-v3');
+  const appWindow = /** @type {Window & { fitnessLastIntentText?: string; fitnessRunPaceMinPerKm?: number }} */ (window);
+  const distance = name === 'plan_running_route'
+    ? resolveRunDistance(appWindow.fitnessLastIntentText, appWindow.fitnessRunPaceMinPerKm) : null;
+  if (name === 'plan_running_route' && distance === null) {
+    throw new Error("請先提供明確公里數；若只提供時間，先詢問使用者每公里配速，不要代為假設。");
+  }
   const location = await currentBrowserLocation();
   let path = "";
   let body = /** @type {Record<string, unknown>} */ ({ lat: location.lat, lon: location.lon });
   if (name === "get_current_weather") path = "/api/v1/weather/current";
   else if (name === "find_nearby_facilities") path = "/api/v1/facilities/nearby";
   else {
-    const distance = Number(args.distance_km);
-    const appWindow = /** @type {Window & { fitnessLastIntentText?: string }} */ (window);
-    const explicitDistance = [...String(appWindow.fitnessLastIntentText || "").matchAll(/(\d+(?:\.\d+)?)\s*(?:km|公里|k\b)/giu)]
-      .some((match) => Math.abs(Number(match[1]) - distance) < 0.01);
-    if (!Number.isFinite(distance) || distance < 0.5 || distance > 21.1 || !explicitDistance) {
-      throw new Error("請先詢問使用者明確的目標距離（0.5–21.1 公里），不要代為假設。");
-    }
     path = "/api/v1/coach/run-plans/preview";
     body = { ...body, distance_km: distance };
     if (typeof args.departure_at === "string") body.departure_at = args.departure_at;
@@ -1177,7 +1222,8 @@ async function runOutdoorTool(name, args) {
   const envelope = await response.json().catch(() => null);
   if (!response.ok) throw new Error(envelope?.error?.message || envelope?.detail || `HTTP ${response.status}`);
   const data = envelope?.data ?? envelope;
-  window.dispatchEvent(new CustomEvent("fitness-domain-result", {
+  if (name === 'plan_running_route') showRunRoute(data);
+  else window.dispatchEvent(new CustomEvent("fitness-domain-result", {
     detail: { view: "outdoors", kind: name, data },
   }));
   return JSON.stringify(outdoorToolSummary(name, data));
@@ -1321,14 +1367,16 @@ async function fetchConfig() {
     // Config unavailable: do not fall back to a user-supplied S2S URL.
   }
   if (DEBUG) console.debug(`[ui] config: allowDirect=${allowDirect} lbMode=${lbMode}`);
-  // Login chip + remaining-budget (no-op / hidden when the limiter is off).
+  // Usage chip + remaining-budget (no-op / hidden when the limiter is off).
   void account.refresh();
   syncToolsUi();
   syncConnectionUi();
 }
 
+window.addEventListener("avatar-access-changed", () => { void fetchConfig(); });
+
 /**
- * Resolve the authenticated server-side realtime path; never use a user URL.
+ * Resolve the same-origin server-side realtime path; never use a user URL.
  * @returns {{ sessionUrl: string } | { directUrl: string }}
  */
 function connectionTarget() {

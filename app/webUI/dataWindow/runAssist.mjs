@@ -9,21 +9,163 @@ export function distanceMeters(a, b) {
   return 2 * EARTH_M * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))));
 }
 
+// Keep conversation and realtime tools on the same explicit-distance contract.
 export function parseRunDistance(text) {
-  const match = String(text || '').match(/(\d+(?:\.\d+)?|[零一二兩两三四五六七八九十]+(?:點[零一二三四五六七八九])?|半)\s*(?:公里|千米|km\b)/iu);
-  if (!match) return null;
-  const part = match[1];
-  if (/^\d/u.test(part)) return Number(part);
-  if (part === '半') return 0.5;
-  const digits = {零: 0, 一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9};
-  const [integer, fraction] = part.split('點');
+  let target = String(text || '').normalize('NFKC').trim();
+  const corrections = [...target.matchAll(/改成|改為|改为|更正為|更正为|換成|换成|changed?\s+to/giu)];
+  if (corrections.length) {
+    const last = corrections.at(-1);
+    target = target.slice(last.index + last[0].length);
+  }
+  // Reject alternatives/ranges even when only the final number carries a unit.
+  if (/[\d零〇一二兩两三四五六七八九十半](?:\s*(?:公里|千米|km))?\s*(?:或(?:是)?|到|至|~|～|–|—|-|、|\bor\b|\band\b|\bto\b)\s*[+\-−]?[\d零〇一二兩两三四五六七八九十半]/iu.test(target)) return null;
+  const paceMatches = runPaceMatches(target);
+  const matches = [...target.matchAll(/(?<![\dA-Za-z.,+\-−])([+\-−]?(?:[\d.]+|[零〇一二兩两三四五六七八九十百千點点半]+))\s*(?:公里|千米|km\b)/giu)].filter(match => !paceMatches.some(pace => match.index >= pace.index && match.index < pace.index + pace[0].length));
+  if (matches.length !== 1) return null;
+  const part = matches[0][1];
+  const digits = {零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9};
   let value;
-  if (integer.includes('十')) {
+  if (/^\d+(?:\.\d+)?$/u.test(part)) value = Number(part);
+  else if (part === '半') value = 0.5;
+  else {
+    const [integer, fraction, extra] = part.split(/[點点]/u);
+    if (extra !== undefined || (fraction !== undefined && !/^[零〇一二三四五六七八九]+$/u.test(fraction))) return null;
+    if (/^[一二兩两三四五六七八九]?十[一二三四五六七八九]?$/u.test(integer)) {
+      const [tens, ones] = integer.split('十');
+      value = (tens ? digits[tens] : 1) * 10 + (ones ? digits[ones] : 0);
+    } else value = digits[integer];
+    if (fraction) value += Number('0.' + [...fraction].map(digit => digits[digit]).join(''));
+  }
+  return Number.isFinite(value) && value >= 0.5 && value <= 21.1 ? value : null;
+}
+
+function parseRunNumber(part) {
+  if (/^[0-9]+(?:[.][0-9]+)?$/u.test(part)) return Number(part);
+  if (part === '半') return 0.5;
+  const digits = {零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9};
+  const [integer, fraction, extra] = part.split(/[點点]/u);
+  if (extra !== undefined || (fraction !== undefined && !/^[零〇一二三四五六七八九]+$/u.test(fraction))) return null;
+  let value = digits[integer];
+  if (/^[一二兩两三四五六七八九]?十[一二兩两三四五六七八九]?$/u.test(integer)) {
     const [tens, ones] = integer.split('十');
     value = (tens ? digits[tens] : 1) * 10 + (ones ? digits[ones] : 0);
-  } else value = digits[integer];
-  if (fraction) value += (digits[fraction] ?? NaN) / 10;
+  }
+  if (fraction) value += Number('0.' + [...fraction].map(digit => digits[digit]).join(''));
   return Number.isFinite(value) ? value : null;
+}
+
+export function parseRunDuration(text) {
+  const value = String(text || '').normalize('NFKC').trim();
+  const paceMatches = runPaceMatches(value);
+  if (/半[ \t]*(?:小時|小时)/u.test(value)) return 30;
+  if (/[0-9零〇一二兩两三四五六七八九十點点半]+[ \t]*(?:或|到|至|~|～|–|—|-)[ \t]*[0-9零〇一二兩两三四五六七八九十點点半]+[ \t]*(?:分鐘|分钟|mins?|minutes?)/iu.test(value)) return null;
+  const matches = [...value.matchAll(/(?<![0-9A-Za-z.,+\-−])([+\-−]?(?:[0-9]+(?:[.][0-9]+)?|[零〇一二兩两三四五六七八九十點点半]+))[ \t]*(分鐘|分钟|mins?|minutes?)(?![A-Za-z])/giu)]
+    .filter(match => {
+      if (paceMatches.some(pace => match.index >= pace.index && match.index < pace.index + pace[0].length)) return false;
+      const before = value.slice(0, match.index);
+      const after = value.slice(match.index + match[0].length);
+      return !/^[ \t]*(?:\/|每)[ \t]*(?:公里|千米|km)/iu.test(after)
+        && !/(?:每|per)[ \t]*(?:公里|千米|km)[ \t]*$/iu.test(before);
+    });
+  if (matches.length !== 1) return null;
+  const duration = parseRunNumber(matches[0][1]);
+  return duration !== null && duration > 0 && duration <= 720 ? duration : null;
+}
+
+// Retain match positions so pace units cannot also become distance or duration.
+function runPaceMatches(value) {
+  const number = '[+−-]?(?:[0-9]+(?:[.][0-9]+)?|[零〇一二兩两三四五六七八九十點点半]+)';
+  const amount = `(${number})[ \\t]*(?:分鐘|分钟|分)(?:[ \\t]*(${number})[ \\t]*秒)?`;
+  const km = '(?:公里|千米|km)(?![A-Za-z])';
+  const patterns = [
+    new RegExp(`(?<![0-9A-Za-z.:+−-])(?<![0-9],)${amount}[ \\t]*(?:/|每)[ \\t]*${km}`, 'giu'),
+    new RegExp(`(?:每|/)[ \\t]*${km}[ \\t]*(?:大約|約)?[ \\t]*${amount}`, 'giu'),
+    new RegExp(`(?<![0-9A-Za-z.:+−-])(?<![0-9],)([0-9]+):([0-9]+)[ \\t]*(?:/|每)[ \\t]*${km}`, 'giu'),
+  ];
+  return patterns.flatMap(pattern => [...value.matchAll(pattern)]).sort((a, b) => a.index - b.index);
+}
+
+export function parseRunPace(text, allowBare = false) {
+  let value = String(text || '').normalize('NFKC').trim();
+  const corrections = [...value.matchAll(/改成|改為|改为|更正為|更正为|換成|换成|changed?\s+to/giu)];
+  if (corrections.length) {
+    const last = corrections.at(-1);
+    value = value.slice(last.index + last[0].length).trim();
+  }
+  const matches = runPaceMatches(value);
+  if (matches.length > 1) return null;
+  let pace = null;
+  if (matches.length === 1) {
+    const minutes = parseRunNumber(matches[0][1]);
+    const seconds = matches[0][2] === undefined ? 0 : parseRunNumber(matches[0][2]);
+    if (minutes === null || seconds === null || seconds < 0 || seconds >= 60) return null;
+    pace = minutes + seconds / 60;
+  } else if (allowBare) {
+    const bare = /^(?:配速[ \t]*)?([0-9]+(?:[.][0-9]+)?|[零〇一二兩两三四五六七八九十點点半]+)[ \t]*(?:分鐘|分钟|分|mins?)?[。.!！]?$/iu.exec(value);
+    if (bare) pace = parseRunNumber(bare[1]);
+  }
+  return pace !== null && pace > 0 && pace <= 30 ? pace : null;
+}
+
+export function runDistanceForDuration(durationMinutes, paceMinutesPerKm) {
+  if (!Number.isFinite(durationMinutes) || !Number.isFinite(paceMinutesPerKm)
+      || durationMinutes <= 0 || paceMinutesPerKm <= 0) return null;
+  const distance = Math.round((durationMinutes / paceMinutesPerKm) * 100) / 100;
+  return distance >= 0.5 && distance <= 21.1 ? distance : null;
+}
+
+export function resolveRunDistance(text, paceMinutesPerKm = null) {
+  const distance = parseRunDistance(text);
+  if (distance !== null) return distance;
+  const duration = parseRunDuration(text);
+  const hasPaceUnits = /(?:每|\/)[ \t]*(?:公里|千米|km)|配速/iu.test(String(text || '').normalize('NFKC'));
+  const pace = parseRunPace(text) ?? (hasPaceUnits ? null : paceMinutesPerKm);
+  return duration !== null && pace !== null ? runDistanceForDuration(duration, pace) : null;
+}
+
+export function isRunRouteRequest(text, continuing = false) {
+  const value = String(text || '').trim();
+  if (/(?:不要|不想|不用|取消|別|别).{0,8}(?:跑|路線|路线)|\b(?:cancel|don't|do not)\b/iu.test(value)) return false;
+  const running = /跑|慢跑|\brun(?:ning)?\b|\bjog(?:ging)?\b/iu.test(value);
+  if (running && /路線|路线|規劃|规划|沿路|沿途|\broute\b/iu.test(value)) return true;
+  const followUp = /^(?:(?:改成|改為|改为|更正為|更正为|換成|换成|我想(?:要)?|我要|我打算|我就|我|那就|好|嗯|跑)[ \t]*[，,、]?[ \t]*)*(?:跑[ \t]*)?[\-+−0-9.零〇一二兩两三四五六七八九十百千點点半:： \t]+(?:公里|千米|km|分鐘|分钟|min(?:utes?)?)(?:[。.!！]|吧)?$/iu.test(value);
+  return continuing && followUp;
+}
+
+let routeRevision = 0;
+export function showRunRoute(route, isCurrent = () => true) {
+  if (!isCurrent() || !route || route.error) return;
+  const revision = ++routeRevision;
+  window.dispatchEvent(new CustomEvent('fitness-data-agent-view', {detail: {view: 'outdoors'}}));
+  window.dispatchEvent(new CustomEvent('fitness-domain-result', {
+    detail: {view: 'outdoors', kind: 'plan_running_route', data: route},
+  }));
+  if (route.facilities) window.dispatchEvent(new CustomEvent('fitness-domain-result', {
+    detail: {view: 'outdoors', kind: 'find_nearby_facilities', data: route.facilities, append: true},
+  }));
+  const map = document.getElementById('fitness-map-frame');
+  const post = () => {
+    if (revision !== routeRevision || !isCurrent()) return;
+    try { map?.contentWindow?.postMessage({type: 'fitness-run-route', route}, window.location.origin); }
+    catch { /* Retry after the frame becomes available. */ }
+  };
+  map?.addEventListener('load', post, {once: true});
+  post();
+  setTimeout(post, 300);
+  setTimeout(post, 1000);
+}
+
+export function revealRunRoute() {
+  if (!window.matchMedia('(max-width: 700px)').matches) return;
+  // Wait for the route summary and appended facilities to finish laying out.
+  window.requestAnimationFrame(() => {
+    const panel = document.getElementById('fitness-panel');
+    const map = document.getElementById('fitness-map-frame');
+    if (!panel?.open || !map?.getClientRects().length) return;
+    const heading = panel.querySelector('summary');
+    panel.scrollTop += map.getBoundingClientRect().top - panel.getBoundingClientRect().top
+      - (heading?.getBoundingClientRect().height || 0) - 8;
+  });
 }
 
 export function createRunTracker({geolocation, onUpdate, setIntervalFn = setInterval, clearIntervalFn = clearInterval, now = Date.now}) {
@@ -80,6 +222,11 @@ export function createRunTracker({geolocation, onUpdate, setIntervalFn = setInte
 }
 
 if (typeof document !== 'undefined') {
+  window.addEventListener('fitness-domain-result', (event) => {
+    if (event.detail?.view === 'outdoors' && event.detail.kind === 'plan_running_route' && event.detail.data && !event.detail.error) {
+      revealRunRoute();
+    }
+  });
   const $ = (id) => document.getElementById(id);
   const section = $('run-assist');
   if (section) {
@@ -114,6 +261,8 @@ if (typeof document !== 'undefined') {
     map.addEventListener('load', () => { if (selected) tellMap({type: 'fitness-run-destination', place: selected}); });
     window.addEventListener('fitness-conversation-text', (event) => {
       const text = String(event.detail?.text || '');
+      const routeContext = /** @type {Window & {fitnessRunRouteContext?: boolean}} */ (window).fitnessRunRouteContext;
+      if (isRunRouteRequest(text) || (routeContext && isRunRouteRequest(text, true))) return;
       if (/(?:不要|不想|不用|不去|別|先不).{0,5}(?:跑步|慢跑|跑)/u.test(text)) return;
       const intent = /慢跑|跑步|出門跑|出门跑|去跑|跑\s*(?:\d|[一二兩两三四五六七八九十半])/u.test(text);
       const km = parseRunDistance(text);

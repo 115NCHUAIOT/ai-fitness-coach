@@ -6,7 +6,7 @@
     <title>AI Fitness Coach · 運動教練</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/styles/style.css?v=context-panels-v1" />
-    <link rel="stylesheet" href="/styles/fitnessPanel.css?v=portrait-controls-under-avatar-v5" />
+    <link rel="stylesheet" href="/styles/fitnessPanel.css?v=mobile-map-sticky-summary-v6" />
     <link rel="stylesheet" href="/vendor/katex/katex.min.css" />
     <script defer src="/vendor/katex/katex.min.js"></script>
   </head>
@@ -17,9 +17,9 @@
     bootstrap script at the end of main.js strips the class after one rAF.
   -->
   <body class="booting avatar-locked">
-    <script src="/fitnessPanel.js" defer></script>
+    <script src="/fitnessPanel.js?v=route-facilities-v2" defer></script>
     <script src="/outdoorResult.js" defer></script>
-    <script type="module" src="/runAssist.mjs"></script>
+    <script type="module" src="/runAssist.mjs?v=run-route-v3"></script>
     <div id="app">
       <header class="topbar">
         <div class="brand">
@@ -83,7 +83,7 @@
             <section id="fitness-view-outdoors" class="fitness-view" data-panel-view="outdoors" role="tabpanel" aria-label="地圖與戶外資料">
               <p>定位需由你授權；查天氣／路線時，座標會送往地圖頁標示的資料服務。</p>
               <div class="fitness-panel-actions">
-                <a id="fitness-map-open" href="/map.html" target="_blank" rel="noopener">在新視窗開啟完整地圖</a>
+                <a id="fitness-map-open" href="/map.html?route-facilities-v2#map" target="_blank" rel="noopener">在新視窗開啟完整地圖</a>
               </div>
               <button type="button" id="run-assist-open">天氣好，出門跑步</button>
               <section id="run-assist" class="run-assist" aria-label="跑步目的地與定位" hidden>
@@ -102,7 +102,7 @@
             </section>
             <section id="fitness-view-activity" class="fitness-view" data-panel-view="activity" role="tabpanel" aria-label="活動與 GPS 距離" hidden>
               <p>GPS 距離由地圖頁的實際定位記錄；步數資料源尚未連接，這裡不會用距離推算步數。</p>
-              <a href="/map.html#gps-distance" target="_blank" rel="noopener">在新視窗開啟 GPS 距離</a>
+              <a href="/map.html?route-facilities-v2#gps-distance" target="_blank" rel="noopener">在新視窗開啟 GPS 距離</a>
               <iframe id="fitness-activity-frame" title="GPS 實際距離記錄" loading="lazy" allow="geolocation"></iframe>
             </section>
             <section id="fitness-view-food" class="fitness-view" data-panel-view="food" role="tabpanel" aria-label="食物分析與飲食紀錄" hidden>
@@ -159,12 +159,9 @@
       <main class="stage">
         <section id="avatar-card" class="avatar-card" aria-label="數位人教練畫面">
           <details class="avatar-access" id="avatar-access">
-            <summary>人像即時互動 · Gmail</summary>
-            <form id="avatar-access-form">
-              <button type="submit">以郵件驗證碼登入</button>
-              <button type="button" id="avatar-access-clear" hidden>停用人像互動</button>
-              <p id="avatar-access-status" role="status" aria-live="polite">未啟用人像互動。</p>
-            </form>
+            <summary>人像即時互動</summary>
+            <p id="avatar-access-status" role="status" aria-live="polite">請輸入 email 確認人像白名單。</p>
+            <button id="avatar-access-change" class="avatar-access-change" type="button">輸入／更換 email</button>
           </details>
           <img
             id="avatar-image"
@@ -361,6 +358,22 @@
       </div>
     </dialog>
 
+    <dialog id="avatar-email-dialog" class="modal avatar-email-modal" aria-labelledby="avatar-email-title">
+      <form id="avatar-email-form" class="modal-content">
+        <header class="modal-header"><h2 id="avatar-email-title">確認人像白名單</h2></header>
+        <p>輸入 email 即可比對人像白名單；不需要密碼或驗證信。未列入白名單仍可使用語音，人像不會說話。email 只用於此次比對，不保存；這不是信箱驗證，知道白名單 email 的人可冒填。</p>
+        <label class="field" for="avatar-email-input">
+          <span>Email</span>
+          <input id="avatar-email-input" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required maxlength="254" />
+        </label>
+        <p id="avatar-email-result" role="status" aria-live="polite"></p>
+        <footer class="modal-footer">
+          <button id="avatar-email-skip" type="button" class="btn ghost">略過，只使用語音</button>
+          <button type="submit" class="btn primary">確認白名單</button>
+        </footer>
+      </form>
+    </dialog>
+
     <dialog id="settings-modal" class="modal" aria-labelledby="settings-title">
       <form method="dialog" class="modal-content">
         <header class="modal-header">
@@ -476,6 +489,16 @@
               <textarea id="instructions" rows="5" placeholder="You are a friendly voice assistant..."></textarea>
             </label>
 
+            <label class="field">
+              <span>DeepSeek API key</span>
+              <input id="deepseek-key-input" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" />
+              <small id="deepseek-key-status" role="status" aria-live="polite">資料助理停用。啟用後，key 與資料助理所需的對話文字／上下文由瀏覽器直接送到 DeepSeek；本機後端不接收或保存 key。key 只保存在頁面記憶體，重新載入需重新輸入。</small>
+            </label>
+            <div class="field-row">
+              <button id="deepseek-key-enable" type="button" class="btn ghost">啟用資料助理</button>
+              <button id="deepseek-key-clear" type="button" class="btn ghost">清除</button>
+            </div>
+
             <div class="field">
               <button id="restart-conversation" type="button" class="btn primary wide" disabled>
                 Restart conversation with these settings
@@ -554,7 +577,7 @@
 
     <script src="vendor/openai-realtime-agents.umd.js"></script>
     <script src="/src/features/avatar/avatarAccess.js"></script>
-    <script src="/src/features/dataAgent/dataAgent.js"></script>
-    <script type="module" src="/src/main.js?v=voice-prompts-v2"></script>
+    <script src="/src/features/dataAgent/dataAgent.js?v=route-distance-facilities-v2"></script>
+    <script type="module" src="/src/main.js?v=avatar-output-guard-v1"></script>
   </body>
 </html>

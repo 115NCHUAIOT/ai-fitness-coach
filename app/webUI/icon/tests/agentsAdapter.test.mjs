@@ -6,6 +6,97 @@ import * as realtime from "@openai/agents/realtime";
 import { S2sRealtimeClient } from "../src/features/realtime/client.js";
 import { waitFor } from "./helpers.mjs";
 
+test("avatar output guards mic feedback and delayed VAD until idle", async (t) => {
+  const previousSdk = globalThis.OpenAIAgentsRealtime;
+  globalThis.OpenAIAgentsRealtime = realtime;
+  t.after(() => { globalThis.OpenAIAgentsRealtime = previousSdk; });
+  t.mock.method(realtime.RealtimeSession.prototype, "connect", async () => {});
+  const client = new S2sRealtimeClient({
+    transport: "websocket", deferOutputAudio: true, directUrl: "ws://unused",
+    micStream: { getAudioTracks: () => [{}] },
+  });
+  t.mock.method(client, "_setupAudio", async () => {});
+  await client.connect();
+  const sent = [];
+  const recorded = [];
+  const playback = [];
+  const interruptions = [];
+  const turns = [];
+  const chunks = [];
+  t.mock.method(client._session, "sendAudio", (pcm) => sent.push(pcm));
+  client._userAudioRecorder.append = (pcm) => recorded.push(pcm);
+  client._playbackNode = { port: { postMessage: (message) => playback.push(message) } };
+  client._status = "connected";
+  client.addEventListener("audio-interrupted", () => interruptions.push(true));
+  client.addEventListener("user-turn-started", (event) => turns.push(event.detail.itemId));
+  client.addEventListener("output-audio-chunk", (event) => chunks.push(event.detail));
+  const pcm = new Int16Array([100, -100, 200, -200]).buffer;
+  client._onMicChunk(pcm);
+  assert.deepEqual(sent, [pcm]);
+
+  client._onAudio({ data: pcm, responseId: "answer" });
+  client._deferredChunkIndex.set("answer", 2);
+  const pending = client._deferredAudioByResponse.get("answer");
+  const status = client.status;
+  for (const state of ["preparing", "playing"]) {
+    client.setAvatarOutputActive(state === "preparing" || state === "playing");
+    client._onMicChunk(pcm);
+    client._onTransportEvent({ type: "input_audio_buffer.speech_started", item_id: "echo", audio_start_ms: 0 });
+    client._session.emit("audio_interrupted");
+    assert.deepEqual(sent, [pcm]);
+    assert.deepEqual(recorded, [pcm]);
+    assert.equal(client._deferredAudioByResponse.get("answer"), pending);
+    assert.equal(client._deferredChunkIndex.get("answer"), 2);
+    assert.equal(client._currentUserItemId, "");
+    assert.equal(client.status, status);
+    assert.deepEqual(playback, []);
+    assert.deepEqual(interruptions, []);
+    assert.deepEqual(turns, []);
+  }
+  client._onTransportEvent({ type: "response.done", response: { id: "answer", status: "completed" } });
+  assert.equal(chunks.length, 1);
+  assert.deepEqual(chunks[0].pcm, pcm);
+  assert.equal(chunks[0].chunkIndex, 2);
+  assert.equal(chunks[0].final, true);
+
+  client.setAvatarOutputActive(false);
+  client._onMicChunk(pcm);
+  assert.deepEqual(sent, [pcm, pcm]);
+  assert.deepEqual(recorded, [pcm, pcm]);
+  client._onAudio({ data: pcm, responseId: "next-answer" });
+  client._onTransportEvent({ type: "input_audio_buffer.speech_started", item_id: "user", audio_start_ms: 0 });
+  assert.equal(client._deferredAudioByResponse.size, 0);
+  assert.equal(client._deferredChunkIndex.size, 0);
+  assert.deepEqual(playback, [{ kind: "clear" }]);
+  assert.deepEqual(interruptions, [true]);
+  assert.deepEqual(turns, ["user"]);
+  assert.equal(client.status, "user-speaking");
+  client._session.emit("audio_interrupted");
+  assert.deepEqual(interruptions, [true, true]);
+});
+
+test("avatar guard does not affect input or barge-in outside deferred WebSocket mode", () => {
+  for (const options of [
+    { transport: "websocket", deferOutputAudio: false },
+    { transport: "webrtc", deferOutputAudio: true },
+  ]) {
+    const client = new S2sRealtimeClient(options);
+    const sent = [];
+    const events = [];
+    client._session = { sendAudio: (pcm) => sent.push(pcm) };
+    client._status = "connected";
+    client.addEventListener("audio-interrupted", () => events.push("interrupted"));
+    client.addEventListener("user-turn-started", () => events.push("user-turn"));
+    client.setAvatarOutputActive(true);
+    const pcm = new ArrayBuffer(8);
+    client._onMicChunk(pcm);
+    client._onTransportEvent({ type: "input_audio_buffer.speech_started", item_id: "user", audio_start_ms: 0 });
+    assert.deepEqual(sent, [pcm]);
+    assert.deepEqual(events, ["interrupted", "user-turn"]);
+    assert.equal(client.status, "user-speaking");
+  }
+});
+
 test("text-only audio setup plays responses without acquiring microphone input", async () => {
   const previous = { AudioWorkletNode: globalThis.AudioWorkletNode, document: globalThis.document, requestAnimationFrame: globalThis.requestAnimationFrame };
   const modules = [];

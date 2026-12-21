@@ -26,12 +26,13 @@ os.environ.update(
 )
 
 from backend.main import app
-from backend import auth
-from authFixtures import seed_auth_session, whitelist_file
+from tests.authFixtures import access_headers, access_verifier, whitelist_file
 
 _auth_tmp = tempfile.TemporaryDirectory()
-os.environ.update(AUTH_DB_PATH=_auth_tmp.name + '/auth.db', AUTH_WHITELIST_PATH=whitelist_file(_auth_tmp.name), AUTH_SECRET='t' * 32, GMAIL_USER='test@gmail.com', GMAIL_APP_PASSWORD='test', AUTH_COOKIE_SECURE='false', AUTH_PUBLIC_ORIGIN='')
-_auth_token = seed_auth_session('test@gmail.com')
+os.environ.update(AUTH_WHITELIST_PATH=whitelist_file(_auth_tmp.name), AUTH_PUBLIC_ORIGIN='', FOOD_DATABASE_PATH=_auth_tmp.name + '/food.db', NUTRITION_DB='sqlite', NUTRITION_SQLITE_PATH=_auth_tmp.name + '/nutrition.db', NUTRITION_LOCAL_SYNC_ENABLED='false')
+_access_fixture = access_verifier()
+_access_fixture.__enter__()
+_auth_headers = access_headers()
 
 
 def stub_network(page):
@@ -271,7 +272,7 @@ def check_browser(url):
             geolocation={"latitude": 24.1171, "longitude": 120.6741, "accuracy": 25},
             viewport={"width": 1440, "height": 1000},
         )
-        context.add_cookies([{'name': auth.COOKIE, 'value': _auth_token, 'url': url}])
+        context.set_extra_http_headers(_auth_headers)
         page = context.new_page()
         if os.getenv("LIVE_OUTDOORS") != "1":
             stub_network(page)

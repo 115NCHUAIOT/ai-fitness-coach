@@ -87,10 +87,10 @@ function setActiveView(intent) {
     tab.tabIndex = selected ? 0 : -1;
   }
   if (intent === "outdoors") {
-    frameUrl(mapFrame, "/map.html#map");
+    frameUrl(mapFrame, "/map.html?route-facilities-v2#map");
     panelStatus.textContent = "戶外地圖載入中；定位、天氣與路線狀態請看地圖內提示。";
   } else if (intent === "activity") {
-    frameUrl(activityFrame, "/map.html#gps-distance");
+    frameUrl(activityFrame, "/map.html?route-facilities-v2#gps-distance");
     panelStatus.textContent = "GPS 距離需由你在地圖內開始；此專案尚無步數感測器資料源。";
   } else if (intent === "food") {
     frameUrl(foodFrame, "/food/food.html");

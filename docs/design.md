@@ -1,5 +1,7 @@
 # AI Fitness Coach — 慢跑教練系統設計
 
+> **目前部署方向（2026-12-21）：** 以單一 `cyb.hackmad.net` Cloudflare Tunnel 直連本機 FastAPI；不使用 Pages、Cloudflare Access email PIN 或 D1。本文其餘舊 Access／Pages／D1 架構為歷史規劃，不是本次執行目標；現行流程以 `docs/plan.md` §5 為準。
+
 > **現況與順序：** 目前 food、nutrition、weather 仍是獨立應用。food 本機 SQLite 由 `config/.env.food.example` 的 `FOOD_DATABASE_PATH` 與 `DATA_DIR` 設定；nutrition 預設 `NUTRITION_DB=sqlite`，路徑由 `NUTRITION_SQLITE_PATH` 設定；weather 不需要資料庫。先完成本機 SQLite 開發、測試並通過本機驗收，之後才開始 Cloudflare D1 遷移／部署；不使用 PostgreSQL。以下整合架構、Gateway、目錄及部署步驟均為未來目標，不代表已實作。nutrition 獨立版現有 D1 REST 支援，不是此未來 Gateway；本機測試不使用 Gateway。
 
 ## 1. 專案概述
@@ -54,7 +56,7 @@ AI Fitness Coach 是以對話為入口的慢跑教練網站，整合個人偏好
 | 項目 | 決策 | 理由與取捨 |
 | --- | --- | --- |
 | 前端 | Vanilla JavaScript ES modules | 符合既有專案，拆分頁面、元件與 API client，避免拼接兩份完整 HTML |
-| 前後端入口 | Cloudflare Pages 提供靜態前端；FastAPI 在本機 GPU 主機常駐，Cloudflare Tunnel 提供獨立 API hostname 的 HTTPS／WSS | GPU 需在本機運行；前後端分離需設定明確 API base、精確 CORS／Origin 與 session cookie；本機驗收後的結構化資料部署目標為 Cloudflare D1，見第 4.4 節 |
+| 前後端入口 | Cloudflare Pages 提供靜態前端；FastAPI 在本機 GPU 主機常駐，Cloudflare Tunnel 提供獨立 API hostname 的 HTTPS／WSS | GPU 需在本機運行；Access JWT 提供身分、FastAPI 驗證指定 Pages Origin，瀏覽器 WSS 直連 API hostname；本機驗收後的結構化資料部署目標為 Cloudflare D1，見第 4.4 節 |
 | 傳輸 | REST 保存業務資料，WebSocket 傳送對話與語音事件 | 分開管理明確保存動作與即時串流；第一階段不加入 WebRTC |
 | Agent | 單一 FitnessCoachAgent，加上有型別的工具迴圈 | 文字與語音共用脈絡，數位人呈現同一份回答；不導入多 Agent 框架 |
 | 需求與用量控制 | 後端先做非 LLM 意圖篩選，再執行受限工作流程 | 無關請求以固定文字拒絕，不啟動 LLM／TTS／口型；所有模型呼叫共用預算 |
@@ -205,28 +207,28 @@ flowchart TB
 
 ### 4.4 Cloudflare Pages、本機 API、Tunnel 與未來 D1 部署
 
-本節為部署目標設計，並非現有整合或本機測試流程。現行本機 UI 仍由 FastAPI 同源提供；Pages 發布前須建立靜態輸出目錄，並完成 API base、跨來源認證與 WSS 設定。
+本節說明 Pages＋Tunnel 部署契約。`npm run build:pages --prefix app/webUI/icon` 產生 `dist/` 靜態輸出；建置成功不代表 Pages 已部署。HTTP API 經 Pages Function 代理到 Tunnel，瀏覽器 WSS 直接連 API hostname；正式公開仍須完成 Access app 與服務就緒驗收。
 
 Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite 檔。FastAPI 與 GPU 仍在本機主機；由 Cloudflare Worker 持有 D1 binding，提供受限的 D1 Gateway 給 FastAPI 呼叫。Cloudflare 官方建議外部應用透過 proxy Worker 存取 D1，而非將 D1 管理 REST API 當作逐筆應用查詢介面：<https://developers.cloudflare.com/d1/tutorials/build-an-api-to-access-d1/>。Cloudflare 亦支援 Python Worker 綁定 D1，但本系統保留本機 FastAPI/GPU，因此採窄範圍 Worker Gateway。
 
 | 項目 | 部署規則 |
 | --- | --- |
-| 前端 | Cloudflare Pages 發布由 `app/webUI/` 組成的靜態輸出；前端不含 D1 service secret、私有照片、API 機密或 GPU 權重。Pages build 輸出尚未建立 |
+| 前端 | Cloudflare Pages 發布由 `app/webUI/` 組成的靜態輸出；前端不含 D1 service secret、私有照片、API 機密或 GPU 權重。Pages 輸出由 repo-local build script 產生 |
 | 公開入口 | Pages 使用前端 hostname；獨立 API hostname 經 Cloudflare Tunnel 只指向 FastAPI 的本機位址；D1 Gateway 僅供 FastAPI 以 service auth 呼叫，不連到瀏覽器；avatar、LLM、TTS 不對外開放 |
-| Pages／API 分離 | 前端以明確 API base 呼叫 API hostname；FastAPI 僅允許指定 Pages Origin，設定 credentials、session cookie 與 WebSocket Origin 驗證。此跨來源串接尚未實作 |
+| Pages／API 分離 | Pages Function 只代理 `/api/*`、`/auth/*` 與 `/healthz`，轉送 Access JWT assertion 和原始 Pages Origin；Access 登入／登出由 Cloudflare edge 處理，不核發應用程式 session cookie |
 | FastAPI | 同一主機提供 REST／WebSocket；啟動時檢查設定、D1 Gateway 可用性與 schema 版本；migration 以明確步驟執行，不在啟動時覆蓋既有資料 |
 | D1 Gateway | Cloudflare Worker 綁定 D1；僅提供授權的業務操作，不開任意 SQL endpoint；強制 service auth、schema 驗證、參數化查詢與必要速率限制 |
 | D1 | 本機驗收後的目標部署以 D1 為正式資料庫；schema 以 D1 migrations 管理；驗證外鍵、batch／交易語義、配額及備份匯出；不使用 PostgreSQL |
 | Python repository | FastAPI 透過 `D1_GATEWAY_URL` 與服務認證呼叫 D1 Gateway；D1 binding/API key 不進瀏覽器；錯誤需有逾時與安全重試策略 |
 | 檔案與上傳 | 照片經 FastAPI 上傳至私有本機目錄，驗證 MIME／實際解碼大小與使用者所有權；D1 僅存 image_ref；讀取透過授權 API，不直接公開路徑 |
 | 背景作業 | 本機 worker 透過 D1 Gateway 使用 D1 job 表、租約與逾時；主機離線時本機推理工作暫停，重啟後依 D1 狀態恢復；照片清理按設定排程執行 |
-| WebSocket／語音 | 經 API hostname 的 WSS Tunnel；重新連線必須重新驗證 session 並載入已保存狀態，取消事件需停止音訊及口型佇列 |
+| WebSocket／語音 | 經 API hostname 的 WSS Tunnel；重新連線由 Cloudflare Access 與 FastAPI 重新驗證 JWT／Origin，取消事件需停止音訊及口型佇列 |
 | MCP | 本機以 stdio 啟動；主 API 驗證工具輸入，業務寫入仍由 repository／API 完成；MCP 不得任意執行 SQL |
-| GPU avatar | 獨立服務只綁 `127.0.0.1`；主 API 驗證 Gmail session 後才呼叫，未認證請求不得進入本機 GPU 推理 |
-| 認證與降級 | 目前本機主站所有主要 HTTP／WebSocket 路由均要求 Gmail 白名單 session；登入設定缺漏時 fail closed。未認證 DeepSeek／非 GPU 語音降級尚未實作，未來需與 GPU 路徑分開授權 |
+| GPU avatar | 獨立服務只綁 `127.0.0.1`；主 API 驗證 Cloudflare Access JWT，只有 `config/whiteList.txt` 內的 email 可呼叫口型／LiveTalking GPU 端點 |
+| 認證與降級 | Access 驗證的任何 email 可使用語音與一般 API；白名單只控制人像說話。Access JWT、email／audience／Origin 缺漏或無效時 fail closed；Food／Nutrition 依已驗證 email 隔離 |
 | 備份與還原 | 依 Cloudflare D1 支援方式匯出／備份 D1，並另行備份本機媒體；備份不放公開 web root、不入 Git；定期在隔離環境驗證還原 |
 
-此部署犧牲本機 GPU 主機關機時的 AI／API 可用性，但 D1 資料由 Cloudflare 持久化。正式對外前需驗證 Tunnel 權限、D1 Gateway 服務認證、TLS、Gmail 認證、外部掃描無法直連 GPU／D1 binding，以及本機主機重啟後 job 可從 D1 狀態恢復。
+此部署犧牲本機 GPU 主機關機時的 AI／API 可用性，但 D1 資料由 Cloudflare 持久化。正式對外前需驗證 Tunnel 權限、D1 Gateway 服務認證、TLS、Cloudflare Access JWT、白名單人像授權、外部掃描無法直連 GPU／D1 binding，以及本機主機重啟後 job 可從 D1 狀態恢復。
 
 ## 5. 前端頁面與互動
 
@@ -251,10 +253,10 @@ Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite �
 | --- | --- | --- |
 | 初次開啟 | 首屏顯示人像與聊天輸入；尚未對話前不以數據面板搶佔主視覺 | 預設顯示人像；對話框與數據視窗置於下方，可向下捲動 |
 | 第一輪對話後 | 人像保留在主視圖；旁側顯示地圖、運動／天氣、飲食與 Agent 資料面板 | 人像保留在上方；下方出現對話與數據視窗，提供可觸控導覽 |
-| Gmail 認證失敗／未登入 | 主站導向精簡登入頁；未認證 API／WebSocket 拒絕，不能呼叫本機 GPU | 同 PC；登入頁需可在手機輸入 Gmail 與驗證碼 |
-| Gmail 認證成功 | 啟用本機 GPU 人像待機、說話口型與動作 | 同 PC；提供明顯的停止與插話操作 |
+| Access 身分無效／未登入 | Cloudflare Access 驗證未通過時，API／WebSocket 拒絕；不能呼叫本機 GPU | 同 PC；Access 郵件 PIN 頁需能在手機完成 |
+| Access 身分有效 | 所有已驗證 email 可使用語音；僅白名單 email 啟用人像口型／即時動作 | 非白名單仍有語音回覆，人像保持不說話 |
 
-登入後的 PC 與 Mobile 介面均需提供文字輸入、麥克風語音輸入及語音輸出。未認證使用者目前只能進入登入流程；未認證 DeepSeek／非 GPU 語音降級是後續能力，尚未實作，不得因此開放本機 GPU 服務。
+通過 Cloudflare Access 的 PC 與 Mobile 介面均提供文字輸入、麥克風語音輸入及語音輸出。白名單只控制人像說話；不在白名單的已驗證使用者仍有語音回覆。本機 GPU 與所有個人資料 API 仍須有效 Access JWT，Food／Nutrition 依 email 隔離。
 
 ```text
 首頁（PC／Mobile）
@@ -542,17 +544,13 @@ REST 由 FastAPI／Pydantic 產生 OpenAPI；WebSocket 與工具事件使用 JSO
 
 ### 8.1 瀏覽器 REST API
 
-下列表格省略共同前綴 `/api/v1`；健康檢查、Avatar 與內部作業入口另列完整路徑。
+下列表格省略共同前綴 `/api/v1`；健康檢查、Avatar 與內部作業入口另列完整路徑。瀏覽器身分由 Cloudflare Access 郵件 PIN 驗證；FastAPI 驗證 `Cf-Access-Jwt-Assertion`，Access 登入頁與 logout 由 Cloudflare 在邊緣處理。
 
 **帳號與首頁**
 
 | 方法與路徑 | 用途 |
 | --- | --- |
-| `GET /login` | 顯示精簡 Gmail 驗證碼登入頁 |
-| `POST /auth/request-code` | 僅對精確白名單 Gmail 寄送 8 位數限時碼 |
-| `POST /auth/verify` | 驗證並原子消耗一次性驗證碼，核發 session cookie |
-| `GET /auth/status` | 回報目前本機 session 是否有效 |
-| `POST /auth/logout` | 使目前 session 失效 |
+| `GET /auth/status` | 回報 Access JWT 身分是否有效，以及該 email 是否可使用人像說話 |
 | `GET /me` | 目前身分 |
 | `GET /profile` | 偏好、過敏原與時區 |
 | `PATCH /profile` | 更新自己的偏好 |
@@ -659,14 +657,14 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 
 - `ScopeGuard.evaluate(input, task_state, auth_context)` 回傳允許的 TaskSpec、固定拒絕或補充提問；所有文字與 STT 結果都經此入口。
 - `FitnessCoachAgent.run(task_spec, conversation_context, budget)` 作為主後端 Python 模組，輸出統一事件；不另公開原專案 `/ws` 或 `/v1/realtime`。
-- `ToolGateway.execute(tool_name, arguments, auth_context, task_spec)` 驗證工具 allowlist、使用者範圍、schema 與預算；auth_context 由後端 session 建立，不能由模型指定。
+- `ToolGateway.execute(tool_name, arguments, auth_context, task_spec)` 驗證工具 allowlist、使用者範圍、schema 與預算；auth_context 由 FastAPI 已驗證的 Access email 建立，不能由模型指定。
 - 同一程序直接呼叫共用 service，不為 Agent 增設一套公開 internal tools HTTP API。契約在主倉管理，變更由對應模組負責人 review。
 - MCP client 管理初始化、逾時與關閉；營養查詢套用已驗證的使用者範圍，不能卡死整個 WS。
 - 口型若以獨立程序執行，由 avatar adapter 驗證服務身分及存取範圍，不讓瀏覽器直接呼叫內部端點。
 
 ### 8.3 WebSocket 事件
 
-瀏覽器連 `WS /ws/coach?conversation_id=...`，正式網站經 Tunnel 使用 WSS；登入依 cookie 驗證，握手時檢查 Origin 與 conversation 所有權。首次連線交換契約版本與能力；同一 conversation 限制一個活躍回合，由 D1 lease 在 FastAPI／worker 間協調，狀態可跨本機程序重啟保存。
+瀏覽器連 `WS /ws/coach?conversation_id=...`，正式網站經 Tunnel 使用 WSS；Cloudflare Access assertion 驗證身份，握手時檢查 Origin 與 conversation 所有權。首次連線交換契約版本與能力；同一 conversation 限制一個活躍回合，由 D1 lease 在 FastAPI／worker 間協調，狀態可跨本機程序重啟保存。
 
 連線可能因網路或主機服務重啟中斷；`session.ready` 提供 session 與連線能力。重連重新驗證並載入已保存狀態，`seq` 重新計數；非預期中斷標記 interrupted，不自動重送輸入、重播音訊或重做保存。
 
@@ -744,30 +742,30 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 
 | 欄位／資料項目 | 說明 |
 | --- | --- |
-| `user_id` | 後續業務資料的使用者識別；目前驗證身分為 Gmail 白名單地址 |
-| `email` | Gmail 身分；本機登入使用一次性驗證碼，不儲存 Gmail 密碼 |
+| `user_id` | 後續業務資料的使用者識別；取自已驗證的 Cloudflare Access email |
+| `email` | Cloudflare Access JWT 簽章驗證後的 email；只作身分與資料隔離，不保存郵件密碼 |
 
-#### `auth_codes`（本機 SQLite）
+#### `auth_codes`（legacy；現行 Access 認證不使用）
 
 | 欄位／資料項目 | 說明 |
 | --- | --- |
-| `email` | 白名單 Gmail 地址 |
-| `code_hash` | 以 `AUTH_SECRET` HMAC 的驗證碼，不存明文 |
+| `email` | 舊版白名單地址欄位；現行 Access 身分不寫入此表 |
+| `code_hash` | 舊版一次性驗證碼 HMAC；現行 Access 認證不使用 |
 | `expires_at`／`attempts` | 到期時間及錯誤嘗試次數 |
 
-#### `auth_sessions`
+#### `auth_sessions`（legacy；現行 Access 認證不使用）
 
 | 欄位／資料項目 | 說明 |
 | --- | --- |
 | `session_hash` | 隨機 session token 的 HMAC，不存明文 token |
-| `email` | 已驗證的 Gmail 身分 |
+| `email` | 舊版應用程式 session 身分；現行 Access 認證不使用 |
 | `expires_at` | session 到期時間 |
 
-#### `auth_rate_events`（本機 SQLite）
+#### `auth_rate_events`（legacy；現行 Access 認證不使用）
 
 | 欄位／資料項目 | 說明 |
 | --- | --- |
-| `bucket` | 以 HMAC 雜湊的 Gmail／來源 IP 限流 bucket |
+| `bucket` | 舊版驗證碼限流 bucket；現行 Access 認證不使用 |
 | `occurred_at` | 驗證碼要求時間；過期事件在下次請求時清理 |
 
 #### `profiles`
@@ -1238,8 +1236,7 @@ Agent 工具與語音 runtime 的共用契約由允柔與 Shaun 共同 review。
 | 資料與登入 | `D1_GATEWAY_SECRET` | FastAPI 到 D1 Gateway 的服務認證；只存後端，不注入前端 |
 | 資料與登入 | `DATA_DIR` | 本機私有照片與暫存目錄；不包含正式資料庫，不能是公開 web root |
 | 背景作業 | `JOBS_TRIGGER_SECRET` | 僅有外部受信排程入口時使用；本機 worker 不需要公開此機密 |
-| 資料與登入 | `SESSION_SECRET` | 未來業務 session 簽章機密；目前本機 Gmail 認證使用 `AUTH_SECRET` |
-| 資料與登入 | `AUTH_SECRET` | 至少 32 字元的隨機值；驗證碼與 session 雜湊的 HMAC 機密 |
+| 資料與登入 | `SESSION_SECRET` | 未來若新增應用程式業務 session 才使用；目前 Access 身分由 JWT 驗證，不核發本機 session |
 | LLM | `LLM_PROVIDER` | 依第 3.1 節選定的供應者 |
 | LLM | `LLM_MODEL` | 依第 3.1 節選定的模型 |
 | LLM | `GEMINI_API_KEY` | 後端 LLM／vision 共用的 key |
@@ -1271,12 +1268,11 @@ Agent 工具與語音 runtime 的共用契約由允柔與 Shaun 共同 review。
 | 儲存 | `STORAGE_BACKEND` | 固定為本機私有檔案儲存 |
 | 儲存 | `LOCAL_STORAGE_DIR` | 主機持久化資料目錄下的私有媒體路徑 |
 | 儲存 | `IMAGE_RETENTION_DAYS` | 照片保存期限 |
-| 認證 | `AUTH_EMAIL_WHITELIST` | 精確比對的 `@gmail.com` 本機登入白名單；空值時 fail closed |
-| 認證 | `GMAIL_USER`／`GMAIL_APP_PASSWORD` | Gmail 限時驗證碼寄送 |
-| 認證 | `AUTH_CODE_TTL_SECONDS`／`AUTH_SESSION_TTL_HOURS` | 驗證碼與 session 期限；預設 600 秒／24 小時 |
-| 認證 | `AUTH_COOKIE_SECURE` | Secure cookie 開關；公開 HTTPS 預設啟用 |
-| 認證 | `AUTH_PUBLIC_ORIGIN` | TLS 於反向代理終止時，用於 CSRF／WebSocket Origin 比對的公開 origin |
-| 認證 | `AUTH_DB_PATH` | 本機認證 SQLite 路徑；空值使用 `app/data/auth.db` |
+| 認證 | `CF_ACCESS_TEAM_DOMAIN` | Cloudflare Access team issuer 與公鑰來源；私有部署設定 |
+| 認證 | `CF_ACCESS_AUDIENCES` | 允許的 Access application audience tag；逗號分隔，私有部署設定 |
+| 認證 | `AUTH_PUBLIC_ORIGIN` | TLS 於反向代理終止時，用於 CSRF／WebSocket Origin 比對的 Pages 公開 origin |
+| 認證 | `config/whiteList.txt` | 精確比對的人像說話／口型白名單；不限制已驗證使用者的語音回覆 |
+| 認證 | `PUBLIC_REALTIME_URL` | 瀏覽器直連的 WSS hostname；上游 S2S 位址不公開 |
 | 模型 | `DEEPSEEK_API_KEY` | 後續未認證文字 fallback；目前主站需先登入 |
 | 本機模型 | `LOCAL_LLM_BASE_URL` | 認證後本機 LLM 的內部端點 |
 | 本機模型 | `AVATAR_SERVICE_URL` | 本機 avatar GPU 服務，預設 loopback |
@@ -1293,7 +1289,7 @@ avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定
 5. 開發使用 `config/.env`；伺服器機密不得注入前端產物或記錄到日誌；本機 SQLite 驗收後，D1 遷移驗證可使用 Wrangler local mode。
 6. 用 D1 migration 工具更新 schema；正式 migration 前先備份／匯出 D1，不在 FastAPI 啟動時任意改 schema。
 7. 啟動 FastAPI、本機 worker 與 loopback avatar service，驗證 health、D1 Gateway 讀寫、MCP 初始化及認證狀態。
-8. 設定 Cloudflare Tunnel 只指向 FastAPI；驗證公開 HTTPS／WSS 流程、Gmail 認證、未認證不觸碰 GPU，並測試主機重啟後從 D1 恢復。
+8. 設定 Cloudflare Tunnel 只指向 FastAPI；驗證 Access JWT／Origin、任意已驗證 email 的語音與 WSS、白名單才可呼叫人像口型，以及主機重啟後從 D1 恢復。
 
 啟動、停止、預熱、健康檢查與清理命令一併維護於 README。
 
@@ -1310,7 +1306,7 @@ avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定
 | 情境 | 通過條件 |
 | --- | --- |
 | 首頁與聊天操作 | PC 初始顯示人像、首輪對話後顯示數據面板；Mobile 初始顯示人像；空白不能送出，中文組字不誤送 |
-| Gmail 認證失敗 | 人像清楚顯示認證失敗並保持靜止；Mobile 自動移至下方對話／數據區並語音說明；PC／Mobile 對話框均支援文字及語音輸入、語音輸出 |
+| Access 身分無效或未登入 | Access 阻擋進入；origin API／WebSocket 無有效 JWT 時拒絕，不能呼叫本機 GPU |
 | 最少操作與恢復 | 已有資料時選時間、確認開始即可；開始失敗可重試，重整可恢復既有 active／paused run |
 | 文字詢問今天如何跑 | 有可追蹤的天氣／路線等工具呼叫、來源、時間、可採用計畫，不只泛用聊天 |
 | 地點與路線 | 允許定位或手動選區；支援範圍內顯示真實已核對路線，範圍外明確提示 |
@@ -1384,12 +1380,12 @@ avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定
 | 整合與慢跑業務負責人 | M0 前指定主入口、共用契約及 run 模組 owner |
 | 期末日期與工時 | 依截止日與組員工時安排 M0–M4 |
 | 照片保存期限 | M3 前確認期限與刪除規則，初始建議 7 天 |
-| D1 與本機部署驗證 | 本機驗收後驗證 D1 Gateway/binding、schema migration、備份還原、Tunnel、WSS、本機 worker、Gmail 驗證與 GPU 私有綁定 |
+| D1 與本機部署驗證 | 本機驗收後驗證 D1 Gateway/binding、schema migration、備份還原、Tunnel、WSS、本機 worker、Access JWT／白名單人像授權與 GPU 私有綁定 |
 | 第二階段感測來源 | GPS 作位置來源；步數與姿態另選感測方式及驗收條件 |
 
-本機主站使用精確 Gmail 白名單與 8 位數一次性驗證碼：私下在 `config/.env` 填寫 `AUTH_EMAIL_WHITELIST`、至少 32 字元隨機 `AUTH_SECRET`、`GMAIL_USER` 與 Gmail 應用程式密碼 `GMAIL_APP_PASSWORD`，不得提交實際值。預設驗證碼有效 10 分鐘、session 有效 24 小時，可由 `AUTH_CODE_TTL_SECONDS`／`AUTH_SESSION_TTL_HOURS` 調整；email 與來源 IP 每小時最多要求 5 次。預設 SQLite 為 `app/data/auth.db`；loopback HTTP 開發才設定 `AUTH_COOKIE_SECURE=false`，TLS 代理環境需設定 `AUTH_PUBLIC_ORIGIN`。缺少必要設定時拒絕登入。
+本機主站使用 Cloudflare Access 郵件 PIN 驗證身分；在 owner-only 私有部署檔設定 `CF_ACCESS_TEAM_DOMAIN`、`CF_ACCESS_AUDIENCES`、`AUTH_PUBLIC_ORIGIN=https://demo.hackmad.net` 與 `PUBLIC_REALTIME_URL=wss://cyb.hackmad.net/v1/realtime`，實際 audience／team 值不得提交至 Git。Access JWT email 用於 API 身分與資料隔離；`config/whiteList.txt` 僅控制人像說話與口型，非白名單的已驗證使用者仍可使用語音回覆。無需 Gmail SMTP 或 Gmail 應用程式密碼；舊 auth SQLite migration 保留但現行流程不使用。
 
 
 ### 私有設定
 
-安裝程式僅在 `config/config.yaml` 不存在時複製 `config/config.yaml.example`；請在私有檔填入 Gmail 白名單、登入密鑰及 DeepSeek 金鑰。YAML 設定優先於環境變數；`install.py --check` 不會建立或修改檔案。語音辨識預設為中文（zh）。Edge TTS 預設關閉，啟用後會將文字傳送至 Microsoft 線上服務。ICON LIVE GPU 的端點與認證契約尚未提供，因此設定目前不會接線或呼叫。S2S 啟動腳本可用最後的命令列參數覆寫預設值，`WHISPER_COMPUTE` 可覆寫運算精度。
+安裝程式僅在 `config/config.yaml` 不存在時複製 `config/config.yaml.example`；請在私有設定中填入 Cloudflare Access team domain／audiences、對外 origin／WSS URL 及必要的 DeepSeek 金鑰，不得提交實際值。YAML 設定優先於環境變數；`install.py --check` 不會建立或修改檔案。語音辨識預設為中文（zh）。Edge TTS 預設關閉，啟用後會將文字傳送至 Microsoft 線上服務。ICON LIVE GPU 的端點與認證契約尚未提供，因此設定目前不會接線或呼叫。S2S 啟動腳本可用最後的命令列參數覆寫預設值，`WHISPER_COMPUTE` 可覆寫運算精度。

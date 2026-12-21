@@ -23,14 +23,11 @@ class PrivateConfigTests(unittest.TestCase):
     def test_mapping_and_authoritative_values(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'config.yaml'
-            path.write_text('auth:\n  email_whitelist: [person@gmail.com]\n  secret: synthetic\n  public_origin: https://demo.hackmad.net\n  cookie_domain: .demo.hackmad.net\nrealtime:\n  public_url: wss://api.demo.hackmad.net/v1/realtime\nmodel_api:\n  provider: deepseek\n  api_key: synthetic-key\nedge_tts:\n  enabled: false\nstt:\n  language: zh\nicon_live_gpu:\n  enabled: false\n  api_key: synthetic-icon-key\n', encoding='utf-8')
-            with patch.dict(os.environ, {'AUTH_SECRET': 'old'}, clear=True):
+            path.write_text('auth:\n  public_origin: https://cyb.hackmad.net\nrealtime:\n  public_url: wss://cyb.hackmad.net/v1/realtime\nmodel_api:\n  provider: deepseek\n  api_key: synthetic-key\nedge_tts:\n  enabled: false\nstt:\n  language: zh\nicon_live_gpu:\n  enabled: false\n  api_key: synthetic-icon-key\n', encoding='utf-8')
+            with patch.dict(os.environ, {}, clear=True):
                 apply_config(path)
-                self.assertEqual(os.environ['AUTH_SECRET'], 'synthetic')
-                self.assertEqual(os.environ['AUTH_EMAIL_WHITELIST'], 'person@gmail.com')
-                self.assertEqual(os.environ['AUTH_PUBLIC_ORIGIN'], 'https://demo.hackmad.net')
-                self.assertEqual(os.environ['AUTH_COOKIE_DOMAIN'], '.demo.hackmad.net')
-                self.assertEqual(os.environ['PUBLIC_REALTIME_URL'], 'wss://api.demo.hackmad.net/v1/realtime')
+                self.assertEqual(os.environ['AUTH_PUBLIC_ORIGIN'], 'https://cyb.hackmad.net')
+                self.assertEqual(os.environ['PUBLIC_REALTIME_URL'], 'wss://cyb.hackmad.net/v1/realtime')
                 self.assertEqual(os.environ['EDGE_TTS_ENABLED'], 'false')
                 self.assertEqual(os.environ['S2S_TTS_MODE'], 'qwen3')
                 self.assertEqual(os.environ['S2S_STT_LANGUAGE'], 'zh')
@@ -38,10 +35,23 @@ class PrivateConfigTests(unittest.TestCase):
                 self.assertEqual(os.environ['ICON_LIVE_GPU_ENABLED'], 'false')
                 self.assertEqual(os.environ['ICON_LIVE_GPU_API_KEY'], 'synthetic-icon-key')
 
+    def test_deployment_config_overlays_source_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'source.yaml'
+            deployment = root / 'deployment.yaml'
+            source.write_text('auth:\n  public_origin: ""\nmodel_api:\n  provider: deepseek\n  api_key: synthetic-key\n', encoding='utf-8')
+            deployment.write_text('auth:\n  public_origin: https://cyb.hackmad.net\nrealtime:\n  public_url: wss://cyb.hackmad.net/v1/realtime\n', encoding='utf-8')
+            with patch.dict(os.environ, {'AI_FITNESS_PRIVATE_CONFIG': str(deployment)}, clear=True):
+                apply_config(source)
+                self.assertEqual(os.environ['AUTH_PUBLIC_ORIGIN'], 'https://cyb.hackmad.net')
+                self.assertEqual(os.environ['PUBLIC_REALTIME_URL'], 'wss://cyb.hackmad.net/v1/realtime')
+                self.assertEqual(os.environ['DEEPSEEK_API_KEY'], 'synthetic-key')
+
     def test_invalid_and_unsafe_yaml(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'config.yaml'
-            for content in ('auth:\n  email_whitelist: ["*@gmail.com"]', '!!python/object/apply:os.system ["false"]', 'auth:\n  cookie_secure: "false"'):
+            for content in ('auth:\n  public_origin: false', '!!python/object/apply:os.system ["false"]', 'model_api:\n  provider: [bad]'):
                 path.write_text(content, encoding='utf-8')
                 with self.assertRaises(ValueError):
                     load_config(path)

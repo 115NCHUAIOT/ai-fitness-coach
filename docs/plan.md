@@ -1,14 +1,29 @@
-# ai-fitness-coach 整合 Plan（v5 — 本機 SQLite 驗收後再遷移 Cloudflare D1）
+# ai-fitness-coach 整合 Plan（v6 — 本地 FastAPI + Cloudflare Tunnel；Pages/D1 延後）
 
-> 目標：整合三個功能分支（已本機合併至 `icon` 與 `dev`），完成 AI 人像即時回應、各數據視窗與 Agent 資料視窗及 PC／mobile 響應式前端。先完成本機 SQLite 部署、回歸測試與人工驗收；之後才進行 D1 遷移，穩定後再 PR 到 `main`。
-> 本機開發與測試先使用 SQLite，測試通過並完成本機驗收後才開始 D1 遷移／部署；不使用 PostgreSQL。food、nutrition、weather 目前仍是獨立應用：food 使用 `config/.env.food.example` 的 `FOOD_DATABASE_PATH` 與 `DATA_DIR`，nutrition 預設 `NUTRITION_DB=sqlite` 並使用 `NUTRITION_SQLITE_PATH`，weather 不需要資料庫。nutrition 獨立版已有 D1 REST 支援；下文整合版 D1 Gateway 是尚未實作的未來設計，本機測試不使用。
+> 目標：以本機 FastAPI 直接提供既有網頁與必要的即時人像代理，透過 Cloudflare Tunnel 對外；功能窗沿用既有線上 API/MCP，不建第二套資料服務。Cloudflare Pages、D1 遷移及 email/OTP auth 不屬於這一階段；公開存取保護方式仍待確認。
+> 本機開發、資料庫及既有 food／nutrition／weather API 保持原狀；本次只改 Tunnel 直連與必要的 avatar/realtime 整合，不重置或遷移資料庫。D1 仍是未來選項，不是目前上線前置條件。
 
-> 技術棧：**主後端 Python（FastAPI）／前端 JavaScript（Vanilla JS）／SQLite（目前本機開發與測試；本機驗收後才以 Cloudflare D1 為目標）／本機 GPU 人像服務**。
+> 技術棧：**主後端 Python（FastAPI）／前端 JavaScript（Vanilla JS）／既有 SQLite 與 API/MCP／Cloudflare Tunnel／本機 S2S 與 avatar service**。
 > 合併流程遵循 `docs/readme.md`；本次整合分支改為 `icon`（readme 已同步更新）。
 
 ---
 
 > **目前狀態（2026-12-20）：**M0–M3 的模組合併與路徑整理完成；M4/M5 仍屬部分完成，尚未通過完整人工驗收。本輪修正地圖深連結在非同步載入後未捲到地圖的問題，並將桌面文字／語音控制移至人像下方，右側保留資料視窗空間。隔離主應用在 1280×800、1440×900 桌面與 390×844、375×667 手機尺寸模擬中，地圖容器位於 iframe 可視範圍、無橫向溢位或瀏覽器錯誤；桌面文字／語音控制位於人像下方且資料面板不重疊，手機資料面板不遮住主語音按鈕。WebUI Node 測試 65/65 通過，`outdoors.js` 語法與 `git diff --check` 通過。仍待使用者實際確認。8766 現存程序沒有 `/map.html`、`/map-assets` 或 `/api/v1/areas`（均回 404），因此不是整合地圖的驗收入口；隔離整合測試使用 8767。文字送出在隔離環境中仍停用，未驗證麥克風、即時語音或實機手機。歷史紀錄有一次本機文字→回覆→TTS→Wav2Lip 播放成功，但不等於完整資料整合通過驗收；M6/M7 仍須依下列驗收條件重測。CyborAgent tutor runtime 仍是參考快照，未接入健身教練流程。
+
+## 2026-12-21 部署方向（本地 Tunnel；目標路徑已確認）
+
+- 目標改為所有專案 API backend routes 均由本機 FastAPI 執行，網頁、HTTP API 與 WebSocket 由同一 Cloudflare Tunnel hostname 提供；既有 API/MCP connector 可由本機後端呼叫線上服務，不搬到 Pages，也不重複建立功能 API。Avatar realtime API 是本地 GPU 服務的一部分。
+- 單一公開 hostname 為 `cyb.hackmad.net`，同時提供網頁、HTTP API 與 WSS；不再使用 `demo.hackmad.net`。
+- 部署操作根目錄為 `/home/sev/web/aiFitnessCoach`，應用 source/venv 仍在 `/home/sev/dev/aiFitnessCoach`。owner-only runtime settings、API launcher、user units 與單一 `cyb.hackmad.net → 127.0.0.1:8061` ingress 已就位；API 與 Tunnel units 現在均 enabled/active，API 只綁 loopback。Tunnel ingress 驗證通過，Cloudflare Tunnel healthy，DNS CNAME 已讀回確認為 proxied。公開 `/`、`/healthz` 為 HTTP 200/TLS verify 0；公開 WSS handshake 收到 `session.created`。
+- Cloudflare zone 的 `http_ratelimit` phase 上限為 1 條規則，唯一 slot 由 `dns.hackmad.net` 的 `/dns-query` 規則使用；新增第 2 條 `cyb.hackmad.net` 規則回 HTTP 400/code 50001，讀回確認沒有變更。該 DoH 規則保留不動；使用者已接受本機 per-IP rate-limit fallback，非 edge 限流。另因 S2S backend 僅支援單一 session，主應用限制最多一條同時 Realtime WebSocket。
+- API 啟動套用既有 nutrition 遷移 `0003_price_basis`（新增 catalog `price_basis` 欄位）並重跑 `nutrition_product` seed upsert；使用者已同意保留這項 additive migration/catalog 更新。`nutrition.db` 的雜湊有變化但檔案大小不變、SQLite integrity check 為 `ok`；遷移 SQL 無 DROP/DELETE，其他兩個 DB 雜湊未變。未做還原。
+- 舊 `127.0.0.1:8067` 程序已依使用者授權停止；新 `8061` 正式 API 已接手。不得再啟動舊版本或把 8067 掛 Tunnel。
+- 即時服務現況：`127.0.0.1:8770` 有 realtime S2S listener，程序參數為 `faster-whisper` STT 與 `qwen3` TTS；`127.0.0.1:8771/health` 回 200。這只證明程序／健康路由存活，不代表瀏覽器麥克風到回覆的端到端驗收完成。舊 WebUI `/api/config` 回報 `textFallbackReady=false`、`rtc=false`，Edge TTS 文字回退目前不是已就緒狀態。
+- DeepSeek 視窗導覽不是 TTS/STT：`fitnessPanel.js` 以本地規則選面板；資料助理在瀏覽器用使用者提供的 key 直連 DeepSeek function calling，其餘 API/MCP 由本地後端呼叫既有線上服務。
+- 不做密碼、Gmail SMTP 或 email OTP 登入。使用者開頁後輸入 email，只即時比對私有白名單以啟用人像；非白名單仍可語音回覆。email 不保存或寫入日誌；這是純字串功能門檻，不證明信箱所有權，白名單地址可被冒填。
+- 語音與一般非個人化 API 對訪客開放；Food/Nutrition 個人資料 API 仍因沒有已驗證 owner 而回 401，避免訪客共用本機 profile。舊 8067 listener 已停止；新 8061 由單一 systemd process 提供。主應用加入 per-IP rate limits（`/v1/realtime` 12/min、provider endpoints 30/min、avatar/GPU endpoints 60/min、其他 `/api/*` 300/min）及最多 1 條同時 Realtime WebSocket（符合 S2S backend 單一 session 限制）；速率桶重啟後重設，不能視為 edge 限流等價。Cloudflare zone 的唯一 rate-limit slot 由 DoH 規則使用，使用者已接受保留 DoH 並採 local-only fallback。瀏覽器自帶 DeepSeek key 不經本機，不存在 server-side data-agent key route。
+- 現行主應用不使用 Access/JWT 或密碼登入；只為白名單 avatar 發短期 capability。舊 Pages proxy 來源／測試仍留在工作目錄但不屬於直接 Tunnel 部署；工作目錄尚未 commit/push。
+- Cloudflare Pages project 仍連 `dev` 且自動部署開啟，但目前部署數 0、沒有自訂網域。它不屬於本次架構；不要推送 `dev`，以免意外觸發 Pages build。是否停用該專案自動部署另行確認。
 
 ## 本地內網測試：即時互動開發紀錄（2026-12-20）
 
@@ -93,13 +108,12 @@ app/backend/app.py / app/backend/main.py
 ├── router: location       （app/backend/openStreet/services/windowsLocation.py）
 ├── router: food           （feat/food-calories 路由）
 ├── router: nutrition      （app/backend/nutrtion/nutritionCore/api.py）
-├── router: auth           （新增，§5.3）
-├── router: chat           （新增，§5.4：本地 LLM / DeepSeek 分流）
-├── router: avatar-proxy   （新增，§5.5：轉發 /api/avatar/* 到本機 GPU 服務）
-└── repository adapter     （FastAPI → Cloudflare D1 Gateway；§5.2）
+├── existing webServer     （既有靜態 UI 與 realtime/avatar proxy）
+├── data-intent            （瀏覽器直連 DeepSeek 選工具；API key 不過本機後端）
+└── avatar/realtime proxy  （只轉送必要請求至 loopback S2S/avatar services）
 ```
 
-未來 D1 Gateway 規劃為部署於 Cloudflare Workers 的窄範圍資料 API，持有 D1 binding；遷移後 Python FastAPI 只呼叫授權的業務端點，不傳任意 SQL。採用理由與官方 D1 proxy Worker 模式見 `design.md` §4.4。
+原本的 D1 Gateway／email-auth 規劃保留作未來議題，與本次直接 Tunnel 部署無關；不得因本次部署重置、覆寫或遷移 SQLite 資料。
 
 ---
 
@@ -111,8 +125,8 @@ app/backend/app.py / app/backend/main.py
 - 依 design.md §4.2/§4.3 搬移：
   - 前端 → `app/webUI/openStreet/src/components/avatar/`（待機、口型播放佇列、取消、同段音訊備援；根容器 + 生命週期，移除固定全域 ID）。
   - 口型服務 → `avatar_service/`（獨立 Python 程序 + 獨立依賴清單，GPU 權重不入 Git）。
-  - 語音 → 一條教練回答管線：本地 LLM → TTS → 口型，停用重複 s2s 推理；`/v1/realtime`（24 kHz PCM16）與舊 `/ws`（16 kHz）經 adapter 統一為 design.md §8.3 事件。
-- 即時回應要求：可隨時停止/插話；口型與音訊同段；降級模式（GPU 不可用）人像靜止、對話走 DeepSeek（§5.4）。
+  - 語音 → 沿用現有 realtime S2S 管線：`/v1/realtime` 由 FastAPI 代理至本機 S2S；已觀察到服務參數為 faster-whisper STT + Qwen3 TTS。不要另建一套 STT/TTS API。
+  - 即時回應要求：可隨時停止／插話；人像口型與音訊同段。DeepSeek 的 data-intent/tool selection 是另一條文字功能，不等於 STT/TTS，也不取代 realtime S2S。
 
 ### 4.2 數據視窗（F2–F4）
 
@@ -153,81 +167,64 @@ app/backend/app.py / app/backend/main.py
 | --- | --- | --- |
 | 初次開啟 | 首屏以 AI 人像為主；文字輸入與語音啟動／停止控制置於人像及角色列下方，右側預留資料視窗空間 | 預設顯示 AI 人像；對話操作與數據視窗置於其下，向下捲動可到達 |
 | 第一輪對話後 | 顯示地圖路線、設施、運動／天氣、飲食及 Agent 資訊視窗；Agent 面板顯示本回合工具與結果 | 保留人像在上方，數據／對話區可向下瀏覽；提供可觸控的區塊導覽 |
-| Gmail 認證失敗 | 人像顯示「認證失敗」提示並保持靜止；可繼續 DeepSeek 對話 | 人像上顯示「認證失敗」並保持靜止；自動將焦點／畫面移至下方數據與對話區，並語音說明認證未通過 |
-| Gmail 認證成功 | 啟用本機 GPU 人像待機、口型及即時動作 | 同 PC；保持可見的認證狀態與停止／插話控制 |
+| Email 身分驗證（暫緩） | 本階段不新增 email／OTP 登入；公開存取保護方式待確認，不能據此直接公開目前的 8067 listener | 同 PC；維持文字／語音 UI，不加入 email 登入表單 |
 
 - 語音輸入：麥克風權限允許後可語音提問；支援瀏覽器語音辨識或現有 STT adapter，辨識中／失敗有明確狀態。文字輸入始終可用。
-- 語音輸出：認證成功使用整合語音／口型管線；未認證時 DeepSeek 產生文字，由非 GPU 語音輸出朗讀，數位人像不動。
+- 語音與人像為獨立能力：既有 S2S 管線提供 STT/TTS；即時人像由本機 avatar API 提供。暫不加入 email 身分／白名單 gate，公開前另行確認一般存取保護方式與人像濫用防護。
 - Mobile（基準 375px 起）：單欄、safe-area-aware、固定操作不遮擋內容、觸控目標至少 44px；不依賴 hover。
 - PC（基準 ≥1280px）：人像、角色選擇列及文字／語音操作置於左側同一欄；資料面板固定使用右側空間，不與對話操作重疊。
 - Impeccable 驗收：清晰視覺層級、正文可讀且對比足夠、統一設計 token、完整 loading／empty／error 狀態、鍵盤與觸控可達；實際在手機與桌面寬度檢查，不只做桌面縮放。
 
 ---
 
-## 5. 人像認證架構（icon 整合後上線）
+## 5. 語音、人像與本地 Tunnel（現行方向）
 
-### 5.1 目標行為
+### 5.1 目前程式與服務狀態
 
-| 狀態 | 人像 | 對話 |
+| 功能 | 已知狀態 | 邊界／未驗收 |
 | --- | --- | --- |
-| **已認證**（8 位數碼驗證通過） | 本地 GPU 驅動、會動（口型／待機動畫） | 本地 GPU 管線（本地 LLM → TTS → 口型） |
-| **未認證 / 認證失敗** | **不動作**（靜態人像並顯示認證狀態） | **DeepSeek API** 產生文字；語音輸入走非 GPU STT，語音輸出由非 GPU 語音朗讀；不觸碰本機 GPU |
+| DeepSeek 對話視窗導覽 | `fitnessPanel.js` 以文字規則打開面板；資料助理由瀏覽器直連 DeepSeek function calling | DeepSeek 選工具，不提供 STT/TTS；實際資料沿用本機 API/MCP |
+| 語音 STT/TTS | `127.0.0.1:8770` realtime S2S 程序目前以 `faster-whisper` STT、`qwen3` TTS 參數執行 | listener 存在不等於模型已暖機或完整瀏覽器麥克風→回覆→音訊驗收完成 |
+| 文字回退 TTS | 後端有 DeepSeek→Edge TTS fallback 程式 | 目前 `/api/config` 回報 `textFallbackReady=false`；Edge TTS 不可視為已就緒，且會把文字送到 Microsoft |
+| 即時人像 | `127.0.0.1:8771/health` 回 HTTP 200；`8067` 的舊 API config 曾回報 avatar configured | 只證明 health/config；未證明新的 8061 app 已載入或公開流程安全 |
 
-### 5.2 未來部署目標（本機驗收後，有限開放）
+### 5.2 部署目標：FastAPI 直接由 Tunnel 提供網頁與即時入口
 
 ```
 [Browser PC/mobile]
-      │ HTTPS（公開網域）
-      ▼
-[Cloudflare Tunnel]  ← 只暴露主後端一個 hostname
-      ▼
-[FastAPI 主後端 :8000]
-  ├─ /api/v1/auth/*     Gmail 白名單 + 8 位數碼
-  ├─ /api/v1/chat       分流：已認證→本地 LLM；未認證→DeepSeek
-  ├─ /api/avatar/*      反代轉發本機 GPU 服務
-  ├─ repository adapter ── HTTPS + service auth ──┐
-  └─ 靜態 web/                                     │
-       ▼（loopback，不經 Tunnel）                  ▼
-[本機 GPU 服務 :8100]                  [Cloudflare Worker D1 Gateway]
- 本地 LLM + TTS + 口型（GPU）                       │ D1 binding
-                                                   ▼
-                                      [Cloudflare D1（SQLite 相容）]
+       │ HTTPS / WSS
+       ▼
+[Cloudflare Tunnel: cyb.hackmad.net]
+       │ single hostname → loopback FastAPI (target :8061)
+       ▼
+[FastAPI serves the existing webUI + existing HTTP/MCP integration]
+       ├─ DeepSeek tool selection → existing tools/APIs/MCP
+       ├─ /v1/realtime proxy → local S2S :8770 (STT/TTS)
+       └─ avatar realtime API → local avatar service :8771
 ```
 
-- Tunnel 只開 `/`、`/api/v1/*`、`/api/avatar/*`、`/health`；GPU 8100 不上網。
-- 本機開發、部署與測試使用 SQLite；本機驗收後的部署目標以 Cloudflare D1 為權威資料庫，經 Worker binding 存取，不使用 PostgreSQL。
-- Python FastAPI 透過 D1 Gateway 的 allowlisted 業務操作存取資料；服務憑證只放本機後端與 Worker secret，瀏覽器永不取得。拒絕任意 SQL，使用參數化查詢。
-- D1 保存帳號、session、驗證碼、業務資料與 job 狀態；照片檔案仍放本機私有媒體目錄，D1 只存 `image_ref`。
-- 需驗證 D1 migration、外鍵、交易/batch、限流與備份匯出；目前本機開發與測試使用 SQLite；D1 相容性及正式資料庫驗證留待本機驗收之後。
+- Tunnel 直接服務本機 FastAPI，不使用 Pages 作執行入口；不新增重複的地圖、飲食或營養 API，先盤點並沿用現有 API/MCP。
+- Tunnel local config 只包含 `cyb.hackmad.net → 127.0.0.1:8061`；API 與 Tunnel units 已 enabled/active、Tunnel healthy、CNAME 已 proxied。公開 HTTPS root/health 為 200、TLS 驗證為 0；公開 WSS upgrade 收到 `session.created`。
+- 8067 舊程序已停止；8061 新版只綁 loopback，`/api/config` 不公開 upstream URL，個人資料路由仍匿名 401、avatar 未授權 403。瀏覽器 public page 與手機尺寸已驗證；未完成真實麥克風→音訊推論與實際白名單 email 驗收。
+- Pages 專案仍連 Git `dev` 且自動部署開啟。此方向不使用 Pages；推送前需停用自動部署或另外隔離分支，否則會意外觸發 Pages。
+- 本階段不做 D1 遷移；維持現有資料/API/MCP 使用方式，任何資料庫或既有服務切換需另行確認。
 
-### 5.3 認證流程（Gmail 白名單 + 8 位數碼）
+### 5.3 人像白名單與 API 存取
 
-本機階段已實作 `/login`、`POST /auth/request-code`、`POST /auth/verify`、`GET /auth/status` 與 `POST /auth/logout`；驗證碼、session 雜湊及限流事件存在 `app/data/auth.db`。下列 local SQLite 行為是目前實作；Cloudflare D1 仍是本機驗收後的目標，未連線或遷移。
+頁面提示輸入 email；本機後端一次性比對 `config/whiteList.txt`，不設密碼／OTP、不記錄或保存 email。通過比對只簽發 30 分鐘、HttpOnly 的 avatar-only capability cookie；cookie 不含 email，也不授權一般 API／個人資料。白名單外不啟用人像，語音回覆仍可用。email 是未驗證字串，能猜到白名單地址的人可冒填；這是使用者指定的功能門檻，不是可靠身份驗證。白名單查詢本機另有每 IP 10 次／分鐘限制。
 
-```
-POST /auth/request-code  { email }
-  1. 正規化並檢查 Gmail 格式；按 email 與來源 IP 做本機 SQLite 限流
-  2. 僅白名單內地址會收到寄送；對外回應不揭露地址是否在白名單
-  3. 8 位隨機數字碼以 AUTH_SECRET HMAC 後存 auth_codes，預設 10 分鐘到期
-  4. Gmail SMTP over TLS 寄信；不記錄或儲存明文驗證碼
-
-POST /auth/verify  { email, code }
-  - 使用 SQLite 交易比對 HMAC；錯誤最多 5 次，逾時或用過的碼拒絕
-  - 通過 → 產生隨機 session token，只存其 HMAC；預設 TTL 24h
-  - Cookie 為 HttpOnly、SameSite=Strict、Secure 預設啟用；登出會刪除本機 session
-```
-
-必要白名單、`AUTH_SECRET` 或 Gmail SMTP 設定缺漏時 fail closed。主站與 assistant WebSocket 都需要同一 session；本機 HTTP 開發僅能在 loopback 明確設定 `AUTH_COOKIE_SECURE=false`。匿名 DeepSeek／非 GPU 語音降級仍屬後續設計，尚未實作。
+HTTP API/WSS 已逐路由設定；現行單一 hostname 公開一般非個人化 API/語音，Food/Nutrition 仍匿名 401，avatar 未持有效 capability 時 403。舊 8067 已停止，不能重啟或接 Tunnel。WAF per-route rate limits 因 DoH rule slot 上限不能新增，已由使用者接受 local per-IP fallback。
 
 ### 5.4 對話分流
 
-- `POST /api/v1/chat`：目標為已認證 → 本地管線（文字＋TTS＋口型 WS 串流）；未認證 DeepSeek／非 GPU 語音 fallback 尚未實作。當前本機主站尚未登入時導向登入頁，不能呼叫主站 API 或本機 GPU。
-- `DEEPSEEK_API_KEY` 只存主後端 env，不上前端。
+- DeepSeek 視窗導覽：`fitnessPanel.js` 以文字規則選擇面板；資料助理改為瀏覽器直接呼叫 DeepSeek function calling，再呼叫本機現有資料 API。已移除 server-side `data-intent` proxy，避免伺服器持有／代用使用者的 DeepSeek key。DeepSeek 只負責工具選擇，不做 STT 或 TTS。
+- 工具結果沿用現有 weather／food／nutrition API 與 MCP；不要新增重複的本地資料服務。瀏覽器輸入的 DeepSeek key 只在頁面記憶體，直送 DeepSeek，不經本地 FastAPI。
+- DeepSeek API key 由使用者自行輸入才能啟用資料視窗，不由營運端收集／保存；key 只在當前頁面記憶體，資料助理所需文字／上下文與 key 由瀏覽器直送 DeepSeek，不進本地 FastAPI、server env、localStorage、sessionStorage 或日誌。CORS preflight 對 `https://cyb.hackmad.net` 的 POST 與 Authorization／Content-Type 回 HTTP 200；尚未用真實使用者 key 做瀏覽器請求驗收。未輸入 key 時停用資料助理。
 
 ### 5.5 avatar service
 
-- 獨立 FastAPI（:8100，綁 127.0.0.1/LAN）：`POST /v1/speak`、`GET /v1/idle`、`GET /health`。
-- 主後端轉發前查 session，未認證 403。
+- Avatar realtime service 目前在 `127.0.0.1:8771`，`/health` 回 200；S2S realtime 在 `127.0.0.1:8770`。這些 listener 只供本機 FastAPI 代理，Tunnel 不可直接公開 GPU／上游埠。
+- 新 Tunnel 主站只代理 loopback avatar/realtime；目前 API config 啟用 avatar，公開 avatar health 需 capability。實際口型生成／麥克風到語音尚未端到端驗收。
 - VRAM 共用：口型批次優先，切換時 `empty_cache()`；併發上限實測後寫死。
 - 權重/素材不入 Git，另附版本與校驗值（design.md §4.2）。
 
@@ -235,19 +232,15 @@ POST /auth/verify  { email, code }
 
 | 鍵 | 用途 |
 | --- | --- |
-| `AUTH_EMAIL_WHITELIST` | Gmail 白名單（逗號分隔） |
-| `AUTH_SECRET` | 至少 32 字元隨機 HMAC 機密 |
-| `GMAIL_USER` / `GMAIL_APP_PASSWORD` | 寄碼 SMTP |
-| `AUTH_CODE_TTL_SECONDS` | 驗證碼有效秒數（預設 600） |
-| `AUTH_SESSION_TTL_HOURS` | session 時效（預設 24） |
-| `AUTH_COOKIE_SECURE` | Secure cookie；loopback HTTP 開發需明確關閉 |
-| `AUTH_PUBLIC_ORIGIN` | TLS 反向代理對外 origin |
-| `AUTH_DB_PATH` | 本機 SQLite auth DB 路徑（預設 `app/data/auth.db`） |
-| `DEEPSEEK_API_KEY` | 後續未認證對話 fallback；目前主站需先登入 |
-| `AVATAR_SERVICE_URL` | 本機 GPU 服務（預設 http://127.0.0.1:8100） |
+| `AUTH_PUBLIC_ORIGIN` | Tunnel 前端對外 Origin（`https://cyb.hackmad.net`），供既有 Origin 檢查使用；不是使用者身份驗證 |
+| `PUBLIC_REALTIME_URL` | 瀏覽器同 hostname 的 WSS URL（`wss://cyb.hackmad.net/v1/realtime`） |
+| `REALTIME_UPSTREAM` | FastAPI 代理的本機 S2S WebSocket upstream；不提供給瀏覽器 |
+| `S2S_STT_PROVIDER`／`S2S_STT_MODEL`／`S2S_STT_LANGUAGE` | 本地 S2S STT（目前程序參數為 faster-whisper／zh） |
+| `S2S_TTS_MODE`／`S2S_TTS_MODEL_DIR` | 本地 S2S TTS（目前程序參數為 Qwen3）；Edge TTS 是另一個選用的線上服務 |
+| DeepSeek API key | 使用者輸入後只暫存於頁面記憶體，瀏覽器直連 DeepSeek；不送到本地 FastAPI 或保存於任何設定檔 |
+| `AVATAR_URL`／`LIVETALKING_URL` | 本機 avatar／LiveTalking 上游；僅由 FastAPI 代理 |
 | `LOCAL_LLM_BASE_URL` | 本地 LLM 端點 |
-| `D1_GATEWAY_URL` | Cloudflare Worker D1 Gateway 的服務端 URL |
-| `D1_GATEWAY_SECRET` | FastAPI 呼叫 D1 Gateway 的服務認證；不可送到瀏覽器 |
+| `D1_GATEWAY_URL`／`D1_GATEWAY_SECRET` | 僅屬於未來 D1 階段；本次 direct Tunnel 不設定、不啟用 |
 
 ---
 
@@ -280,10 +273,10 @@ POST /auth/verify  { email, code }
 | M4 | 用途導向資料視窗（地圖／戶外、活動、食物、營養、數學 LaTeX）＋ PC/mobile 響應式（§4.2、§4.3.1、§4.4） | 意圖路由到正確視窗並填入真實資料；否定／引用不誤觸；載入／空／錯誤／來源狀態可見；PC 人像左、面板右；手機觸控可用且不遮住必要控制 |
 | M5 | Agent 資料視窗（§4.3、§4.3.1） | 真實工具呼叫、輸入摘要、結果、狀態及可用用量即時顯示；不是只顯示聊天歷史 |
 | M6 | 人像模組搬入（§4.1）＋即時回應對話框（停止/插話） | 口型與音訊同步；降級模式驗收 |
-| M7 | auth（§5.3）＋ chat 分流（§5.4）＋ avatar service 打包（§5.5） | 未認證：人像靜止＋DeepSeek 文字與非 GPU 語音；已認證：本地管線；外掃 8100 不可達 |
+| M7 | 現有 S2S/STT/TTS 與 avatar service 整合（§5.1–§5.5） | 確認文字／麥克風、STT、DeepSeek、TTS、即時人像及停止流程；未驗收前不宣稱完整可用 |
 | M7.5 | 完成本機 SQLite 開發、部署及回歸測試與整合驗收 | 現有模組測試已在本機通過；整合版部署／驗收仍待 M4–M7 完成；完成前不進行 D1 遷移或部署 |
 | M7.6 | M7.5 驗收後建立 D1 Gateway PoC 並遷移至 D1 | 驗證授權端點、binding、migration、備份及遠端 smoke test；憑證不進前端 |
-| M8 | Cloudflare Tunnel 上線（只公開主 hostname 與允許 path） | 外網走通完整流程 |
+| M8 | 本地 FastAPI 經 Tunnel 提供網頁／HTTP；WSS 使用同一後端的已確認 hostname | 已部署單一 `cyb.hackmad.net`；外部 HTTPS/health 與 WSS handshake 通過；未用 Pages，不代表完整麥克風／口型驗收 |
 | M9 | 本機 `icon` 已合併至 `dev`；穩定後再 PR 到 `main` | 本機合併完成、尚未 push／PR；main 展示版仍待後續驗收 |
 
 ---
@@ -292,16 +285,16 @@ POST /auth/verify  { email, code }
 
 - **VRAM 共用**：口型＋本地 LLM 同卡，一次一模型（Auto-Evict/TTL）；併發上限 M7 實測寫死。
 - **Tunnel 單 port**：大檔串流走主後端轉發/分片，不直接公開 8100。
-- **數碼安全**：8 位數字 10^8 空間，叠加白名單前置、5 分鐘限頻、5 次作廢、一碼一用；白名單極小可再降 6 位＋更嚴限頻（M7 前決定，預設 8 位）。
-- **Gmail**：需兩步驟驗證帳號之 app password；日限額 ~500 封夠用。
-- **DeepSeek key**：只存主後端 env。
+- **公開服務安全**：email 是人像功能的弱白名單門檻，不是身分驗證；舊 8067 已停，新 8061 只綁 loopback。Cloudflare DoH rate-limit rule 保留，app APIs 使用單一 process local rate limits；其重啟會重設，不能視為 edge 層等價。
+- **人像 API**：Avatar/S2S/GPU upstream 綁 loopback；只允許主 FastAPI 代理所需路徑，不能把 8770／8771 或上游 URL 直接公開。
+- **DeepSeek key**：由使用者輸入，僅頁面記憶體暫存，瀏覽器直送 DeepSeek；本機 backend 不接收這個 key。
 - **參考目錄**：`app/icon/aiTutor/`、`app/icon/` 目前仍是 Git 追蹤的來源快照。
 - 合併期間只動「掛接、requirements、導覽、.env.example」；改別人模組先說明。
 
 
 ### 私有設定
 
-安裝程式僅在 `config/config.yaml` 不存在時複製 `config/config.yaml.example`；請在私有檔填入 Gmail 白名單、登入密鑰及 DeepSeek 金鑰。YAML 設定優先於環境變數；`install.py --check` 不會建立或修改檔案。語音辨識預設為中文（zh）。Edge TTS 預設關閉，啟用後會將文字傳送至 Microsoft 線上服務。ICON LIVE GPU 的端點與認證契約尚未提供，因此設定目前不會接線或呼叫。S2S 啟動腳本可用最後的命令列參數覆寫預設值，`WHISPER_COMPUTE` 可覆寫運算精度。
+安裝程式僅在 `config/config.yaml` 不存在時複製 `config/config.yaml.example`；不覆寫既有檔案。實際 `config/config.yaml` 已列入 `.gitignore`，不得提交含憑證的設定。Tunnel 部署的 owner-only overlay 位於 `/home/sev/web/aiFitnessCoach/private/`，credential 留在 `~/.cloudflared/`；兩者均不提交。DeepSeek key 改由使用者輸入，不應存進 server config。語音辨識範例為中文 faster-whisper；本地 S2S 預設 Qwen3 TTS。Edge TTS 是選用線上服務，啟用後會把文字傳到 Microsoft；目前文字回退未就緒。
 
 
 ## 2026-12-20 專案結構整理

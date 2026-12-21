@@ -21,14 +21,14 @@ AIoT 課程專題：整合運動資料、戶外路線、食物熱量、營養服
 
 | 部分 | 功能 | 狀態 |
 | --- | --- | --- |
-| 主應用 | Gmail 白名單直接登入、Assistant 首頁、教練 API、天氣／戶外工具、地圖 | 本機 FastAPI；白名單缺漏時拒絕登入 |
+| 主應用 | Assistant 首頁、教練 API、天氣／戶外工具、地圖、語音與人像 | 本機 FastAPI；語音不需登入，人像以輸入 email 比對白名單 |
 | 運動資料介面 | PC 與手機版資料面板，連結地圖、食物與營養服務 | 已整合至主介面 |
 | 食物熱量 | 食物照片及熱量服務 | 獨立服務與 SQLite 資料庫 |
 | 營養 | 菜單／營養 API 與 MCP | 獨立服務與 SQLite 資料庫 |
 | CyborAssistant | 數位人像與聊天 WebUI | UI 已掛載；S2S 語音及動態口型需另外設定、安裝與驗收 |
 | CyborAgent | 對話助理來源快照 | 保留於整合目錄；家教 runtime 尚未接入健身教練流程 |
 
-**語音與模型尚非開箱即用。** DeepSeek、Gmail、Edge TTS、STT 與 ICON LIVE GPU 的設定欄位已集中管理，但 API 金鑰、S2S 執行環境、模型權重及 GPU 服務不會由安裝器自動設定或下載。
+**語音與模型尚非開箱即用。** S2S 執行環境、模型權重及 GPU 服務不會由安裝器自動設定或下載。資料視窗的 DeepSeek key 由使用者在頁面輸入，僅保存在當前頁面記憶體並由瀏覽器直連 DeepSeek；不送到本機後端。
 
 ## 本機服務入口
 
@@ -41,7 +41,7 @@ Windows 可在專案根目錄執行 `scripts/windows/` 中的啟動檔；每個�
 | 營養 | `scripts/windows/startNutritionLocal.cmd` | `http://127.0.0.1:8000/docs` | `app/data/nutrition.db` |
 | 戶外工具（選用） | 手動啟動，見下方 | `http://127.0.0.1:8003/docs` | 不需資料庫 |
 
-主應用的登入頁為 `/login`；未登入時受保護頁面會導向登入。`/healthz` 是健康檢查端點。食物、營養仍是獨立服務，不代表已合併成主應用內的資料庫。
+部署目標為單一 `https://cyb.hackmad.net` Cloudflare Tunnel，直接通往本機 FastAPI；不使用 Pages。操作根目錄為 `/home/sev/web/aiFitnessCoach`；API/Tunnel units 已 enabled/active，Tunnel healthy，DNS CNAME 已 proxied。Cloudflare zone 的唯一 `http_ratelimit` slot 由 DoH 使用，故本機採 per-IP rate limits 與單一 realtime session cap；這不等同 edge rate limit，DoH 規則未更動。nutrition.db 已套用 additive `price_basis` migration 及產品 seed upsert；完整啟動驗收見 `docs/plan.md`。email 僅做 avatar 白名單字串檢查，不是信箱驗證；不在白名單可繼續語音但不啟用人像。Food/Nutrition 個人資料 API 在沒有已驗證 owner 時維持拒絕。
 
 Linux／WSL 啟動主應用：
 
@@ -80,12 +80,12 @@ python install.py
 
 私有 YAML 主要欄位：
 
-- `config/whiteList.txt`：每行一個可登入的 Gmail，允許空行與 `#` 註解；修改後即時生效。登入僅比對文字，不驗證 Gmail 擁有權，因此知道白名單地址的人即可登入，請僅在受信任的本機或網路使用。檔案缺失、空白或含無效地址時拒絕登入。
-- `auth.secret`：可選的工作階段密鑰，需至少 32 字元；留空時使用每次啟動隨機產生的密鑰，重啟後需重新登入。無需設定 Gmail SMTP 或驗證碼即可登入。
-- `model_api`：預設 DeepSeek（`deepseek-flash`）；API 金鑰需自行填入。
+- `auth.public_origin` 與 `realtime.public_url`：設定同源 Origin 與公開 WSS；本機 Tunnel 部署會再由 `/home/sev/web/aiFitnessCoach/private/backend-settings.yaml` 覆寫這兩項；不再設定 Cloudflare Access team/audience。
+- `config/whiteList.txt`：輸入的 email 只控制人像；不寄驗證信、不設密碼。字串可冒填，不能作為個人資料身分；Food/Nutrition API 未有安全隔離前保持關閉。
+- `model_api`：只供 S2S 後端採用 DeepSeek 作為語音對話 LLM 時使用。資料視窗另由使用者在瀏覽器輸入自己的 key，兩種用途分開。
 - `edge_tts`：預設停用。啟用會把文字送至 Microsoft 線上 TTS，並非本機語音合成。
 - `stt`：預設 Faster Whisper、繁體中文 `zh`、CUDA／FP16；仍需安裝 S2S 依賴與模型權重。
-- `icon_live_gpu`：Tunnel URL／金鑰欄位目前停用；尚未取得服務 API 契約，沒有接線或呼叫。
+- avatar HTTP proxy 使用部署私有環境中的 `AVATAR_URL=http://127.0.0.1:8771`，Tunnel 不得直接公開該埠；`LIVETALKING_URL` 維持停用。`icon_live_gpu` 欄位不是這條 avatar proxy 的設定來源。
 
 食物、營養與登入服務使用各自的本機 SQLite 檔；測試前請確認資料庫路徑，不要用驗收資料覆蓋既有資料。專案不使用 PostgreSQL；整合版 Cloudflare D1 Gateway 仍是未來工作。
 

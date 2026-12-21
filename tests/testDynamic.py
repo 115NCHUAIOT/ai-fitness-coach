@@ -7,9 +7,9 @@ from unittest.mock import MagicMock, patch
 import httpx
 
 from backend.app import app
-from backend import auth
 from backend.coach.planner import choose_strategy, plan_run
 from backend.openStreet.services.dynamic import (
+    PreviewRequest,
     RunRequest,
     Strategy,
     plan_pedestrian_route,
@@ -17,7 +17,7 @@ from backend.openStreet.services.dynamic import (
 from backend.openStreet.services.routeProfile import candidate_score, sample_path
 from backend.openStreet.services.facilities import corridor_distance
 from backend.openStreet.services.routes import LookupProblem
-from tests.authFixtures import seed_auth_session, whitelist_file
+from tests.authFixtures import access_headers, access_verifier, whitelist_file
 
 REQUEST = RunRequest(lat=24.1211, lon=120.6743, distance_km=3)
 
@@ -115,8 +115,9 @@ class DynamicTests(TestCase):
 class CoachApiTests(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, {'AUTH_DB_PATH': tmp + '/auth.db', 'AUTH_WHITELIST_PATH': whitelist_file(tmp), 'AUTH_SECRET': 't' * 32, 'GMAIL_USER': 'test@gmail.com', 'GMAIL_APP_PASSWORD': 'test', 'AUTH_PUBLIC_ORIGIN': ''}))
-        self.token = seed_auth_session('test@gmail.com')
+        self.enterContext(patch.dict(os.environ, {'AUTH_WHITELIST_PATH': whitelist_file(tmp), 'AUTH_PUBLIC_ORIGIN': '', 'FOOD_DATABASE_PATH': tmp + '/food.db', 'NUTRITION_DB': 'sqlite', 'NUTRITION_SQLITE_PATH': tmp + '/nutrition.db'}))
+        self.enterContext(access_verifier())
+        self.headers = access_headers()
 
     async def test_agent_calls_weather_then_routes_through_http(self):
         paths = []
@@ -158,9 +159,8 @@ class CoachApiTests(IsolatedAsyncioTestCase):
             ) as agent,
         ):
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), cookies={auth.COOKIE: self.token},
+                transport=httpx.ASGITransport(app=app), headers={**self.headers, "Origin": "http://test"},
                 base_url="http://test",
-                headers={"Origin": "http://test"},
                 event_hooks={"request": [capture]},
             ) as client:
                 result = await plan_run(REQUEST, client)
@@ -199,9 +199,8 @@ class CoachApiTests(IsolatedAsyncioTestCase):
         ):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app),
-                cookies={auth.COOKIE: self.token},
+                headers={**self.headers, "Origin": "http://test"},
                 base_url="http://test",
-                headers={"Origin": "http://test"},
             ) as client:
                 response = await client.post(
                     "/api/v1/coach/run-plans/preview", json=REQUEST.model_dump()
@@ -210,3 +209,44 @@ class CoachApiTests(IsolatedAsyncioTestCase):
             self.assertEqual(response.json()["error"]["code"], "WEATHER_UNAVAILABLE")
             agent.assert_not_called()
             route.assert_not_called()
+
+    async def test_external_outdoor_request_does_not_forward_access_assertion(self):
+        from starlette.requests import Request
+        from unittest.mock import AsyncMock
+
+        from backend.coach.api import preview_run
+
+        captured = {}
+
+        class FakeClient:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args):
+                return None
+
+        request = Request({
+            'type': 'http', 'method': 'POST', 'scheme': 'https',
+            'server': ('demo.hackmad.net', 443), 'client': ('127.0.0.1', 1),
+            'path': '/api/v1/coach/run-plans/preview', 'raw_path': b'/api/v1/coach/run-plans/preview',
+            'query_string': b'', 'headers': [(b'cf-access-jwt-assertion', b'synthetic-assertion')],
+            'local_auth_validated': True,
+        })
+        with (
+            patch.dict(os.environ, {
+                'OUTDOORS_API_BASE_URL': 'https://outdoors.example',
+                'OUTDOORS_API_TOKEN': 'synthetic-service-token',
+                'AUTH_PUBLIC_ORIGIN': 'https://demo.hackmad.net',
+            }),
+            patch('backend.coach.api.httpx.AsyncClient', FakeClient),
+            patch('backend.coach.api.plan_run', new_callable=AsyncMock, return_value={'ok': True}),
+        ):
+            result = await preview_run(PreviewRequest(**REQUEST.model_dump()), request)
+
+        self.assertNotIn('Cf-Access-Jwt-Assertion', captured['headers'])
+        self.assertEqual(captured['headers']['Authorization'], 'Bearer synthetic-service-token')
+        self.assertEqual(captured['headers']['Origin'], 'https://demo.hackmad.net')
+        self.assertEqual(result.data, {'ok': True})

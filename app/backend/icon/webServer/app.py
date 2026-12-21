@@ -8,17 +8,19 @@ unchanged front-end AND exposes a same-origin `/api/search` proxy that holds the
 Serper key server-side (see docs/adr/0001).
 
 Everything lives in one container; the speech-to-speech backend stays server-side.
-The browser connects only to the authenticated `/v1/realtime` proxy (or a public
-proxy URL explicitly configured for the Pages deployment). The upstream address
-is never returned to the browser.
+The browser connects only to the same-origin `/v1/realtime` proxy (or a public
+proxy URL explicitly configured by the deployment). The upstream address is
+never returned to the browser.
 
 On the deployed Space the server also meters conversation time by HF login tier
 (anonymous / signed-in / PRO) — see `limiter.py` and `auth.py`. That whole feature
 is off unless BOTH `LOAD_BALANCER_URL` and `SPACE_ID` are set, so it runs only on
 the live Space, never locally (even with the LB exported for testing).
 
-Public deployments must mount this app behind `backend.main.AuthGate`; that gate
-requires an allowlisted email session for every API and WebSocket request.
+Public deployments mount this app behind `backend.main.AuthGate`; the current
+main app allows voice without login and gates avatar endpoints with a short-lived
+cookie issued after the typed email matches the private allowlist. This email
+check does not prove mailbox ownership. The upstream address remains private.
 `SPEECH_TO_SPEECH_URL` is a server-side upstream used by the WebRTC proxy only and
 is never exposed to the browser.
 
@@ -323,7 +325,7 @@ async def _require_login(request: Request, call_next):
 async def realtime_proxy(ws: WebSocket):
     """把瀏覽器的 Realtime WebSocket 轉到本機的 s2s 後端。
 
-    走這條（而不是讓瀏覽器直連後端）的原因：後端埠不對外，且這裡才能一起驗證登入。
+    後端埠不對外；主應用負責同源檢查，人像授權則由人像 HTTP 代理處理。
     """
     if not _logged_in(ws):
         await ws.close(code=1008)   # 未 accept 前 close → 回 HTTP 403
