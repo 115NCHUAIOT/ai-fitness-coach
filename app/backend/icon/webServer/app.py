@@ -7,20 +7,20 @@ can't hold a secret the front-end uses. This server fixes that: it serves the
 unchanged front-end AND exposes a same-origin `/api/search` proxy that holds the
 Serper key server-side (see docs/adr/0001).
 
-Everything lives in one container; the speech-to-speech backend stays a separate,
-load-balanced service the browser talks to over WebSocket as before. The load
-balancer's address is a secret too (like the Serper key): the browser never sees
-it. `/api/session` proxies the session handshake server-side so only the
-per-session compute URL the LB hands back (which the browser must dial) is exposed.
+Everything lives in one container; the speech-to-speech backend stays server-side.
+The browser connects only to the authenticated `/v1/realtime` proxy (or a public
+proxy URL explicitly configured for the Pages deployment). The upstream address
+is never returned to the browser.
 
 On the deployed Space the server also meters conversation time by HF login tier
 (anonymous / signed-in / PRO) — see `limiter.py` and `auth.py`. That whole feature
 is off unless BOTH `LOAD_BALANCER_URL` and `SPACE_ID` are set, so it runs only on
 the live Space, never locally (even with the LB exported for testing).
 
-`SPEECH_TO_SPEECH_URL` overrides everything: when set, the LB logic above is
-disabled entirely (no session proxy, no queue, no metering, no sign-in) and the
-browser connects directly to that URL, shown read-only in Settings.
+Public deployments must mount this app behind `backend.main.AuthGate`; that gate
+requires an allowlisted email session for every API and WebSocket request.
+`SPEECH_TO_SPEECH_URL` is a server-side upstream used by the WebRTC proxy only and
+is never exposed to the browser.
 
 Endpoints:
   GET  /api/config           -> client config, including blockchainPublicSummaryUrl
@@ -65,22 +65,15 @@ from pydantic import BaseModel
 logger = logging.getLogger("s2s.search")
 
 SERPER_KEY = os.environ.get("SERPER_API_KEY", "").strip()
-# Speech-to-speech load balancer URL. When set, the browser POSTs /api/session
-# (which proxies <lb>/session here, server-side) and connects to the URL the LB
-# returns (the original flow). The LB address itself is never sent to the browser.
-# When empty, the user may instead set a direct s2s server URL in Settings and the
-# browser connects to it straight (no load balancer).
+# Speech-to-speech load balancer URL. When set, authenticated clients use the
+# server-side /api/session proxy; no arbitrary browser-supplied URL is accepted.
 LOAD_BALANCER_URL = os.environ.get("LOAD_BALANCER_URL", "").strip()
 # Optional service credential for the Hugging Face Inference Endpoint ingress in
 # front of the load balancer. Keep this separate from the visitor's OAuth token:
 # ingress consumes the standard Authorization header, while the load-balancer
 # app receives the dedicated Reachy header below for per-user attribution.
 LB_HF_TOKEN = os.environ.get("LB_HF_TOKEN", "").strip()
-# Direct s2s server URL pinned by the deploy. Takes priority over the load
-# balancer: when set, ALL LB logic is disabled (no /api/session proxy, no queue,
-# no limiter, no sign-in) and the browser connects to this URL directly. Unlike
-# the LB address it is NOT a secret — /api/config sends it to the client, which
-# shows it read-only in Settings.
+# Server-side speech-to-speech upstream. Never return this URL to the browser.
 SPEECH_TO_SPEECH_URL = os.environ.get("SPEECH_TO_SPEECH_URL", "").strip()
 if SPEECH_TO_SPEECH_URL:
     LOAD_BALANCER_URL = ""
@@ -198,6 +191,7 @@ AUTH_USER = os.environ.get("AMY_USER", "Shaun")
 AUTH_PASS = os.environ.get("AMY_PASS", "")
 REALTIME_UPSTREAM = os.environ.get(
     "REALTIME_UPSTREAM", "ws://127.0.0.1:8770/v1/realtime")
+PUBLIC_REALTIME_URL = os.environ.get("PUBLIC_REALTIME_URL", "").strip()
 
 
 def _authed(header):
@@ -424,17 +418,14 @@ class SearchRequest(BaseModel):
 
 @app.get("/api/config")
 async def config():
-    """Client bootstrap: whether web search is available, whether the deploy runs
-    behind a load balancer (so the browser uses the /api/session proxy + limiter),
-    whether HF sign-in is available, and whether the user may instead set a direct
-    s2s server URL. The LB address itself is intentionally NOT included."""
+    """Expose non-secret client capabilities; keep realtime upstream URLs server-side."""
     return {
         "search": bool(SERPER_KEY),
         "lb": bool(LOAD_BALANCER_URL),
-        "allowDirect": not LOAD_BALANCER_URL,
-        # Deploy-pinned direct s2s URL (empty when unset). Not a secret: the
-        # browser dials it itself, and Settings shows it locked.
-        "s2sUrl": SPEECH_TO_SPEECH_URL,
+        "allowDirect": False,
+        # Kept for older clients; never expose the upstream endpoint.
+        "s2sUrl": "",
+        "realtimeUrl": PUBLIC_REALTIME_URL,
         # WebRTC transport availability: the /api/calls proxy only forwards to
         # the env-pinned URL (never a client-supplied one), so the toggle is
         # offered exactly when that URL exists.

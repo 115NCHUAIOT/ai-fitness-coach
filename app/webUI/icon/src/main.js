@@ -477,21 +477,11 @@ avatarStrip?.addEventListener("scroll", () => {
 }, { passive: true });
 
 // ── Connection target ────────────────────────────────────────────────────────
-// Three modes, decided by the deploy via /api/config:
-//   • SPEECH_TO_SPEECH_URL set -> direct mode pinned by the deploy: the browser
-//     connects straight to that URL, shown read-only in Settings. Overrides the
-//     load balancer entirely.
-//   • LOAD_BALANCER_URL set  -> original flow: POST the same-origin /api/session
-//     proxy (the server forwards to the LB; the LB address is never sent here).
-//   • neither (allowDirect)  -> the user sets a speech-to-speech server URL and
-//     the browser connects to it directly (no load balancer, no /session).
+// Direct browser-supplied S2S URLs are disabled. Realtime uses the authenticated
+// same-origin proxy, or the server-side session proxy when a load balancer is set.
 let lbMode = false;
-// Fail open: direct entry is allowed unless /api/config reports an LB URL. This
-// way a missing/unreachable config (e.g. static hosting) leaves the field
-// usable rather than locked.
-let allowDirect = true;
-// Deploy-pinned s2s URL (SPEECH_TO_SPEECH_URL). Non-empty -> locked direct
-// mode: the field displays it read-only and the saved user URL is untouched.
+let allowDirect = false;
+// Compatibility hint for a server-pinned authenticated proxy path.
 let pinnedUrl = "";
 // Whether the deploy offers the WebRTC transport (/api/config `rtc`; true
 // exactly when the URL is env-pinned, since /api/calls only forwards there).
@@ -1304,13 +1294,14 @@ async function fetchConfig() {
       void showBlockchainPublicSummary(blockchainSummaryUrl);
       serverSearchKey = !!json.search;
       lbMode = !!json.lb;
-      // Lock to LB mode only when the deploy reports a load balancer.
-      allowDirect = json.allowDirect ?? !lbMode;
-      // Deploy-pinned direct URL (overrides the LB server-side already).
+      // Fail closed: never enable browser-direct S2S from client configuration.
+      allowDirect = false;
+      // This is the public, authenticated proxy URL, never the upstream address.
+      const configuredRealtimeUrl = (json.realtimeUrl || "").trim();
       const configuredS2sUrl = (json.s2sUrl || "").trim();
       const proxyUrl = new URL("/v1/realtime", window.location.href);
       proxyUrl.protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      pinnedUrl = configuredS2sUrl ? proxyUrl.toString() : "";
+      pinnedUrl = configuredRealtimeUrl || (configuredS2sUrl ? proxyUrl.toString() : "");
       fallbackReady = !!json.textFallbackReady;
       fallbackConfigLoaded = true;
       // WebRTC transport: offered only when the deploy pins the URL (the
@@ -1325,9 +1316,9 @@ async function fetchConfig() {
       // The conversation-time limiter rides on the LB being present.
       limiterOn = lbMode;
     }
-    // Non-OK response: leave the fail-open default (allowDirect = true).
+    // Non-OK response: keep browser-direct connections disabled.
   } catch {
-    // Config endpoint unreachable (e.g. static hosting): keep direct entry.
+    // Config unavailable: do not fall back to a user-supplied S2S URL.
   }
   if (DEBUG) console.debug(`[ui] config: allowDirect=${allowDirect} lbMode=${lbMode}`);
   // Login chip + remaining-budget (no-op / hidden when the limiter is off).
@@ -1337,22 +1328,15 @@ async function fetchConfig() {
 }
 
 /**
- * Resolve where to connect, per the deploy's mode:
- *   • LB mode  -> `{ sessionUrl }`, the client POSTs the same-origin /api/session
- *     proxy and the server forwards to the LB (its address stays server-side).
- *   • direct   -> `{ directUrl }`, connect straight to the s2s WebSocket.
- * Throws a user-facing error if direct mode is on but no URL was entered.
+ * Resolve the authenticated server-side realtime path; never use a user URL.
  * @returns {{ sessionUrl: string } | { directUrl: string }}
  */
 function connectionTarget() {
-  if (!allowDirect) {
-    return { sessionUrl: "api/session" };
-  }
-  const directUrl = buildDirectWsUrl(pinnedUrl || settings.directUrl);
-  if (!directUrl) {
-    throw new Error("Enter a speech-to-speech server URL in Settings.");
-  }
-  return { directUrl };
+  if (lbMode) return { sessionUrl: "api/session" };
+  const url = new URL(pinnedUrl || '/v1/realtime', window.location.href);
+  if (url.protocol === 'https:') url.protocol = 'wss:';
+  else if (url.protocol === 'http:') url.protocol = 'ws:';
+  return { directUrl: url.toString() };
 }
 
 /**

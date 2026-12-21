@@ -28,7 +28,19 @@ class AssistantIntegrationTests(TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        env = patch.dict(os.environ, {'AUTH_DB_PATH': tmp.name + '/auth.db', 'AUTH_WHITELIST_PATH': whitelist_file(tmp.name), 'AUTH_SECRET': 't' * 32, 'GMAIL_USER': 'test@gmail.com', 'GMAIL_APP_PASSWORD': 'test', 'AUTH_COOKIE_SECURE': 'false', 'AUTH_PUBLIC_ORIGIN': ''})
+        env = patch.dict(os.environ, {
+            'AUTH_DB_PATH': tmp.name + '/auth.db',
+            'AUTH_WHITELIST_PATH': whitelist_file(tmp.name),
+            'AUTH_SECRET': 't' * 32,
+            'GMAIL_USER': 'test@gmail.com',
+            'GMAIL_APP_PASSWORD': 'test',
+            'AUTH_COOKIE_SECURE': 'false',
+            'AUTH_PUBLIC_ORIGIN': '',
+            'FOOD_DATABASE_PATH': tmp.name + '/food.db',
+            'NUTRITION_DB': 'sqlite',
+            'NUTRITION_SQLITE_PATH': tmp.name + '/nutrition.db',
+            'NUTRITION_LOCAL_SYNC_ENABLED': 'false',
+        })
         env.start()
         self.addCleanup(env.stop)
 

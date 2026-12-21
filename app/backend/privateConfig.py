@@ -10,8 +10,10 @@ import yaml
 FIELDS = {
     'auth': {'email_whitelist': 'AUTH_EMAIL_WHITELIST', 'secret': 'AUTH_SECRET',
              'cookie_secure': 'AUTH_COOKIE_SECURE', 'public_origin': 'AUTH_PUBLIC_ORIGIN',
-             'db_path': 'AUTH_DB_PATH', 'code_ttl_seconds': 'AUTH_CODE_TTL_SECONDS',
+             'cookie_domain': 'AUTH_COOKIE_DOMAIN', 'db_path': 'AUTH_DB_PATH',
+             'code_ttl_seconds': 'AUTH_CODE_TTL_SECONDS',
              'session_ttl_hours': 'AUTH_SESSION_TTL_HOURS'},
+    'realtime': {'public_url': 'PUBLIC_REALTIME_URL'},
     'gmail': {'user': 'GMAIL_USER', 'app_password': 'GMAIL_APP_PASSWORD'},
     'cwa': {'api_key': 'CWA_API_KEY'},
     'model_api': {'provider': 'S2S_LLM_PROVIDER', 'base_url': 'DEEPSEEK_BASE_URL',

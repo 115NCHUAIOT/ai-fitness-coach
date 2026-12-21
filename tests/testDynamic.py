@@ -160,6 +160,7 @@ class CoachApiTests(IsolatedAsyncioTestCase):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), cookies={auth.COOKIE: self.token},
                 base_url="http://test",
+                headers={"Origin": "http://test"},
                 event_hooks={"request": [capture]},
             ) as client:
                 result = await plan_run(REQUEST, client)
@@ -197,7 +198,10 @@ class CoachApiTests(IsolatedAsyncioTestCase):
             patch("backend.openStreet.api.outdoors.plan_pedestrian_route") as route,
         ):
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), cookies={auth.COOKIE: self.token}, base_url="http://test"
+                transport=httpx.ASGITransport(app=app),
+                cookies={auth.COOKIE: self.token},
+                base_url="http://test",
+                headers={"Origin": "http://test"},
             ) as client:
                 response = await client.post(
                     "/api/v1/coach/run-plans/preview", json=REQUEST.model_dump()

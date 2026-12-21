@@ -45,7 +45,8 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="AI Fitness Coach · 天氣與慢跑路線", version="1.0", lifespan=lifespan)
+app = FastAPI(title="AI Fitness Coach · 天氣與慢跑路線", version="1.0", lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
 class AuthGate:
     def __init__(self, application):
         self.application = application
@@ -54,25 +55,29 @@ class AuthGate:
         if scope['type'] not in ('http', 'websocket'):
             return await self.application(scope, receive, send)
         path = scope['path']
-        if scope['type'] == 'websocket':
-            connection = HTTPConnection(scope)
-            scheme = 'https' if scope.get('scheme') == 'wss' else 'http'
-            if not auth.origin_allowed(connection.headers.get('origin'), scheme, connection.headers.get('host', '')):
-                return await send({'type': 'websocket.close', 'code': 1008})
-        avatar_paths = {'/api/avatar/lipsync', '/api/livetalking/offer',
-                        '/api/livetalking/audio', '/api/livetalking/interrupt'}
-        if scope['type'] != 'http' or path not in avatar_paths:
-            scope['local_auth_validated'] = True
-            return await self.application(scope, receive, send)
+        if scope['type'] == 'http' and path in ('/openapi.json', '/docs', '/redoc'):
+            return await Response(status_code=404, headers={'Cache-Control': 'no-store'})(scope, receive, send)
         connection = HTTPConnection(scope)
+        websocket = scope['type'] == 'websocket'
+        protected = websocket or path == '/api' or path.startswith('/api/')
+        if not protected:
+            return await self.application(scope, receive, send)
         try:
-            valid = auth.valid_session(connection)
-        except (HTTPException, OSError, sqlite3.Error):
-            valid = False
-        if not valid:
-            response = Response(status_code=401, headers={'Cache-Control': 'no-store'})
-            return await response(scope, receive, send)
+            email = auth.session_email(connection)
+        except (HTTPException, OSError, sqlite3.Error, UnicodeError):
+            email = None
+        if not email:
+            if websocket:
+                return await send({'type': 'websocket.close', 'code': 1008})
+            return await Response(status_code=401, headers={'Cache-Control': 'no-store'})(scope, receive, send)
+        if websocket or scope.get('method') not in ('GET', 'HEAD', 'OPTIONS'):
+            scheme = 'https' if scope.get('scheme') in ('https', 'wss') else 'http'
+            if not auth.origin_allowed(connection.headers.get('origin'), scheme, connection.headers.get('host', '')):
+                if websocket:
+                    return await send({'type': 'websocket.close', 'code': 1008})
+                return await Response(status_code=403)(scope, receive, send)
         scope['local_auth_validated'] = True
+        scope['auth_email'] = email
         return await self.application(scope, receive, send)
 
 
@@ -81,8 +86,10 @@ app.include_router(auth.router)
 
 
 def _session_email(request: Request) -> str:
-    # The email controls avatar use only; fitness data is a local profile.
-    return 'local-profile'
+    email = request.scope.get('auth_email')
+    if not email:
+        raise HTTPException(401, 'Authentication required')
+    return email
 
 
 def _main_food_user(email: str = Depends(_session_email)) -> UserInfo:

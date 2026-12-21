@@ -23,11 +23,14 @@ class PrivateConfigTests(unittest.TestCase):
     def test_mapping_and_authoritative_values(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'config.yaml'
-            path.write_text('auth:\n  email_whitelist: [person@gmail.com]\n  secret: synthetic\nmodel_api:\n  provider: deepseek\n  api_key: synthetic-key\nedge_tts:\n  enabled: false\nstt:\n  language: zh\nicon_live_gpu:\n  enabled: false\n  api_key: synthetic-icon-key\n', encoding='utf-8')
+            path.write_text('auth:\n  email_whitelist: [person@gmail.com]\n  secret: synthetic\n  public_origin: https://demo.hackmad.net\n  cookie_domain: .demo.hackmad.net\nrealtime:\n  public_url: wss://api.demo.hackmad.net/v1/realtime\nmodel_api:\n  provider: deepseek\n  api_key: synthetic-key\nedge_tts:\n  enabled: false\nstt:\n  language: zh\nicon_live_gpu:\n  enabled: false\n  api_key: synthetic-icon-key\n', encoding='utf-8')
             with patch.dict(os.environ, {'AUTH_SECRET': 'old'}, clear=True):
                 apply_config(path)
                 self.assertEqual(os.environ['AUTH_SECRET'], 'synthetic')
                 self.assertEqual(os.environ['AUTH_EMAIL_WHITELIST'], 'person@gmail.com')
+                self.assertEqual(os.environ['AUTH_PUBLIC_ORIGIN'], 'https://demo.hackmad.net')
+                self.assertEqual(os.environ['AUTH_COOKIE_DOMAIN'], '.demo.hackmad.net')
+                self.assertEqual(os.environ['PUBLIC_REALTIME_URL'], 'wss://api.demo.hackmad.net/v1/realtime')
                 self.assertEqual(os.environ['EDGE_TTS_ENABLED'], 'false')
                 self.assertEqual(os.environ['S2S_TTS_MODE'], 'qwen3')
                 self.assertEqual(os.environ['S2S_STT_LANGUAGE'], 'zh')

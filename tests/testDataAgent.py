@@ -1,15 +1,33 @@
 import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from backend import auth
 from backend.main import app
+from tests.authFixtures import seed_auth_session, whitelist_file
 
 
 class DataAgentTests(unittest.TestCase):
     def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = patch.dict(os.environ, {
+            'AUTH_DB_PATH': self.tmp.name + '/auth.db',
+            'AUTH_WHITELIST_PATH': whitelist_file(self.tmp.name),
+            'AUTH_SECRET': 't' * 32,
+            'AUTH_PUBLIC_ORIGIN': '',
+            'FOOD_DATABASE_PATH': self.tmp.name + '/food.db',
+            'NUTRITION_DB': 'sqlite',
+            'NUTRITION_SQLITE_PATH': self.tmp.name + '/nutrition.db',
+            'NUTRITION_LOCAL_SYNC_ENABLED': 'false',
+        })
+        self.env.start()
+        self.addCleanup(self.env.stop)
         self.client = TestClient(app, headers={'origin': 'http://testserver'})
+        self.client.cookies.set(auth.COOKIE, seed_auth_session('test@gmail.com'))
         self.addCleanup(self.client.close)
 
     def test_missing_key_does_not_stop_the_website(self):

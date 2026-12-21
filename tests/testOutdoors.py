@@ -189,7 +189,7 @@ class OutdoorTests(IsolatedAsyncioTestCase):
     async def test_fixed_route_list_removed(self):
         response = await self.client.get("routes", params={"area_id": "nchu"})
         self.assertEqual(response.status_code, 404)
-        paths = (await self.client.get("http://test/openapi.json")).json()["paths"]
+        paths = app.openapi()["paths"]
         self.assertNotIn("/api/v1/routes", paths)
         self.assertIn("/api/v1/routes/plan", paths)
 

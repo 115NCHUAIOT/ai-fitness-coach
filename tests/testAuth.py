@@ -21,7 +21,10 @@ class AuthTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {'AUTH_DB_PATH': self.tmp.name + '/auth.db',
             'AUTH_WHITELIST_PATH': whitelist_file(self.tmp.name), 'AUTH_SECRET': 't' * 32,
             'GMAIL_USER': 'test@gmail.com', 'GMAIL_APP_PASSWORD': 'test-password',
-            'AUTH_COOKIE_SECURE': 'false', 'AUTH_PUBLIC_ORIGIN': ''})
+            'AUTH_COOKIE_SECURE': 'false', 'AUTH_PUBLIC_ORIGIN': '',
+            'FOOD_DATABASE_PATH': self.tmp.name + '/food.db',
+            'NUTRITION_DB': 'sqlite', 'NUTRITION_SQLITE_PATH': self.tmp.name + '/nutrition.db',
+            'NUTRITION_LOCAL_SYNC_ENABLED': 'false'})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.client = TestClient(app, headers={'origin': 'http://testserver'})
@@ -60,23 +63,56 @@ class AuthTests(unittest.TestCase):
             send.assert_not_called()
         self.assertEqual(self.client.post('/auth/request-code', json={'email': 'test@gmail.com.evil'}).status_code, 400)
         self.assertEqual(self.client.post('/auth/verify', json={'email': 'other@gmail.com', 'code': '12345678'}).status_code, 401)
-        self.assertEqual(self.client.post('/auth/login', headers={'origin': 'http://evil'}, json={'email': 'test@gmail.com'}).status_code, 403)
+        self.assertEqual(self.client.post('/auth/request-code', headers={'origin': 'http://evil'}, json={'email': 'test@gmail.com'}).status_code, 403)
         with patch.dict(os.environ, {'AUTH_PUBLIC_ORIGIN': 'https://coach.example'}):
             self.assertTrue(auth.origin_allowed('https://coach.example', 'http', 'coach.example'))
             self.assertFalse(auth.origin_allowed('https://other.example', 'http', 'coach.example'))
 
-    def test_whitelist_login_without_password_or_email_service(self):
-        whitelist_file(self.tmp.name, '# allowed', 'TEST@gmail.com')
-        with patch.dict(os.environ, {'AUTH_SECRET': '', 'GMAIL_USER': '', 'GMAIL_APP_PASSWORD': ''}), patch.object(auth, '_send') as send:
-            self.assertEqual(self.client.post('/auth/login', json={'email': 'other@gmail.com'}).status_code, 403)
-            self.assertEqual(self.client.post('/auth/login', json={'email': 'test@gmail.com.evil'}).status_code, 403)
-            response = self.client.post('/auth/login', json={'email': ' Test@Gmail.com '})
-            self.assertEqual(response.status_code, 200)
-            self.assertIn('httponly', response.headers['set-cookie'].lower())
-            self.assertTrue(self.client.get('/auth/status').json()['authenticated'])
-            send.assert_not_called()
-            whitelist_file(self.tmp.name, 'other@gmail.com')
-            self.assertFalse(self.client.get('/auth/status').json()['authenticated'])
+    def test_email_only_login_cannot_create_session(self):
+        response = self.client.post('/auth/login', json={'email': 'test@gmail.com'})
+        self.assertNotEqual(response.status_code, 200)
+        self.assertNotIn('set-cookie', response.headers)
+        self.assertFalse(self.client.get('/auth/status').json()['authenticated'])
+
+    def test_dynamic_endpoints_and_websocket_require_session(self):
+        for path in ('/api/config', '/api/v1/me'):
+            self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.post('/api/config', json={}).status_code, 401)
+        with self.assertRaises(WebSocketDisconnect) as disconnected:
+            with self.client.websocket_connect('/v1/realtime', headers={'origin': 'http://testserver'}):
+                pass
+        self.assertEqual(disconnected.exception.code, 1008)
+
+    def test_public_config_exposes_only_the_authenticated_proxy_url(self):
+        import importlib
+
+        web_server = importlib.import_module('backend.icon.webServer.app')
+        self.client.cookies.set(auth.COOKIE, seed_auth_session('test@gmail.com'))
+        with patch.object(web_server, 'SPEECH_TO_SPEECH_URL', 'wss://upstream.invalid/private'), patch.object(
+            web_server, 'PUBLIC_REALTIME_URL', 'wss://api.demo.hackmad.net/v1/realtime'
+        ):
+            response = self.client.get('/api/config')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['s2sUrl'], '')
+        self.assertEqual(response.json()['realtimeUrl'], 'wss://api.demo.hackmad.net/v1/realtime')
+        self.assertNotIn('upstream.invalid', response.text)
+
+    def test_authenticated_mutations_reject_untrusted_origin(self):
+        self.client.cookies.set(auth.COOKIE, seed_auth_session('test@gmail.com'))
+        response = self.client.post('/api/config', headers={'origin': 'http://evil'}, json={})
+        self.assertEqual(response.status_code, 403)
+
+    def test_public_origin_requires_explicit_session_secret(self):
+        with patch.dict(os.environ, {'AUTH_SECRET': '', 'AUTH_PUBLIC_ORIGIN': 'https://demo.hackmad.net'}):
+            self.assertEqual(self.client.get('/auth/status').status_code, 503)
+
+    def test_distinct_email_owners(self):
+        whitelist_file(self.tmp.name, 'test@gmail.com', 'other@gmail.com')
+        owners = []
+        for email in ('test@gmail.com', 'other@gmail.com'):
+            self.client.cookies.set(auth.COOKIE, seed_auth_session(email))
+            owners.append(self.client.get('/api/v1/me').json()['data']['user_id'])
+        self.assertEqual(owners, ['test@gmail.com', 'other@gmail.com'])
 
     def test_unauthenticated_html_is_available_and_login_page_remains_available(self):
         response = self.client.get('/', headers={'accept': 'text/html'}, follow_redirects=False)
@@ -85,10 +121,16 @@ class AuthTests(unittest.TestCase):
         page = self.client.get('/login')
         self.assertEqual(page.status_code, 200)
         self.assertIn('lang="zh-Hant-TW"', page.text)
-        self.assertNotIn('驗證碼', page.text)
-        self.assertIn('/auth/login', page.text)
+        self.assertIn('驗證碼', page.text)
+        self.assertIn('/auth/request-code', page.text)
+        self.assertNotIn('/auth/login', page.text)
         self.assertNotIn('<title', page.text.lower())
         self.assertEqual(page.headers['cache-control'], 'no-store')
+
+    def test_api_schema_docs_are_not_public(self):
+        for path in ('/openapi.json', '/docs', '/redoc'):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_auth_database_file_is_private(self):
         auth.init_auth_db()
@@ -111,6 +153,13 @@ class AuthTests(unittest.TestCase):
         self.client.cookies.set(auth.COOKIE, token)
         self.assertFalse(self.client.get('/auth/status').json()['authenticated'])
 
+    def test_cookie_domain_is_configurable(self):
+        code = self.code()
+        with patch.dict(os.environ, {'AUTH_COOKIE_DOMAIN': '.demo.hackmad.net'}):
+            response = self.verify(code)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('domain=.demo.hackmad.net', response.headers['set-cookie'].lower())
+
     def test_session_email_returns_only_a_live_allowlisted_identity(self):
         from types import SimpleNamespace
 
@@ -119,7 +168,7 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(auth.session_email(request), 'test@gmail.com')
         self.assertIsNone(auth.session_email(SimpleNamespace(cookies={})))
 
-    def test_local_fitness_apis_do_not_depend_on_avatar_email(self):
+    def test_food_and_nutrition_apis_are_scoped_to_authenticated_email(self):
         from unittest.mock import AsyncMock
 
         from backend.foodCaleries.repositories.foodDb import initialize_food_db
@@ -134,17 +183,14 @@ class AuthTests(unittest.TestCase):
         }):
             initialize_food_db()
             initialize_local()
-            self.assertEqual(self.client.get('/api/v1/food/reference').status_code, 200)
-            self.assertEqual(
-                self.client.get('/api/v1/food/reference', headers={'Authorization': 'Bearer demo-token-yunrou'}).status_code,
-                200,
-            )
+            self.assertEqual(self.client.get('/api/v1/food/reference').status_code, 401)
+            self.assertEqual(self.client.get('/api/v1/food/reference', headers={'Authorization': 'Bearer demo-token-yunrou'}).status_code, 401)
             token = seed_auth_session('test@gmail.com')
             self.client.cookies.set(auth.COOKIE, token)
 
             me = self.client.get('/api/v1/me')
             self.assertEqual(me.status_code, 200)
-            self.assertEqual(me.json()['data']['user_id'], 'local-profile')
+            self.assertEqual(me.json()['data']['user_id'], 'test@gmail.com')
             self.assertEqual(self.client.get('/api/v1/food/reference').status_code, 200)
             self.assertEqual(self.client.get('/food/food.html').status_code, 200)
             self.assertEqual(self.client.get('/food/src/pages/food.js').status_code, 200)
@@ -162,7 +208,7 @@ class AuthTests(unittest.TestCase):
                 call_tool.return_value = {'day': '2026-12-20', 'missing_records': True}
                 response = self.client.get('/api/nutrition/context?day=2026-12-20')
             self.assertEqual(response.status_code, 200)
-            call_tool.assert_awaited_once_with('local-profile', 'get_nutrition_context', {'day': '2026-12-20'})
+            call_tool.assert_awaited_once_with('test@gmail.com', 'get_nutrition_context', {'day': '2026-12-20'})
 
     def test_main_lifespan_initializes_only_the_configured_local_databases(self):
         from pathlib import Path
@@ -189,9 +235,11 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/avatar/lipsync').status_code, 401)
 
     def test_websocket_requires_same_origin(self):
-        with self.assertRaises(WebSocketDisconnect):
+        self.client.cookies.set(auth.COOKIE, seed_auth_session('test@gmail.com'))
+        with self.assertRaises(WebSocketDisconnect) as disconnected:
             with self.client.websocket_connect('/v1/realtime', headers={'origin': 'http://evil'}):
                 pass
+        self.assertEqual(disconnected.exception.code, 1008)
 
     def test_auth_gate_allows_valid_websocket_session(self):
         async def authenticated_endpoint(websocket):
@@ -215,11 +263,14 @@ class AuthTests(unittest.TestCase):
     def test_cookie_follows_request_scheme_when_not_configured(self):
         with patch.dict(os.environ):
             os.environ.pop('AUTH_COOKIE_SECURE', None)
-            http = self.client.post('/auth/login', json={'email': 'test@gmail.com'})
-            self.assertNotIn('secure', http.headers['set-cookie'].lower())
+            http_response = self.verify(self.code())
+            self.assertNotIn('secure', http_response.headers['set-cookie'].lower())
+
+            code = self.code()
             with TestClient(app, base_url='https://testserver', headers={'origin': 'https://testserver'}) as https_client:
-                https = https_client.post('/auth/login', json={'email': 'test@gmail.com'})
-            self.assertIn('secure', https.headers['set-cookie'].lower())
+                https_response = https_client.post('/auth/verify', json={'email': 'test@gmail.com', 'code': code})
+            self.assertIn('secure', https_response.headers['set-cookie'].lower())
+
 
     def test_expiry_attempts_rate(self):
         with patch.object(auth.time, 'time', return_value=100000) as clock:

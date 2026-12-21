@@ -40,6 +40,9 @@ class FoodCaloriesTestCase(unittest.TestCase):
             {
                 "DATA_DIR": self.tmpdir.name,
                 "FOOD_DATABASE_PATH": str(self.db_file),
+                "NUTRITION_DB": "sqlite",
+                "NUTRITION_SQLITE_PATH": str(Path(self.tmpdir.name) / "nutrition.db"),
+                "NUTRITION_LOCAL_SYNC_ENABLED": "false",
                 "STORAGE_BACKEND": "local",
                 "FOOD_VISION_PROVIDER": "mock",
                 "DEMO_MODE": "true",

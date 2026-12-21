@@ -36,7 +36,10 @@ def _config():
     except (OSError, UnicodeError):
         raise HTTPException(503, 'Authentication is not configured') from None
     allowed = {line.strip().lower() for line in lines if line.strip() and not line.lstrip().startswith('#')}
-    secret = os.environ.get('AUTH_SECRET', '').strip() or _EPHEMERAL_SECRET
+    secret = os.environ.get('AUTH_SECRET', '').strip()
+    if not secret and os.environ.get('AUTH_PUBLIC_ORIGIN', '').strip():
+        raise HTTPException(503, 'Authentication is not configured')
+    secret = secret or _EPHEMERAL_SECRET
     if not allowed or len(secret) < 32 or any(not _valid_email(email) for email in allowed):
         raise HTTPException(503, 'Authentication is not configured')
     return allowed, secret, os.environ.get('GMAIL_USER', '').strip(), os.environ.get('GMAIL_APP_PASSWORD', '').strip()
@@ -103,6 +106,10 @@ def _email(value, allowed):
     return email
 
 
+def _cookie_domain():
+    return os.environ.get('AUTH_COOKIE_DOMAIN', '').strip() or None
+
+
 @contextmanager
 def _connect():
     init_auth_db()
@@ -127,21 +134,6 @@ class EmailInput(BaseModel):
 
 class VerifyInput(EmailInput):
     code: str
-
-
-@router.post('/auth/login')
-def login_with_whitelist(data: EmailInput, request: Request, response: Response):
-    _origin(request)
-    allowed, secret, _, _ = _config()
-    email = _email(data.email, allowed)
-    session_ttl = _session_ttl()
-    token = secrets.token_urlsafe(32)
-    with _connect() as db:
-        db.execute('INSERT INTO auth_sessions VALUES (?, ?, ?)',
-                   (_hash(secret, 'session', token), email, int(time.time()) + session_ttl))
-    secure = os.environ.get('AUTH_COOKIE_SECURE', str(request.url.scheme == 'https')).lower() != 'false'
-    response.set_cookie(COOKIE, token, max_age=session_ttl, httponly=True, secure=secure, samesite='strict', path='/')
-    return {'ok': True}
 
 
 @router.post('/auth/request-code')
@@ -176,7 +168,7 @@ def request_code(data: EmailInput, request: Request):
         with _connect() as db:
             db.execute('DELETE FROM auth_codes WHERE email=? AND code_hash=?',
                        (email, _hash(secret, 'code', email + ':' + code)))
-        raise HTTPException(503, 'Unable to send code')
+        return {'ok': True}
     return {'ok': True}
 
 
@@ -207,7 +199,7 @@ def verify(data: VerifyInput, request: Request, response: Response):
     if not valid:
         raise HTTPException(401, 'Invalid or expired code')
     secure = os.environ.get('AUTH_COOKIE_SECURE', str(request.url.scheme == 'https')).lower() != 'false'
-    response.set_cookie(COOKIE, token, max_age=session_ttl, httponly=True, secure=secure, samesite='strict', path='/')
+    response.set_cookie(COOKIE, token, max_age=session_ttl, httponly=True, secure=secure, samesite='strict', path='/', domain=_cookie_domain())
     return {'ok': True}
 
 
@@ -238,7 +230,7 @@ def logout(request: Request, response: Response):
     token = request.cookies.get(COOKIE, '')
     with _connect() as db:
         db.execute('DELETE FROM auth_sessions WHERE session_hash=?', (_hash(secret, 'session', token),))
-    response.delete_cookie(COOKIE, secure=os.environ.get('AUTH_COOKIE_SECURE', str(request.url.scheme == 'https')).lower() != 'false', httponly=True, samesite='strict')
+    response.delete_cookie(COOKIE, secure=os.environ.get('AUTH_COOKIE_SECURE', str(request.url.scheme == 'https')).lower() != 'false', httponly=True, samesite='strict', domain=_cookie_domain())
     return {'ok': True}
 
 
@@ -269,24 +261,31 @@ def login():
   <form id="form">
     <label for="email">電子郵件</label>
     <input id="email" type="email" required autocomplete="email" autocapitalize="none">
+    <label for="code">驗證碼</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code">
+    <button type="button" id="request">取得驗證碼</button>
     <button type="submit">登入</button>
     <p id="status" role="status" aria-live="polite"></p>
   </form>
   <script>
     const email = document.querySelector('#email');
     const status = document.querySelector('#status');
+    async function post(path, body) {
+      return fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    }
+    document.querySelector('#request').onclick = async () => {
+      try {
+        const response = await post('/auth/request-code', {email: email.value});
+        status.textContent = response.ok ? '如果符合登入條件，驗證碼將寄至您的信箱。' : '無法送出請求，請稍後再試。';
+      } catch { status.textContent = '連線失敗，請稍後再試。'; }
+    };
     document.querySelector('#form').onsubmit = async event => {
       event.preventDefault();
       try {
-        const response = await fetch('/auth/login', { method: 'POST',
-          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.value }) });
+        const response = await post('/auth/verify', {email: email.value, code: document.querySelector('#code').value});
         if (response.ok) { location.replace('/'); return; }
-        status.textContent = response.status === 503 ? '白名單尚未設定，請聯絡管理員。'
-          : response.status === 403 ? '此 Gmail 不在白名單中，或請求來源無效。'
-          : '登入失敗，請稍後再試。';
-      } catch {
-        status.textContent = '連線失敗，請稍後再試。';
-      }
+        status.textContent = '登入失敗，請檢查驗證碼後重試。';
+      } catch { status.textContent = '連線失敗，請稍後再試。'; }
     };
   </script>
 </body>

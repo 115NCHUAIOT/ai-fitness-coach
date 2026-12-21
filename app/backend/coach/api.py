@@ -24,16 +24,20 @@ async def preview_run(body: PreviewRequest, request: Request):
     token = os.getenv("OUTDOORS_API_TOKEN", "").strip()
     # Standalone demos exercise the same HTTP contract through ASGI.
     # A separately deployed outdoor service uses its configured network URL.
+    internal_base_url = base_url or "http://outdoor.local"
     transport = (
         None
         if base_url
         else httpx.ASGITransport(app=request.app, raise_app_exceptions=False)
     )
+    headers = {"Authorization": f"Bearer {token}"} if base_url and token else {}
+    if not base_url:
+        headers["Origin"] = os.getenv("AUTH_PUBLIC_ORIGIN", "").strip().rstrip("/") or internal_base_url
     async with httpx.AsyncClient(
-        base_url=base_url or "http://outdoor.local",
+        base_url=internal_base_url,
         transport=transport,
         cookies={"auth_session": request.cookies.get("auth_session", "")} if not base_url else None,
         timeout=60,
-        headers={"Authorization": f"Bearer {token}"} if base_url and token else {},
+        headers=headers,
     ) as api:
         return Result(data=await plan_run(body, api))
