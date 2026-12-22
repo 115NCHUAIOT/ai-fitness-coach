@@ -7,7 +7,7 @@ from time import sleep
 from typing import Literal
 
 import httpx
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from backend.openStreet.integrations.forecast import METEO, WMO
 from backend.openStreet.integrations.openMeteo import get_open_meteo
@@ -26,8 +26,29 @@ class RunRequest(Position):
     distance_km: float = Field(ge=0.5, le=21.1)
 
 
-class PreviewRequest(RunRequest):
+class DestinationRequest(Position):
+    destination: str = Field(min_length=1, max_length=160)
+
+    @model_validator(mode="after")
+    def nonblank_destination(self):
+        self.destination = self.destination.strip()
+        if not self.destination:
+            raise ValueError("請提供目的地名稱。")
+        return self
+
+
+class PreviewRequest(Position):
+    distance_km: float | None = Field(default=None, ge=0.5, le=21.1)
+    destination: str | None = Field(default=None, min_length=1, max_length=160)
     departure_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def at_least_one_target(self):
+        if self.distance_km is None and self.destination is None:
+            raise ValueError("請至少提供距離或目的地一項。")
+        if self.destination is not None:
+            self.destination = DestinationRequest(lat=self.lat, lon=self.lon, destination=self.destination).destination
+        return self
 
 
 class Strategy(BaseModel):
@@ -223,3 +244,38 @@ def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
     candidates = enrich_candidates(candidates)
     candidates.sort(key=lambda c: candidate_score(c, req.distance_km))
     return {**candidates[0], "alternatives": candidates[1:]}
+
+
+def plan_destination_route(req: DestinationRequest):
+    """Resolve one nearby destination, then enrich the actual one-way path."""
+    from backend.openStreet.integrations.facilityProviders import geocode_destination
+
+    destination = geocode_destination(req.destination, req.lat, req.lon)
+    url = os.getenv("VALHALLA_BASE_URL", "https://valhalla1.openstreetmap.de").rstrip("/") + "/route"
+    try:
+        with httpx.Client(timeout=8) as client:
+            response = client.post(url, json={
+                "locations": [{"lat": req.lat, "lon": req.lon}, destination],
+                "costing": "pedestrian",
+                "costing_options": {"pedestrian": {"use_hills": 0.2}},
+                "format": "osrm", "shape_format": "geojson",
+                "directions_type": "none", "units": "kilometers",
+            })
+            response.raise_for_status()
+            data = response.json()
+        if data.get("code") != "Ok":
+            raise ValueError
+        route = data["routes"][0]
+        line = Line.model_validate(route["geometry"])
+        meters = float(route["distance"])
+        if not isfinite(meters) or not 10 <= meters <= 21100:
+            raise LookupProblem("DESTINATION_DISTANCE", "目的地步行路線須在 21.1 公里內，請選擇較近的目的地。")
+        if not all(isfinite(x) and isfinite(y) and -180 <= x <= 180 and -85 <= y <= 85 for x, y in line.coordinates):
+            raise ValueError
+        snap = segment_m((req.lon, req.lat), line.coordinates[0])
+        if snap > 100 or segment_m((destination["lon"], destination["lat"]), line.coordinates[-1]) > 100:
+            raise ValueError
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        raise LookupProblem("ROUTER_UNAVAILABLE", "無法取得到目的地的步行路線，請確認目的地或稍後重試。", 503) from None
+    candidate = {"geojson": line, "distance_m": round(meters), "distance_km": round(meters / 1000, 3), "snap_m": round(snap), "laps": 1}
+    return {**enrich_candidates([candidate])[0], "alternatives": []}

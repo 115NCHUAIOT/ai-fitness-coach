@@ -504,6 +504,9 @@ window.addEventListener("message", (event) => {
     drawMap(data.route, tileURL);
     showRouteFacilities(Array.isArray(data.route.facilities?.places) ? data.route.facilities.places : [],
       data.route.facilities?.source);
+    if (typeof data.routeKey === "string" && data.routeKey.length <= 128) {
+      window.parent.postMessage({type:"fitness-run-route-ack", routeKey:data.routeKey}, window.location.origin);
+    }
     return;
   }
   if (!data || !Array.isArray(data.position || data.place?.point)) return;

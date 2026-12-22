@@ -4,12 +4,19 @@ import os
 from collections import OrderedDict
 from hashlib import sha256
 from json import dumps
-from threading import Lock
-from time import monotonic
+from math import cos, isfinite, radians
+from threading import Lock, RLock
+from time import monotonic, sleep
+from unicodedata import normalize
+from urllib.parse import urlsplit
 
 import httpx
 
 GEOAPIFY_URL = "https://api.geoapify.com/v2/places"
+DEFAULT_NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_USER_AGENT = "AI-Fitness-Coach/1.0 (+https://cyb.hackmad.net/)"
+NOMINATIM_REFERER = "https://cyb.hackmad.net/"
+NOMINATIM_MIN_INTERVAL = 1.0
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 CATEGORIES = ["amenity.toilet", "commercial.convenience"]
 TTL = 15 * 60
@@ -18,6 +25,8 @@ RETRY_DELAY = 30
 _cache = OrderedDict()
 _failures = OrderedDict()
 _lock = Lock()
+_nominatim_request_lock = RLock()
+_nominatim_last_request = 0.0
 
 
 def _cached(key, fetch):
@@ -128,3 +137,138 @@ def overpass_facilities(around):
 
     (elements, truncated), stale = _cached(("overpass", around), fetch)
     return elements, stale, truncated
+
+
+def _nominatim_endpoint():
+    value = os.getenv("NOMINATIM_SEARCH_URL", DEFAULT_NOMINATIM_SEARCH_URL).strip() or DEFAULT_NOMINATIM_SEARCH_URL
+    parsed = urlsplit(value)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("Invalid Nominatim endpoint")
+    return value
+
+
+def _nominatim_viewbox(lat, lon):
+    radius = 21100
+    latitude_delta = radius / 111195
+    longitude_delta = min(180, radius / (111195 * max(abs(cos(radians(lat))), 1e-6)))
+    west, east = max(-180, lon - longitude_delta), min(180, lon + longitude_delta)
+    south, north = max(-85, lat - latitude_delta), min(85, lat + latitude_delta)
+    return f"{west:.6f},{north:.6f},{east:.6f},{south:.6f}"
+
+
+def _reserve_nominatim_slot():
+    """Serialize public Nominatim searches to the service's one-request/second limit."""
+    global _nominatim_last_request
+    with _nominatim_request_lock:
+        now = monotonic()
+        wait = NOMINATIM_MIN_INTERVAL - (now - _nominatim_last_request)
+        if _nominatim_last_request and wait > 0:
+            sleep(wait)
+            now = monotonic()
+        _nominatim_last_request = now
+
+
+def _nominatim_results(endpoint, text, lat, lon):
+    params = {
+        "q": text,
+        "format": "jsonv2",
+        "limit": 5,
+        "addressdetails": 1,
+        "namedetails": 1,
+        "accept-language": "zh-TW,zh;q=0.9,en;q=0.8",
+        "viewbox": _nominatim_viewbox(lat, lon),
+        "bounded": 1,
+    }
+    request = httpx.Request(
+        "GET",
+        endpoint,
+        params=params,
+        headers={"User-Agent": NOMINATIM_USER_AGENT, "Referer": NOMINATIM_REFERER},
+        extensions={"timeout": {"connect": 8, "read": 8, "write": 8, "pool": 8}},
+    )
+    # Serialize the complete request and enforce the public service's one/sec policy.
+    with _nominatim_request_lock:
+        _reserve_nominatim_slot()
+        with httpx.HTTPTransport() as transport:
+            response = transport.handle_request(request)
+            try:
+                response.read()
+                if response.status_code != 200:
+                    raise httpx.HTTPError("Nominatim unavailable")
+                results = response.json()
+            finally:
+                response.close()
+    if not isinstance(results, list):
+        raise ValueError("Invalid Nominatim response")
+    return results
+
+
+def _normalized_name(value):
+    return "".join(character for character in normalize("NFKC", str(value)).casefold() if character.isalnum())
+
+
+def _nominatim_names(result):
+    names = []
+    details = result.get("namedetails")
+    if isinstance(details, dict):
+        names.extend(value for value in details.values() if isinstance(value, str))
+    if isinstance(result.get("name"), str):
+        names.append(result["name"])
+    display = result.get("display_name")
+    if isinstance(display, str):
+        names.append(display.split(",", 1)[0].strip())
+    return names
+
+
+def geocode_destination(text, lat, lon):
+    """Resolve a user-requested destination via cached, rate-limited public Nominatim."""
+    from backend.openStreet.services.routes import LookupProblem, segment_m
+
+    query = " ".join(str(text or "").split())
+    if not query or len(query) > 160:
+        raise LookupProblem("DESTINATION_UNRESOLVED", "請提供完整目的地名稱或地址。")
+    try:
+        endpoint = _nominatim_endpoint()
+        key = ("nominatim", endpoint, _normalized_name(query), round(lat, 3), round(lon, 3))
+        results, _stale = _cached(key, lambda: _nominatim_results(endpoint, query, lat, lon))
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        raise LookupProblem("GEOCODER_UNAVAILABLE", "目的地查詢暫時無法使用，請稍後重試。", 503) from None
+
+    query_name = _normalized_name(query)
+    broad_types = {
+        "country", "state", "province", "region", "county", "city", "town",
+        "village", "hamlet", "suburb", "district", "municipality", "postcode",
+        "administrative",
+    }
+    candidates = []
+    for result in results[:5]:
+        if not isinstance(result, dict):
+            continue
+        place_type = str(result.get("type", "")).casefold()
+        if place_type in broad_types:
+            continue
+        try:
+            candidate_lon, candidate_lat = float(result["lon"]), float(result["lat"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (
+            isfinite(candidate_lon) and isfinite(candidate_lat)
+            and -180 <= candidate_lon <= 180 and -85 <= candidate_lat <= 85
+        ):
+            continue
+        distance = segment_m((lon, lat), (candidate_lon, candidate_lat))
+        if not isfinite(distance) or distance > 21100:
+            continue
+        exact = query_name in {_normalized_name(name) for name in _nominatim_names(result)}
+        candidates.append((exact, distance, candidate_lat, candidate_lon))
+
+    if not candidates:
+        raise LookupProblem("DESTINATION_UNRESOLVED", "附近找不到可信的目的地，請提供更完整的名稱或地址。")
+    exact_matches = [candidate for candidate in candidates if candidate[0]]
+    if exact_matches:
+        chosen = min(exact_matches, key=lambda candidate: candidate[1])
+    elif len(candidates) == 1:
+        chosen = candidates[0]
+    else:
+        raise LookupProblem("DESTINATION_UNRESOLVED", "目的地有多個可能結果，請提供更完整的名稱或地址。")
+    return {"lat": chosen[2], "lon": chosen[3]}

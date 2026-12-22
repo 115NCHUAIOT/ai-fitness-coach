@@ -96,38 +96,61 @@ test('route context accepts natural distance and duration answers but rejects un
   }
 });
 
-test('explicit distance or duration route requests can be handled locally', () => {
-  assert.equal(isDirectRunPlanRequest('幫我規劃附近公園的2公里慢跑路線'), true);
-  assert.equal(isDirectRunPlanRequest('跑到附近公園，2公里'), true);
-  assert.equal(isDirectRunPlanRequest('我想跑30分鐘'), true);
-  assert.equal(isDirectRunPlanRequest('我想跑30分鐘', true), true);
-  assert.equal(isDirectRunPlanRequest('我想跑步'), false);
-  assert.equal(isDirectRunPlanRequest('規劃跑步 3 公里或 5 公里路線'), false);
+test('bare distance, duration, and destination targets route immediately without prior context', () => {
+  for (const text of ['五公里', '5 km', '30分鐘', '大約 30 分鐘', '目的地是：大安森林公園']) {
+    assert.equal(isDirectRunPlanRequest(text), true, text);
+  }
+  assert.equal(isDirectRunPlanRequest('大安森林公園', true), true);
+  for (const text of ['昨天跑了五公里', '五公里外的餐廳', '三公里或五公里', '6分鐘/公里']) {
+    assert.equal(isDirectRunPlanRequest(text), false, text);
+  }
 });
 
-test('shared route presentation posts immediately, on load and retries, suppressing stale results', () => {
+test('shared route presentation retries until the map acknowledges the current route', async () => {
   const source = readFileSync(new URL('./runAssist.mjs', import.meta.url), 'utf8')
     .split('export function createRunTracker')[0].replaceAll('export function', 'function').replaceAll('export const', 'const');
-  const events = [], messages = [], loads = [], timers = [];
+  const events = [], messages = [], loads = [], timers = [], intervals = [], clearedIntervals = [];
+  const windowListeners = new Map();
+  const mapFrame = {addEventListener: (name, callback) => loads.push(callback),
+    contentWindow: {postMessage: (payload, origin) => messages.push({payload, origin})}};
   const context = vm.createContext({
-    window: {location: {origin: 'https://coach.example'}, dispatchEvent: event => events.push(event)},
-    document: {getElementById: () => ({addEventListener: (name, callback) => loads.push(callback),
-      contentWindow: {postMessage: (payload, origin) => messages.push({payload, origin})}})},
+    window: {location: {origin: 'https://coach.example'}, dispatchEvent: event => events.push(event),
+      addEventListener: (name, callback) => windowListeners.set(name, callback),
+      removeEventListener: (name, callback) => { if (windowListeners.get(name) === callback) windowListeners.delete(name); }},
+    document: {getElementById: () => mapFrame},
     CustomEvent: class {constructor(type, {detail}) {this.type = type; this.detail = detail;}},
-    setTimeout: callback => timers.push(callback),
+    setTimeout: callback => {timers.push(callback); return timers.length;},
+    clearTimeout: () => {},
+    setInterval: callback => {intervals.push(callback); return intervals.length;},
+    clearInterval: id => clearedIntervals.push(id),
   });
-  vm.runInContext(source + '\nlet current = true; showRunRoute({id: 1, facilities: {places: []}}, () => current);', context);
+  vm.runInContext(`${source}
+let current = true; showRunRoute({id: 1, facilities: {places: []}}, () => current);`, context);
   assert.equal(messages.length, 1);
-  loads[0](); timers.forEach(callback => callback());
+  loads[0](); timers.slice(0, 2).forEach(callback => callback());
   assert.equal(messages.length, 4);
   assert.ok(messages.every(message => message.origin === 'https://coach.example'));
+  const routeKey = messages[0].payload.routeKey;
+  assert.equal(routeKey, 'route-1');
+  const receive = windowListeners.get('message');
+  receive({origin: 'https://other.example', source: mapFrame.contentWindow,
+    data: {type: 'fitness-run-route-ack', routeKey}});
+  receive({origin: 'https://coach.example', source: {},
+    data: {type: 'fitness-run-route-ack', routeKey}});
+  assert.equal(clearedIntervals.length, 0, 'ignore acknowledgements from other sources');
+  receive({origin: 'https://coach.example', source: mapFrame.contentWindow,
+    data: {type: 'fitness-run-route-ack', routeKey}});
+  assert.deepEqual(clearedIntervals, [1]);
+  intervals[0]();
+  timers.slice(0, 2).forEach(callback => callback());
+  assert.equal(messages.length, 4, 'stop retrying after a valid map acknowledgement');
   assert.deepEqual(events.map(event => event.detail.kind).filter(Boolean), ['plan_running_route', 'find_nearby_facilities']);
   vm.runInContext('current = false', context);
-  loads[0](); timers.forEach(callback => callback());
+  loads[0](); timers.slice(0, 2).forEach(callback => callback());
   assert.equal(messages.length, 4);
   vm.runInContext('current = true; showRunRoute({id: 2})', context);
-  loads[0](); timers[0]();
-  assert.equal(messages.length, 5, 'old callbacks cannot overwrite a newer route');
+  loads[0](); timers.slice(0, 2).forEach(callback => callback());
+  assert.equal(messages.length, 5, 'stale callbacks cannot overwrite a newer route');
 });
 
 test('pace seconds are exact and cannot be read as distance or duration', () => {
@@ -157,5 +180,54 @@ test('last pace correction wins across formats; ambiguous paces are rejected', (
 test('invalid current pace uses the default instead of a supplied prior pace', () => {
   for (const pace of ['每公里6分75秒', '6:75/km', '每公里6分鐘或每公里7分鐘', '每公里6分鐘，改成']) {
     assert.equal(resolveRunDistance(`跑30分鐘，${pace}`, 7), 5, pace);
+  }
+});
+
+test('route intent rejects history and negation and accepts corrected duration', () => {
+  assert.equal(isRunRouteRequest('昨天跑步路線五公里'), false);
+  assert.equal(isRunRouteRequest('昨天跑到臺中公園'), false);
+  assert.equal(isRunRouteRequest('不要跑到臺中公園', true), false);
+  assert.equal(isRunRouteRequest('跑五公里'), true);
+  assert.equal(isRunRouteRequest('跑30分鐘'), true);
+  assert.equal(isRunRouteRequest('我想跑步'), true);
+  assert.equal(isRunRouteRequest('我想不跑了'), false);
+  assert.equal(isRunRouteRequest('我平常跑五公里'), false);
+  assert.equal(isRunRouteRequest('跑步機上跑五公里'), false);
+  assert.equal(parseRunDuration('三十分鐘改成二十分鐘'), 20);
+  assert.equal(parseRunDuration('半小時或三十分鐘'), null);
+});
+
+test('destination corrections, missing targets, and hour durations', async () => {
+  const {parseRunDestination} = await import('./runAssist.mjs');
+  assert.equal(parseRunDestination('跑到公園，改成臺中車站'), '臺中車站');
+  assert.equal(parseRunDestination('跑到公園，改成臺中車站', true), '臺中車站');
+  assert.equal(parseRunDestination('臺中公園'), '臺中公園');
+  assert.equal(parseRunDestination('臺中公園', true), '臺中公園');
+  assert.equal(parseRunDestination('公園或車站', true), null);
+  assert.equal(isRunRouteRequest('跑到'), true);
+  assert.equal(parseRunDuration('一小時'), 60);
+  assert.equal(parseRunDuration('半小時'), 30);
+  assert.equal(parseRunDuration('半小時三十分鐘'), null);
+  assert.equal(isRunRouteRequest('半小時', true), true);
+});
+
+
+test('destination parsing handles route phrasing, labels, combined targets and guards', async () => {
+  const {parseRunDestination} = await import('./runAssist.mjs');
+  for (const text of ['規劃跑步路線到大安森林公園', '目的地是：大安森林公園', '跑到大安森林公園，5公里']) {
+    assert.equal(parseRunDestination(text), '大安森林公園', text);
+  }
+  for (const text of ['昨天跑到公園，改成臺中車站', '不要跑到公園，改成臺中車站', '跑到公園，改成取消', '跑到公園或車站', '上次跑到公園']) {
+    assert.equal(parseRunDestination(text, true), null, text);
+    assert.equal(isDirectRunPlanRequest(text, true), false, text);
+  }
+});
+
+test('bare destinations and assistant replies are direct, but quoted/negative/ambiguous targets never are', () => {
+  for (const text of ['5公里', '30分鐘', '大安森林公園', '臺中車站']) {
+    for (const context of [false, true]) assert.equal(isDirectRunPlanRequest(text, context), true, text);
+  }
+  for (const text of ['「跑5公里」', '他說跑30分鐘', '不要5公里', '不去大安森林公園', '昨天大安森林公園', '大安森林公園或臺中公園', '好', '謝謝', '6分鐘/公里', '跑5公里或30分鐘']) {
+    for (const context of [false, true]) assert.equal(isDirectRunPlanRequest(text, context), false, text);
   }
 });

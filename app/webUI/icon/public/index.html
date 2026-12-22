@@ -17,9 +17,9 @@
     bootstrap script at the end of main.js strips the class after one rAF.
   -->
   <body class="booting avatar-locked">
-    <script src="/fitnessPanel.js?v=route-facilities-v2" defer></script>
+    <script src="/fitnessPanel.js?v=route-facilities-v3" defer></script>
     <script src="/outdoorResult.js" defer></script>
-    <script type="module" src="/runAssist.mjs?v=route-duration-default-v1"></script>
+    <script type="module" src="/runAssist.mjs?v=route-direct-v4"></script>
     <div id="app">
       <header class="topbar">
         <div class="brand">
@@ -81,9 +81,9 @@
             <button type="button" id="fitness-location-retry" hidden>重新要求定位</button>
             <p id="fitness-panel-status" role="status" aria-live="polite">提出用途問題後，會切換到對應視窗。</p>
             <section id="fitness-view-outdoors" class="fitness-view" data-panel-view="outdoors" role="tabpanel" aria-label="地圖與戶外資料">
-              <p>定位需由你授權；查天氣／路線時，座標會送往地圖頁標示的資料服務。</p>
+              <p>定位需由你授權；查天氣／路線時，座標會送往地圖頁標示的資料服務；若輸入目的地名稱，名稱與起點座標會送往 <a href="https://nominatim.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap Nominatim</a> 查詢，並依<a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener">服務政策</a>限流及快取。</p>
               <div class="fitness-panel-actions">
-                <a id="fitness-map-open" href="/map.html?route-facilities-v2#map" target="_blank" rel="noopener">在新視窗開啟完整地圖</a>
+                <a id="fitness-map-open" href="/map.html?route-facilities-v3#map" target="_blank" rel="noopener">在新視窗開啟完整地圖</a>
               </div>
               <button type="button" id="run-assist-open">天氣好，出門跑步</button>
               <section id="run-assist" class="run-assist" aria-label="跑步目的地與定位" hidden>
@@ -102,7 +102,7 @@
             </section>
             <section id="fitness-view-activity" class="fitness-view" data-panel-view="activity" role="tabpanel" aria-label="活動與 GPS 距離" hidden>
               <p>GPS 距離由地圖頁的實際定位記錄；步數資料源尚未連接，這裡不會用距離推算步數。</p>
-              <a href="/map.html?route-facilities-v2#gps-distance" target="_blank" rel="noopener">在新視窗開啟 GPS 距離</a>
+              <a href="/map.html?route-facilities-v3#gps-distance" target="_blank" rel="noopener">在新視窗開啟 GPS 距離</a>
               <iframe id="fitness-activity-frame" title="GPS 實際距離記錄" loading="lazy" allow="geolocation"></iframe>
             </section>
             <section id="fitness-view-food" class="fitness-view" data-panel-view="food" role="tabpanel" aria-label="食物分析與飲食紀錄" hidden>
@@ -577,7 +577,7 @@
 
     <script src="/vendor/openai-realtime-agents.umd.js?v=agents-sdk-0.14.3"></script>
     <script src="/src/features/avatar/avatarAccess.js"></script>
-    <script src="/src/features/dataAgent/dataAgent.js?v=route-duration-default-v1"></script>
-    <script type="module" src="/src/main.js?v=route-duration-default-v1"></script>
+    <script src="/src/features/dataAgent/dataAgent.js?v=route-direct-v4"></script>
+    <script type="module" src="/src/main.js?v=route-direct-v4"></script>
   </body>
 </html>

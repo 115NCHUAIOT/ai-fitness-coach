@@ -117,11 +117,11 @@ test('intent routing opens the matching map, activity, and food views', () => {
   ui.emit('fitness-conversation-text', { text: '附近適合慢跑的路線' });
   assert.equal(ui.nodes['fitness-panel'].open, true);
   assert.equal(ui.views.find((view) => view.dataset.panelView === 'outdoors').hidden, false);
-  assert.equal(ui.nodes['fitness-map-frame'].src, '/map.html?route-facilities-v2#map');
+  assert.equal(ui.nodes['fitness-map-frame'].src, '/map.html?route-facilities-v3#map');
 
   ui.emit('fitness-conversation-text', { text: '今天走了幾步，活動紀錄在哪裡' });
   assert.equal(ui.views.find((view) => view.dataset.panelView === 'activity').hidden, false);
-  assert.equal(ui.nodes['fitness-activity-frame'].src, '/map.html?route-facilities-v2#gps-distance');
+  assert.equal(ui.nodes['fitness-activity-frame'].src, '/map.html?route-facilities-v3#gps-distance');
   assert.match(ui.nodes['fitness-panel-status'].textContent, /步數感測器/);
 
   ui.emit('fitness-conversation-text', { text: '幫我估算這餐的熱量' });

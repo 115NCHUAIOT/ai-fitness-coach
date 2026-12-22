@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import httpx
 
-from backend.openStreet.services.dynamic import RunRequest, Strategy
+from backend.openStreet.services.dynamic import PreviewRequest, RunRequest, Strategy
 from backend.openStreet.services.routes import Line, LookupProblem
 from .persona import COACH_PERSONA
 
@@ -88,7 +88,7 @@ async def call_outdoor(api: httpx.AsyncClient, path: str, body: dict):
         ) from None
 
 
-async def plan_run(req: RunRequest, api: httpx.AsyncClient):
+async def plan_run(req: RunRequest | PreviewRequest, api: httpx.AsyncClient):
     departure = getattr(req, "departure_at", None)
     weather_body = {"lat": req.lat, "lon": req.lon}
     if departure:
@@ -98,13 +98,19 @@ async def plan_run(req: RunRequest, api: httpx.AsyncClient):
     )
     if weather["condition"].startswith(("雷雨", "強雷雨")):
         raise LookupProblem("STORM", "出發點目前有雷雨，請延後戶外慢跑再規劃。")
-    strategy, agent = await asyncio.to_thread(choose_strategy, req, weather)
-    result = await call_outdoor(
-        api,
-        "/api/v1/routes/plan",
-        {"lat": req.lat, "lon": req.lon, "distance_km": req.distance_km,
-         "strategy": strategy.model_dump()},
-    )
+    destination = getattr(req, "destination", None)
+    if destination:
+        agent, layout = "目的地步行路線", "one-way"
+        result = await call_outdoor(api, "/api/v1/routes/destination", {
+            "lat": req.lat, "lon": req.lon, "destination": destination,
+        })
+    else:
+        strategy, agent = await asyncio.to_thread(choose_strategy, req, weather)
+        layout = strategy.layout
+        result = await call_outdoor(api, "/api/v1/routes/plan", {
+            "lat": req.lat, "lon": req.lon, "distance_km": req.distance_km,
+            "strategy": strategy.model_dump(),
+        })
     # Validate the path returned by a separately deployed outdoor service too.
     try:
         result["geojson"] = Line.model_validate(result["geojson"])
@@ -119,9 +125,9 @@ async def plan_run(req: RunRequest, api: httpx.AsyncClient):
         "route_id": "dynamic-" + uuid4().hex,
         "weather": weather,
         "agent": agent,
-        "layout": strategy.layout,
-        "target_km": req.distance_km,
-        "source": "Valhalla / OpenStreetMap",
+        "layout": layout,
+        "target_km": req.distance_km or result["distance_km"],
+        "source": "Nominatim + Valhalla / OpenStreetMap" if destination else "Valhalla / OpenStreetMap",
         "route_review": "依距離、坡度、爬升及設施排序",
         "candidate_count": 1 + len(result.get("alternatives", [])),
     }

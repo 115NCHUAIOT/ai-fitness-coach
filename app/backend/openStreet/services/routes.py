@@ -73,7 +73,7 @@ class Page(BaseModel):
 
 class Line(BaseModel):
     type: Literal["LineString"]
-    coordinates: list[tuple[float, float]] = Field(min_length=3)
+    coordinates: list[tuple[float, float]] = Field(min_length=2)
 
 
 class Route(BaseModel):

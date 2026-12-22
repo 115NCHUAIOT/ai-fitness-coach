@@ -74,6 +74,7 @@ cd app
 | `MAP_TILE_URL` | 可選的 [Geoapify 公開圖磚網址](https://apidocs.geoapify.com/docs/maps/map-tiles/)，例如 `https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=<公開圖磚金鑰>`。網址會傳至前端，限用已限定網域與圖磚用途的公開 key。勿放後端密鑰。 |
 | `PACE_WINDOWS_LOCATION` | Windows 本機備援定位，設為 1 時只接受 loopback 本機展示的定位請求。 |
 | `GEOAPIFY_API_KEY` | 後端 Geoapify Places API 金鑰，用於主要線上附近及沿途設施查詢。 |
+| `NOMINATIM_SEARCH_URL` | 選用的 Nominatim 相容 HTTPS 搜尋端點；預設使用 OpenStreetMap 公共 Nominatim，用來解析使用者明確輸入的目的地。 |
 | `MOENV_API_KEY` | 選用的環境部資料開放平臺金鑰，用於全國公廁圖資更新。 |
 | `OUTDOORS_API_TOKEN` | 獨立戶外服務的團隊 Bearer Token，部署至 Render 必須設定。原有本機展示可直接使用。 |
 
@@ -90,10 +91,16 @@ cd app
 | 模組 | 職責 |
 | --- | --- |
 | app/backend/openStreet/services/facilities.py | 正規化、合併、去重、精確距離過濾與來源備援 |
-| app/backend/openStreet/integrations/facilityProviders.py | Geoapify、Overpass 介接及 15 分鐘快取；失敗時可使用最多 24 小時的既有結果 |
+| app/backend/openStreet/integrations/facilityProviders.py | Geoapify、Overpass 設施查詢及 Nominatim 目的地地理編碼；15 分鐘快取，設施查詢失敗時可使用最多 24 小時既有結果 |
 | app/backend/openStreet/integrations/publicToilets.py | 官方開放資料下載、更新與本機查詢 |
 
 公廁優先採用官方建檔座標與名稱，再合併 Geoapify 資訊。Geoapify 提供公廁與便利商店，服務無法取得完整結果時使用 Overpass 備援。興大本機圖資也會補充校園周邊。重複設施在短距離內合併，附近搜尋仍為 1000 公尺、沿途搜尋仍為 150 公尺。回傳的 `source` 會標示各來源、快取或部分資料缺漏。
+
+### 目的地名稱地理編碼（Nominatim）
+
+只有使用者明確送出目的地路線時，後端才會把目的地文字與出發座標送往 OpenStreetMap Nominatim Search API；不支援自動完成。服務以位置附近的 bounded viewbox 查詢，結果限於約 21.1 公里內；會快取 15 分鐘、最多沿用 24 小時既有結果，並在後端全域限制每秒最多一個新查詢。請求帶有本服務的 User-Agent、Referer；地圖與路線結果標示 OpenStreetMap 來源。
+
+預設使用 `https://nominatim.openstreetmap.org/search`，不需要 API key。若需依 Nominatim 使用政策切換服務，可在後端環境設定 `NOMINATIM_SEARCH_URL` 為其他 HTTPS 相容搜尋端點，無須改程式碼。使用前請閱讀 [Nominatim 使用政策](https://operations.osmfoundation.org/policies/nominatim/) 與 [Search API 文件](https://nominatim.org/release-docs/latest/api/Search/)；目的地名稱及出發位置會傳至所選服務，OSM 資料依 ODbL 授權並需保留來源標示。
 
 ### Geoapify API Key 申請
 
@@ -231,3 +238,26 @@ app/.venv/bin/python -m tests.browser_smoke
 若要改用實際的公開圖磚、路由及氣象服務，在 PowerShell 設定 `$env:LIVE_OUTDOORS="1"` 後執行相同瀏覽器測試。
 
 驗證正式氣象署授權時請在本機配置 `CWA_API_KEY`，重新啟動服務並查詢 `/api/v1/weather?area_id=nchu`，確認回傳 `source="CWA"`、`fallback=false` 及正確時段。沒有授權碼時，免金鑰流程的測試成功不代表氣象署已連線。
+
+### Conversation route targets
+
+In an explicit running-route conversation, distance, run duration, or a destination
+name is sufficient; bare follow-ups are accepted. Duration uses the existing
+6 min/km default when no pace is known. Distance keeps the existing loop planner.
+A destination preview posts `{lat, lon, destination}` to
+`/api/v1/coach/run-plans/preview`, which calls `/api/v1/routes/destination`.
+At least one of `distance_km` and `destination` is required. When both are
+provided, destination determines geometry and distance remains `target_km` metadata. Browser location is the
+origin; destination routes use one-way pedestrian routing and include facilities
+matched against the returned geometry. Transcript and Realtime consumers share
+one preview promise per utterance, including failures.
+
+Destination names are sent server-side to the Geoapify Geocoding API using only
+`GEOAPIFY_API_KEY`. Lookup uses origin proximity and a 21,100 m circle, requires
+a result with confidence at least 0.8 and valid nearby coordinates. With multiple
+results, the top name must match exactly after Unicode/case/whitespace normalization,
+have confidence at least 0.9, and lead every other candidate by at least 0.1.
+Another exact-name candidate, a tie, or a near tie requires clarification. The actual pedestrian route
+must also be at most 21.1 km and snap within 100 m of both endpoints. Queries,
+request URLs and credentials are not logged or returned in errors. Authentication
+and the no-cookie policy are unchanged. No live provider calls are used in tests.

@@ -57,12 +57,61 @@ function parseRunNumber(part) {
   return Number.isFinite(value) ? value : null;
 }
 
+function correctedRunText(text) {
+  return String(text || '').normalize('NFKC').split(/改成|改為|改为|更正為|更正为|換成|换成|changed?\s+to/iu).at(-1).trim();
+}
+
+function excludedRunIntent(text) {
+  return /[「」『』“”"']|不要|不想|不跑|不去|不用|不需要|取消|算了|先別|先别|昨天|昨日|上次|曾經|曾经|以前|跑了|跑過|跑过|平常跑|通常跑|習慣跑|习惯跑|跑步機|跑步机|喜歡|喜欢|聽說|听说|朋友|覺得|觉得|記得|他說|她說|引用|例如|假如|如果|\b(?:yesterday|last|cancel|not|don't|do not|used to|remember|heard)\b/iu.test(text);
+}
+
+export function parseRunDestination(text, continuing = false) {
+  const original = String(text || '').normalize('NFKC').trim();
+  if (excludedRunIntent(original)) return null;
+  // Check the whole utterance before discarding superseded destination text.
+  if (/(?:昨天|昨日|上次|曾經|曾经|以前|不要|不想|不用|取消|算了|別|别|不是)|\b(?:yesterday|last|cancel|not)\b/iu.test(original)) return null;
+  const value = correctedRunText(original).replace(/[。.!！]$/u, '').trim();
+  if (/(?:或|還是|还是)|\bor\b/iu.test(value)) return null;
+  const marker = /(?:跑到|跑去|跑步路[線线]到|目的地(?:是|為|为)?\s*[:：]?\s*|\brun\s+to\s+)(.+)$/iu;
+  const explicit = marker.exec(value);
+  const correctedDestination = marker.test(original) && value !== original.replace(/[。.!！]$/u, '').trim();
+  const namedPlace = /^[\p{L}\p{N}·\s-]{2,80}(?:公園|公园|車站|车站|捷運站|捷运站|運動中心|运动中心|體育場|体育场|大學|大学|醫院|医院|館|馆|寺|廟|庙|橋|桥|路\d+號|街\d+號)$/u.test(value);
+  let name = (explicit?.[1] ?? (namedPlace || correctedDestination ? value : '')).trim();
+  // A target distance/duration may follow the destination, with or without punctuation.
+  name = name.replace(/[，,]?\s*[0-9零〇一二兩两三四五六七八九十百千點点半.]+\s*(?:公里|千米|km|分鐘|分钟|小時|小时|minutes?|hours?).*$/iu, '').trim();
+  if (!name || name.length > 160 || /[，,？?]|公里|千米|分鐘|分钟|小時|小时|配速|路線|路线|\b(?:km|minutes?|route)\b|^\d+$/iu.test(name)) return null;
+  if (!explicit && /我|今天|天氣|天气|謝謝|谢谢|取消|算了|跑|吃|分鐘|分钟/u.test(name)) return null;
+  return name;
+}
+
+// Both consumers share one promise and one rendering for this utterance.
+export function planRunOnce(turn, target, locate, isCurrent = () => true) {
+  if (turn.promise) return turn.promise;
+  turn.promise = (async () => {
+    const point = await locate();
+    if (!isCurrent()) throw new Error('路線要求已更新。');
+    const response = await fetch('/api/v1/coach/run-plans/preview', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({...point, ...target}),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result?.error?.message || result?.detail || '查詢失敗。');
+    const data = result.data ?? result;
+    showRunRoute(data, isCurrent);
+    return data;
+  })();
+  return turn.promise;
+}
+
 export function parseRunDuration(text) {
-  const value = String(text || '').normalize('NFKC').trim();
+  let original = String(text || '').normalize('NFKC');
+  for (const match of runPaceMatches(original).reverse()) original = original.slice(0, match.index) + original.slice(match.index + match[0].length);
+  const corrected = correctedRunText(original);
+  const value = /分鐘|分钟|mins?|minutes?|小時|小时/iu.test(corrected) ? corrected : original;
+  if (/(?:半\s*(?:小時|小时)|[0-9零〇一二兩两三四五六七八九十]+\s*(?:分鐘|分钟|minutes?)).*(?:或|還是|还是|\bor\b).*(?:分鐘|分钟|小時|小时|minutes?)/iu.test(value)) return null;
   const paceMatches = runPaceMatches(value);
-  if (/半[ \t]*(?:小時|小时)/u.test(value)) return 30;
   if (/[0-9零〇一二兩两三四五六七八九十點点半]+[ \t]*(?:或|到|至|~|～|–|—|-)[ \t]*[0-9零〇一二兩两三四五六七八九十點点半]+[ \t]*(?:分鐘|分钟|mins?|minutes?)/iu.test(value)) return null;
-  const matches = [...value.matchAll(/(?<![0-9A-Za-z.,+\-−])([+\-−]?(?:[0-9]+(?:[.][0-9]+)?|[零〇一二兩两三四五六七八九十點点半]+))[ \t]*(分鐘|分钟|mins?|minutes?)(?![A-Za-z])/giu)]
+  const matches = [...value.matchAll(/(?<![0-9A-Za-z.,+\-−])([+\-−]?(?:[0-9]+(?:[.][0-9]+)?|[零〇一二兩两三四五六七八九十點点半]+))[ \t]*(分鐘|分钟|mins?|minutes?|小時|小时|hours?|hrs?)(?![A-Za-z])/giu)]
     .filter(match => {
       if (paceMatches.some(pace => match.index >= pace.index && match.index < pace.index + pace[0].length)) return false;
       const before = value.slice(0, match.index);
@@ -71,7 +120,8 @@ export function parseRunDuration(text) {
         && !/(?:每|per)[ \t]*(?:公里|千米|km)[ \t]*$/iu.test(before);
     });
   if (matches.length !== 1) return null;
-  const duration = parseRunNumber(matches[0][1]);
+  const amount = parseRunNumber(matches[0][1]);
+  const duration = amount === null ? null : amount * (/小時|小时|hours?|hrs?/iu.test(matches[0][2]) ? 60 : 1);
   return duration !== null && duration > 0 && duration <= 720 ? duration : null;
 }
 
@@ -131,25 +181,42 @@ export function resolveRunDistance(text, paceMinutesPerKm = null) {
 
 export function isRunRouteRequest(text, continuing = false) {
   const value = String(text || '').trim();
-  if (/(?:不要|不想|不用|取消|別|别).{0,8}(?:跑|路線|路线)|\b(?:cancel|don't|do not)\b/iu.test(value)) return false;
+  if (excludedRunIntent(value)) return false;
+  if (/(?:不要|不想|不跑|不去|不用|取消|別|别).{0,8}(?:跑|路線|路线)|(?:我想)?不跑(?:了|步)?|\b(?:cancel|don't|do not)\b/iu.test(value)) return false;
+  if (/(?:昨天|昨日|上次|曾經|曾经|以前|跑了|跑過|跑过|平常跑|通常跑|習慣跑|习惯跑|跑步機|跑步机|喜歡|喜欢|聽說|听说|朋友|覺得|觉得|記得)|\b(?:yesterday|last|used to|remember|heard)\b/iu.test(value)) return false;
+  let targets = correctedRunText(value);
+  for (const match of runPaceMatches(targets).reverse()) targets = targets.slice(0, match.index) + targets.slice(match.index + match[0].length);
+  if (/(?:公里|km).*(?:或|還是|还是|\bor\b).*(?:分鐘|分钟)|(?:分鐘|分钟).*(?:或|還是|还是|\bor\b).*(?:公里|km)/iu.test(targets)) return false;
   const running = /跑|慢跑|\brun(?:ning)?\b|\bjog(?:ging)?\b/iu.test(value);
   if (running && /路線|路线|規劃|规划|沿路|沿途|\broute\b/iu.test(value)) return true;
+  if (running && /跑到|跑去|\brun\s+to\b/iu.test(value)) return true;
   const hasTarget = parseRunDistance(value) !== null || parseRunDuration(value) !== null;
-  const requested = /我想|我要|想要|幫我|帮我|請|请|規劃|规划|計畫|计划|跑到|跑去/iu.test(value);
-  if (running && hasTarget && requested) return true;
-  const followUp = /^(?:(?:改成|改為|改为|更正為|更正为|換成|换成|我想(?:要)?|我要|我打算|我就|我|那就|好|嗯|跑)[ \t]*[，,、]?[ \t]*)*(?:跑[ \t]*)?[\-+−0-9.零〇一二兩两三四五六七八九十百千點点半:： \t]+(?:公里|千米|km|分鐘|分钟|min(?:utes?)?)(?:[。.!！]|吧)?$/iu.test(value);
-  return continuing && followUp;
+  const requested = /我想|我要|想要|幫我|帮我|請|请|規劃|规划|計畫|计划|跑到|跑去|\brun\s+to\b/iu.test(value);
+  if (running && (hasTarget || requested)) return true;
+  const followUp = /^(?:(?:改成|改為|改为|更正為|更正为|換成|换成|我想(?:要)?|我要|我打算|我就|我|那就|好|嗯|跑)[ \t]*[，,、]?[ \t]*)*(?:跑[ \t]*)?[\-+−0-9.零〇一二兩两三四五六七八九十百千點点半:： \t]+(?:公里|千米|km|分鐘|分钟|min(?:utes?)?|小時|小时|hours?|hrs?)(?:[。.!！]|吧)?$/iu.test(value);
+  return continuing && (followUp || parseRunDestination(value, true) !== null);
+}
+
+function isBareRunTarget(text) {
+  const value = String(text || '').normalize('NFKC').trim();
+  if (parseRunDistance(value) === null && parseRunDuration(value) === null) return false;
+  const target = value.replace(/^(?:(?:好|嗯|可以|是|我|我想|我要|我就|那就|就|跑|跑步|大概|大約|約|差不多|改成|改為|改为|yes|okay|ok|about|around)[\s,，]*)+/iu, '');
+  return /^(?:[-+−]?(?:[0-9]+(?:[.][0-9]+)?|[零〇一二兩两三四五六七八九十百千點点半]+)\s*(?:公里|千米|km|分鐘|分钟|mins?|minutes?|小時|小时|hours?|hrs?))(?:\s*(?:左右|就好|即可|吧))?$/iu.test(target);
 }
 
 export function isDirectRunPlanRequest(text, continuing = false) {
-  return isRunRouteRequest(text, continuing)
-    && (parseRunDistance(text) !== null || parseRunDuration(text) !== null);
+  if (excludedRunIntent(text) || /(?:或|還是|还是|\bor\b)/iu.test(correctedRunText(text))) return false;
+  if (parseRunDestination(text, continuing) !== null) return true;
+  const hasDistanceOrDuration = parseRunDistance(text) !== null || parseRunDuration(text) !== null;
+  return hasDistanceOrDuration && (isRunRouteRequest(text, continuing) || isBareRunTarget(text));
 }
 
 let routeRevision = 0;
+let routeDeliveryCleanup = null;
 export function showRunRoute(route, isCurrent = () => true) {
   if (!isCurrent() || !route || route.error) return;
   const revision = ++routeRevision;
+  routeDeliveryCleanup?.();
   window.dispatchEvent(new CustomEvent('fitness-data-agent-view', {detail: {view: 'outdoors'}}));
   window.dispatchEvent(new CustomEvent('fitness-domain-result', {
     detail: {view: 'outdoors', kind: 'plan_running_route', data: route},
@@ -158,28 +225,49 @@ export function showRunRoute(route, isCurrent = () => true) {
     detail: {view: 'outdoors', kind: 'find_nearby_facilities', data: route.facilities, append: true},
   }));
   const map = document.getElementById('fitness-map-frame');
+  if (!map?.contentWindow) { revealRunRoute(); return; }
+  const routeKey = String(route.route_id || `route-${revision}`);
+  let retryTimer = null, expiryTimer = null, acknowledged = false;
+  const cleanup = () => {
+    if (retryTimer !== null) clearInterval(retryTimer);
+    if (expiryTimer !== null) clearTimeout(expiryTimer);
+    window.removeEventListener('message', onAck);
+    if (routeDeliveryCleanup === cleanup) routeDeliveryCleanup = null;
+  };
+  const onAck = event => {
+    if (event.origin !== window.location.origin || event.source !== map.contentWindow
+        || event.data?.type !== 'fitness-run-route-ack' || event.data.routeKey !== routeKey) return;
+    acknowledged = true;
+    cleanup();
+  };
   const post = () => {
-    if (revision !== routeRevision || !isCurrent()) return;
-    try { map?.contentWindow?.postMessage({type: 'fitness-run-route', route}, window.location.origin); }
+    if (acknowledged) return;
+    if (revision !== routeRevision || !isCurrent()) { cleanup(); return; }
+    try { map.contentWindow.postMessage({type: 'fitness-run-route', route, routeKey}, window.location.origin); }
     catch { /* Retry after the frame becomes available. */ }
   };
-  map?.addEventListener('load', post, {once: true});
+  routeDeliveryCleanup = cleanup;
+  window.addEventListener('message', onAck);
+  map.addEventListener('load', post, {once: true});
   post();
   setTimeout(post, 300);
   setTimeout(post, 1000);
+  retryTimer = setInterval(post, 500);
+  expiryTimer = setTimeout(cleanup, 15000);
+  revealRunRoute();
 }
 
 export function revealRunRoute() {
-  if (!window.matchMedia('(max-width: 700px)').matches) return;
+  if (!window.matchMedia?.('(max-width: 700px)').matches) return;
   // Wait for the route summary and appended facilities to finish laying out.
-  window.requestAnimationFrame(() => {
+  window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
     const panel = document.getElementById('fitness-panel');
     const map = document.getElementById('fitness-map-frame');
     if (!panel?.open || !map?.getClientRects().length) return;
     const heading = panel.querySelector('summary');
     panel.scrollTop += map.getBoundingClientRect().top - panel.getBoundingClientRect().top
       - (heading?.getBoundingClientRect().height || 0) - 8;
-  });
+  }));
 }
 
 export function createRunTracker({geolocation, onUpdate, setIntervalFn = setInterval, clearIntervalFn = clearInterval, now = Date.now}) {
@@ -237,9 +325,10 @@ export function createRunTracker({geolocation, onUpdate, setIntervalFn = setInte
 
 if (typeof document !== 'undefined') {
   window.addEventListener('fitness-domain-result', (event) => {
-    if (event.detail?.view === 'outdoors' && event.detail.kind === 'plan_running_route' && event.detail.data && !event.detail.error) {
-      revealRunRoute();
-    }
+    const detail = event.detail;
+    const routeReady = detail?.view === 'outdoors' && detail.kind === 'plan_running_route' && detail.data && !detail.error;
+    const routeFacilitiesAppended = detail?.view === 'outdoors' && detail.kind === 'find_nearby_facilities' && detail.append === true;
+    if (routeReady || routeFacilitiesAppended) revealRunRoute();
   });
   const $ = (id) => document.getElementById(id);
   const section = $('run-assist');
@@ -247,7 +336,7 @@ if (typeof document !== 'undefined') {
     const form = $('run-assist-form'), input = $('run-assist-distance'), status = $('run-assist-status');
     const summary = $('run-assist-summary'), list = $('run-assist-places'), stopButton = $('run-assist-stop');
     const map = $('fitness-map-frame');
-    let awaitingDistance = false, selected = null, requestId = 0;
+    let selected = null, requestId = 0;
     const tellMap = (payload) => {
       try { map.contentWindow?.postMessage(payload, window.location.origin); } catch { /* frame unavailable */ }
     };
@@ -269,31 +358,16 @@ if (typeof document !== 'undefined') {
       if (update.position) tellMap({type: 'fitness-run-position', position: update.position, accuracy: update.accuracy});
       if (['arrived', 'stopped', 'denied'].includes(update.state)) stopButton.hidden = true;
     }});
-    $('run-assist-open').addEventListener('click', () => { section.hidden = false; awaitingDistance = true; input.focus(); });
+    $('run-assist-open').addEventListener('click', () => { section.hidden = false; input.focus(); });
     stopButton.addEventListener('click', () => tracker.stop());
     window.addEventListener('pagehide', () => { if (tracker.active) tracker.stop(); });
     map.addEventListener('load', () => { if (selected) tellMap({type: 'fitness-run-destination', place: selected}); });
-    window.addEventListener('fitness-conversation-text', (event) => {
-      const text = String(event.detail?.text || '');
-      const routeContext = /** @type {Window & {fitnessRunRouteContext?: boolean}} */ (window).fitnessRunRouteContext;
-      if (isRunRouteRequest(text) || (routeContext && isRunRouteRequest(text, true))) return;
-      if (/(?:不要|不想|不用|不去|別|先不).{0,5}(?:跑步|慢跑|跑)/u.test(text)) return;
-      const intent = /慢跑|跑步|出門跑|出门跑|去跑|跑\s*(?:\d|[一二兩两三四五六七八九十半])/u.test(text);
-      const km = parseRunDistance(text);
-      if (!intent && !(awaitingDistance && km !== null)) return;
-      section.hidden = false; $('fitness-panel').open = true;
-      document.querySelector('[data-panel-tab="outdoors"]').click();
-      if (km === null) { awaitingDistance = true; status.textContent = '打算跑多遠？請輸入公里數。'; return; }
-      if (km < 0.5 || km > 21.1) { awaitingDistance = true; status.textContent = '請輸入 0.5 至 21.1 公里。'; return; }
-      input.value = String(km); awaitingDistance = false; form.requestSubmit();
-    });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       const km = Number(input.value);
       if (!Number.isFinite(km) || km < 0.5 || km > 21.1) { status.textContent = '請輸入 0.5 至 21.1 公里。'; return; }
       if (!window.isSecureContext || !navigator.geolocation) { status.textContent = '請使用 HTTPS 並允許定位。'; return; }
       const id = ++requestId;
-      awaitingDistance = false;
       if (tracker.active) tracker.stop();
       selected = null; stopButton.hidden = true; list.replaceChildren(); summary.textContent = '';
       status.textContent = '正在取得目前位置與天氣、附近設施…';

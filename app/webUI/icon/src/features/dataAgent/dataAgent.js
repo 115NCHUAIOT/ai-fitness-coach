@@ -7,13 +7,25 @@
   let pendingDurationMinutes = null;
   let deepSeekApiKey = "";
   window.fitnessRunRouteContext = false;
+  window.addEventListener('fitness-assistant-response', event => {
+    const text = String(event.detail?.text || '');
+    const mentionsRunning = /跑|慢跑|路線|路线|公里|距離|距离|時間|时间|目的地|地點|地点|地址|去哪|多遠|多远|多久/iu.test(text);
+    const requestsInput = /要不要|是否|多少|多遠|多远|多久|幾|几|哪裡|哪里|去哪|目的地|請問|请问|告訴我|告诉我|提供|嗎[？?]?|吗[？?]?|[？?]/iu.test(text);
+    if (mentionsRunning && requestsInput) {
+      routeContext = true;
+      window.fitnessRunRouteContext = true;
+    } else {
+      routeContext = false;
+      window.fitnessRunRouteContext = false;
+    }
+  });
   const deepSeekTools = [
     ["get_current_weather", "使用者要求查詢目前位置的天氣。"],
     ["find_nearby_facilities", "使用者要求查詢目前位置附近的公廁或便利商店等設施。"],
     ["show_running_assistant", "使用者想要出門跑步或規劃慢跑，開啟跑步距離與目的地引導。"],
     ["show_food", "使用者希望查看食物分析或飲食紀錄。"],
     ["show_nutrition", "使用者希望查看營養摘要或營養菜單。"],
-    ["plan_running_route", "使用者明確要求規劃慢跑路線並提供公里數，或提供時間；沒有可用配速時按預設每公里6分鐘換算並告知，不要追問配速。"],
+    ["plan_running_route", "只要使用者提到跑步距離、時間或目的地，就立即規劃；若只有時間且沒有配速，按預設每公里6分鐘換算並告知。不可再詢問要不要跑或重問已提供的目標。"],
     ["select_running_destination", "使用者明確選擇跑步設施清單中第幾個目的地時使用，索引從一開始。"],
     ["calculate_food", "使用者要求估算明確食物的熱量或營養時使用；只擷取訊息中出現的食物名稱及以公克表示的重量。"],
   ].map(([name, description]) => ({
@@ -101,26 +113,26 @@
   const guidance = (text, generation) => {
     if (generation === latest) window.dispatchEvent(new CustomEvent('fitness-data-guidance', {detail: {text}}));
   };
-  async function outdoors(name, append, generation, distanceKm) {
+  async function outdoors(name, append, generation, distanceKm, destination, turn) {
     try {
+      if (name === 'plan_running_route') {
+        const {planRunOnce} = await import('/runAssist.mjs?v=route-direct-v4');
+        const data = await planRunOnce(turn, {...(destination ? {destination} : {}), ...(distanceKm !== null ? {distance_km: distanceKm} : {})}, location, () => generation === latest);
+        guidance(`已規劃 ${data.distance_km} 公里路線與沿路設施，詳情在資料窗。`, generation);
+        return;
+      }
       const point = await location();
       if (generation !== latest) return;
-      const path = name === 'get_current_weather' ? '/api/v1/weather/current' :
-        name === 'plan_running_route' ? '/api/v1/coach/run-plans/preview' : '/api/v1/facilities/nearby';
-      const body = name === 'plan_running_route' ? {...point, distance_km: distanceKm} : point;
+      const path = name === 'get_current_weather' ? '/api/v1/weather/current' : '/api/v1/facilities/nearby';
+      const body = point;
       const response = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
       const result = await response.json();
       if (!response.ok) throw new Error(result?.error?.message || result?.detail || '查詢失敗。');
       if (generation !== latest) return;
       const data = result.data ?? result;
-      if (name === 'plan_running_route') {
-        const {showRunRoute} = await import('/runAssist.mjs?v=route-duration-default-v1');
-        if (generation !== latest) return;
-        showRunRoute(data, () => generation === latest);
-      } else window.dispatchEvent(new CustomEvent('fitness-domain-result', {detail: {view: 'outdoors', kind: name, data, append}}));
+      window.dispatchEvent(new CustomEvent('fitness-domain-result', {detail: {view: 'outdoors', kind: name, data, append}}));
       if (name === 'get_current_weather') guidance(`目前天氣：${data.condition}，氣溫 ${data.temperature_c} 度，降水 ${data.precipitation_mm} 毫米。資料來源 ${data.source}。`, generation);
       if (name === 'find_nearby_facilities') guidance(`附近查得 ${Array.isArray(data.places) ? data.places.length : '數量未知'} 處設施，詳列於資料窗。`, generation);
-      if (name === 'plan_running_route') guidance(`已規劃目標 ${data.target_km} 公里路線，路線長度 ${data.distance_km} 公里；詳情與資料來源在資料窗。`, generation);
     } catch (error) {
       if (generation !== latest) return;
       window.dispatchEvent(new CustomEvent('fitness-domain-result', {detail: {view: 'outdoors', kind: name, error: error.message, append}}));
@@ -175,13 +187,18 @@
       seen.set(itemId, true);
       if (seen.size > 200) seen.delete(seen.keys().next().value);
     }
+    const existingTurn = window.fitnessRunTurn;
+    const turn = existingTurn?.text === text && existingTurn.awaitingTranscript
+      ? Object.assign(existingTurn, {itemId, awaitingTranscript: false}) : {text, itemId};
+    window.fitnessRunTurn = turn;
+    window.fitnessLastIntentText = text;
     const generation = ++latest;
     const previous = history.slice(-4);
     history.push(text);
     if (history.length > 4) history.shift();
     status.textContent = '資料助理處理中…';
     try {
-      const {DEFAULT_RUN_PACE_MIN_PER_KM, parseRunDistance, isRunRouteRequest, parseRunDuration, parseRunPace, runDistanceForDuration} = await import('/runAssist.mjs?v=route-duration-default-v1');
+      const {DEFAULT_RUN_PACE_MIN_PER_KM, parseRunDistance, parseRunDestination, isRunRouteRequest, isDirectRunPlanRequest, parseRunDuration, parseRunPace, runDistanceForDuration} = await import('/runAssist.mjs?v=route-direct-v4');
       if (generation !== latest) return;
       // Cancel before interpreting pace replies or consulting the tool selector.
       if (/(?:不要|不想|不用|取消|別|别).{0,8}(?:跑|路線|路线)|^(?:取消|算了)[。.!！]?$|\b(?:cancel|don't|do not)\b/iu.test(text)) {
@@ -191,6 +208,7 @@
         status.textContent = '';
         return;
       }
+      const destination = parseRunDestination(text, routeContext);
       const explicit = parseRunDistance(text);
       const repeatedDuration = pendingDurationMinutes !== null && parseRunDuration(text) === pendingDurationMinutes;
       const mentionedPace = parseRunPace(text, pendingDurationMinutes !== null && !repeatedDuration);
@@ -204,7 +222,7 @@
       const knownPace = mentionedPace ?? (hasPaceUnits ? null
         : Number.isFinite(sessionPace) && sessionPace > 0 ? sessionPace : previousPace ?? null);
       const paceReply = pendingDurationMinutes !== null && mentionedPace !== null;
-      const localRoute = isRunRouteRequest(text, routeContext) || paceReply;
+      const localRoute = isRunRouteRequest(text, routeContext) || isDirectRunPlanRequest(text, routeContext) || destination !== null || paceReply;
       if (!localRoute) pendingDurationMinutes = null;
       routeContext = localRoute;
       window.fitnessRunRouteContext = localRoute;
@@ -237,7 +255,7 @@
         } else if (tool === 'plan_running_route') {
           if (!localRoute) continue;
           view('outdoors');
-          if (routeDistance === null) {
+          if (routeDistance === null && destination === null) {
             if (!tools.includes('select_running_destination')) {
               document.getElementById('run-assist').hidden = false;
               routeContext = true;
@@ -254,13 +272,13 @@
                 guidance(`${durationForPlan} 分鐘按每公里 ${pace} 分鐘估算約 ${estimate} 公里，路線目前支援 0.5 至 21.1 公里；請改提供目標公里數或配速。`, generation);
               } else {
                 pendingDurationMinutes = null;
-                status.textContent = '請明確提供距離或時間。';
-                guidance('請問這次想跑多少公里？也可以提供跑步時間；如果只提供時間，我會依你的配速換算路線。', generation);
+                status.textContent = '請明確提供距離、跑步時間或目的地。';
+                guidance('請問這次想跑多少公里？也可以提供跑步時間或目的地；只有時間時預設每公里 6 分鐘換算。', generation);
               }
             }
           } else {
             pendingDurationMinutes = null;
-            await outdoors(tool, hasOutdoor, generation, routeDistance);
+            await outdoors(tool, hasOutdoor, generation, routeDistance, destination, turn);
             if (defaultPaceApplied) guidance(`未提供配速，先按預設配速（每公里 ${DEFAULT_RUN_PACE_MIN_PER_KM} 分鐘）估算：${durationForPlan} 分鐘約 ${routeDistance} 公里，並直接規劃路線。`, generation);
             hasOutdoor = true;
           }
@@ -278,7 +296,7 @@
         } else if (tool === 'show_running_assistant') {
           view('outdoors');
           if (document.getElementById('run-assist').hidden) document.getElementById('run-assist-open').click();
-          const {parseRunDistance} = await import('/runAssist.mjs?v=route-duration-default-v1');
+          const {parseRunDistance} = await import('/runAssist.mjs?v=route-direct-v4');
           if (parseRunDistance(text) === null) guidance('請問這次想跑多少公里？請提供明確距離。', generation);
         } else if (tool === 'show_food') view('food');
         else if (tool === 'show_nutrition') view('nutrition');

@@ -12,6 +12,8 @@ from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from backend.openStreet.services.dynamic import (
+    DestinationRequest,
+    plan_destination_route,
     ForecastPosition,
     Position,
     RoutingRequest,
@@ -63,7 +65,7 @@ class OutdoorRoute(APIRoute):
             except RequestValidationError:
                 # Avoid echoing the original input (including location) in a 422.
                 problem = LookupProblem(
-                    "INVALID_QUERY", "請確認區域、定位資料、距離或時間格式。"
+                    "INVALID_QUERY", "請確認區域、定位資料、距離、目的地或時間格式。"
                 )
             except LookupProblem as exc:
                 problem = exc
@@ -175,6 +177,11 @@ def weather_at_position(body: Position) -> Result[CoordinateWeather]:
 @router.post("/routes/plan", responses={503: {"model": ErrorResult}})
 def route_at_position(body: RoutingRequest) -> Result[RoutePlan]:
     return Result[RoutePlan](data=plan_pedestrian_route(body, body.strategy))
+
+
+@router.post("/routes/destination", responses={503: {"model": ErrorResult}})
+def route_to_destination(body: DestinationRequest) -> Result[RoutePlan]:
+    return Result[RoutePlan](data=plan_destination_route(body))
 
 
 @router.post("/facilities/nearby", responses={503: {"model": ErrorResult}})

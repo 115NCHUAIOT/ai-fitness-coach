@@ -26,7 +26,8 @@ import { AvatarView, avatarImageUrl } from "./features/avatar/avatar.js?v=liveta
 import { fetchBlockchainPublicSummary } from "./features/blockchain/publicSummary.mjs";
 import { TextFallback } from "./features/textFallback/textFallback.js";
 import { PortraitReaction, bindPortraitPointer } from "./features/avatar/portraitReaction.js";
-import { sessionInstructions, textPrompt } from "./features/conversation/prompts.js";
+// @ts-expect-error Version query keeps the route policy update fresh in the browser cache.
+import { sessionInstructions, textPrompt } from "./features/conversation/prompts.js?v=route-direct-v4";
 
 const DEFAULT_VOICE = "Serena";
 const DEFAULT_INSTRUCTIONS = "你正在进行简短自然的中文语音对话。";
@@ -113,14 +114,17 @@ const TOOL_DEFS = {
   plan_running_route: {
     type: "function",
     name: "plan_running_route",
-    description: "依使用者目前實際位置規劃慢跑路線並取得路線天氣。使用者可提供公里數或跑步時間；時間未提供配速時以預設每公里6分鐘換算並告知，不要追問配速。不要猜座標。departure_at 可省略表示現在出發。",
+    description: "使用者一提到跑步距離、時間或目的地就立即規劃慢跑路線並取得沿路天氣。至少採用已提供的一項目標；不可詢問是否要跑，也不可重問已提供的距離、時間或目的地。只提供時間且沒有配速時，以預設每公里6分鐘換算並告知；不要猜座標。departure_at 可省略表示現在出發。",
     parameters: {
       type: "object",
       properties: {
         distance_km: { type: "number", description: "使用者明確要求的目標公里數，0.5 到 21.1。" },
+        destination: { type: "string", minLength: 1, maxLength: 160, description: "使用者指定的目的地名稱或地址。" },
+        duration_minutes: { type: "number", exclusiveMinimum: 0, maximum: 720, description: "跑步時間（分鐘），未提供配速時以每公里 6 分鐘換算。" },
         departure_at: { type: "string", description: "可選 ISO-8601 出發時間（含時區）。" },
       },
-      required: ["distance_km"],
+      required: [],
+      anyOf: [{required: ["distance_km"]}, {required: ["duration_minutes"]}, {required: ["destination"]}],
       additionalProperties: false,
     },
   },
@@ -696,7 +700,7 @@ textForm.addEventListener("submit", async (event) => {
   if (!text || textSend.disabled) return;
   const itemId = `text_${crypto.randomUUID()}`;
   // @ts-expect-error Browser module URLs include a cache key; the static server resolves the file path.
-  const {isDirectRunPlanRequest} = await import('/runAssist.mjs?v=route-duration-default-v1');
+  const {isDirectRunPlanRequest} = await import('/runAssist.mjs?v=route-direct-v4');
   const appWindow = /** @type {Window & { fitnessRunRouteContext?: boolean }} */ (window);
   const directRunPlan = isDirectRunPlanRequest(text, Boolean(appWindow.fitnessRunRouteContext));
   window.dispatchEvent(new CustomEvent("fitness-conversation-text", { detail: { text, itemId } }));
@@ -1205,24 +1209,53 @@ function outdoorToolSummary(name, data) {
 
 /** @param {string} name @param {Record<string, unknown>} args */
 async function runOutdoorTool(name, args) {
+  const requestedTurn = window.fitnessRunTurn;
   // @ts-expect-error This versioned module is served from the browser's static root.
-  const {resolveRunDistance, showRunRoute} = await import('/runAssist.mjs?v=route-duration-default-v1');
-  const appWindow = /** @type {Window & { fitnessLastIntentText?: string; fitnessRunPaceMinPerKm?: number }} */ (window);
-  const distance = name === 'plan_running_route'
-    ? resolveRunDistance(appWindow.fitnessLastIntentText, appWindow.fitnessRunPaceMinPerKm) : null;
-  if (name === 'plan_running_route' && distance === null) {
-    throw new Error("請提供明確公里數或跑步時間；若只有時間，按預設每公里 6 分鐘估算。");
+  const {resolveRunDistance, runDistanceForDuration, DEFAULT_RUN_PACE_MIN_PER_KM, parseRunDestination, isRunRouteRequest, isDirectRunPlanRequest, planRunOnce} = await import('/runAssist.mjs?v=route-direct-v4');
+  const appWindow = /** @type {Window & { fitnessLastIntentText?: string; fitnessRunPaceMinPerKm?: number; fitnessRunRouteContext?: boolean; fitnessRunTurn?: {text: string; promise?: Promise<unknown>} }} */ (window);
+  if (name === 'plan_running_route') {
+    if (requestedTurn && requestedTurn !== appWindow.fitnessRunTurn) throw new Error('路線要求已更新。');
+    const text = appWindow.fitnessLastIntentText || '';
+    const continuing = Boolean(appWindow.fitnessRunRouteContext);
+    const currentTurn = appWindow.fitnessRunTurn?.text === text ? appWindow.fitnessRunTurn : null;
+    const explicitTarget = ['distance_km', 'duration_minutes', 'destination'].some(key => Object.hasOwn(args, key));
+    let distance = null, destination = null;
+    if (explicitTarget) {
+      if (Object.hasOwn(args, 'distance_km')) {
+        if (typeof args.distance_km !== 'number' || !Number.isFinite(args.distance_km) || args.distance_km < 0.5 || args.distance_km > 21.1) throw new Error('請提供有效公里數。');
+        distance = args.distance_km;
+      }
+      if (Object.hasOwn(args, 'duration_minutes')) {
+        if (typeof args.duration_minutes !== 'number' || !Number.isFinite(args.duration_minutes) || args.duration_minutes <= 0 || args.duration_minutes > 720) throw new Error('請提供有效跑步時間。');
+        distance ??= runDistanceForDuration(args.duration_minutes, appWindow.fitnessRunPaceMinPerKm || DEFAULT_RUN_PACE_MIN_PER_KM);
+      }
+      if (Object.hasOwn(args, 'destination')) {
+        if (typeof args.destination !== 'string' || !args.destination.trim() || args.destination.trim().length > 160) throw new Error('請提供有效目的地。');
+        destination = args.destination.trim();
+      }
+      if (currentTurn && !currentTurn.promise) {
+        const textDistance = resolveRunDistance(text, appWindow.fitnessRunPaceMinPerKm);
+        const textDestination = parseRunDestination(text, continuing);
+        if (textDistance !== null) distance = textDistance;
+        if (textDestination !== null) destination = textDestination;
+      }
+    } else {
+      distance = resolveRunDistance(text, appWindow.fitnessRunPaceMinPerKm);
+      destination = parseRunDestination(text, continuing);
+    }
+    if ((isDirectRunPlanRequest(text, continuing) || (continuing && explicitTarget && !text.trim())) && (distance !== null || destination !== null)) {
+      const turn = currentTurn || {text, awaitingTranscript: true};
+      appWindow.fitnessRunTurn = turn;
+      const target = /** @type {Record<string, unknown>} */ ({...(distance !== null ? {distance_km: distance} : {}), ...(destination !== null ? {destination} : {})});
+      if (typeof args.departure_at === 'string') target.departure_at = args.departure_at;
+      const data = await planRunOnce(turn, target, currentBrowserLocation, () => appWindow.fitnessRunTurn === turn);
+      return JSON.stringify(outdoorToolSummary(name, data));
+    }
+    throw new Error("請提供明確公里數、跑步時間或目的地。");
   }
   const location = await currentBrowserLocation();
-  let path = "";
-  let body = /** @type {Record<string, unknown>} */ ({ lat: location.lat, lon: location.lon });
-  if (name === "get_current_weather") path = "/api/v1/weather/current";
-  else if (name === "find_nearby_facilities") path = "/api/v1/facilities/nearby";
-  else {
-    path = "/api/v1/coach/run-plans/preview";
-    body = { ...body, distance_km: distance };
-    if (typeof args.departure_at === "string") body.departure_at = args.departure_at;
-  }
+  const path = name === "get_current_weather" ? "/api/v1/weather/current" : "/api/v1/facilities/nearby";
+  const body = {lat: location.lat, lon: location.lon};
   const response = await fetch(path, {
     method: "POST",
     credentials: "same-origin",
@@ -1232,8 +1265,7 @@ async function runOutdoorTool(name, args) {
   const envelope = await response.json().catch(() => null);
   if (!response.ok) throw new Error(envelope?.error?.message || envelope?.detail || `HTTP ${response.status}`);
   const data = envelope?.data ?? envelope;
-  if (name === 'plan_running_route') showRunRoute(data);
-  else window.dispatchEvent(new CustomEvent("fitness-domain-result", {
+  window.dispatchEvent(new CustomEvent("fitness-domain-result", {
     detail: { view: "outdoors", kind: name, data },
   }));
   return JSON.stringify(outdoorToolSummary(name, data));
@@ -1250,7 +1282,7 @@ async function runTool(name, argsJson, callId) {
   let args = /** @type {Record<string, unknown>} */ ({});
   try { args = JSON.parse(argsJson || "{}"); } catch { /* keep {} */ }
 
-  if (DEBUG) console.debug(`[tool] run name=${name} callId=${JSON.stringify(callId)} args=${argsJson}`);
+  if (DEBUG) console.debug(`[tool] run name=${name} callId=${JSON.stringify(callId)}`);
   if (!callId) console.warn("[tool] empty call_id — the backend didn't tag the call, can't return a function_call_output");
 
   /** @type {{ output: string, image?: string }} */
