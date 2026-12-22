@@ -113,7 +113,7 @@ const TOOL_DEFS = {
   plan_running_route: {
     type: "function",
     name: "plan_running_route",
-    description: "依使用者目前實際位置規劃慢跑路線並取得路線天氣。使用者可提供公里數，或提供時間並沿用本次對話已給的配速；若只有時間且尚無配速，只追問每公里配速，不要自行假設。不要猜座標。departure_at 可省略表示現在出發。",
+    description: "依使用者目前實際位置規劃慢跑路線並取得路線天氣。使用者可提供公里數或跑步時間；時間未提供配速時以預設每公里6分鐘換算並告知，不要追問配速。不要猜座標。departure_at 可省略表示現在出發。",
     parameters: {
       type: "object",
       properties: {
@@ -695,7 +695,17 @@ textForm.addEventListener("submit", async (event) => {
   const text = textMessage.value.trim();
   if (!text || textSend.disabled) return;
   const itemId = `text_${crypto.randomUUID()}`;
+  // @ts-expect-error Browser module URLs include a cache key; the static server resolves the file path.
+  const {isDirectRunPlanRequest} = await import('/runAssist.mjs?v=route-duration-default-v1');
+  const appWindow = /** @type {Window & { fitnessRunRouteContext?: boolean }} */ (window);
+  const directRunPlan = isDirectRunPlanRequest(text, Boolean(appWindow.fitnessRunRouteContext));
   window.dispatchEvent(new CustomEvent("fitness-conversation-text", { detail: { text, itemId } }));
+  if (directRunPlan) {
+    chat.onTranscript({ role: "user", text, partial: false, itemId });
+    textMessage.value = "";
+    updateTextComposer();
+    return;
+  }
   if (fallbackConfigLoaded && !lbMode && !pinnedUrl && !settings.directUrl.trim() && !client) {
     if (!fallbackReady) { textHint.textContent = "文字語音服務尚未就緒；請檢查伺服器 LLM 設定與 Edge TTS 依賴。"; return; }
     chat.onTranscript({ role: "user", text, partial: false, itemId });
@@ -1196,12 +1206,12 @@ function outdoorToolSummary(name, data) {
 /** @param {string} name @param {Record<string, unknown>} args */
 async function runOutdoorTool(name, args) {
   // @ts-expect-error This versioned module is served from the browser's static root.
-  const {resolveRunDistance, showRunRoute} = await import('/runAssist.mjs?v=run-route-v3');
+  const {resolveRunDistance, showRunRoute} = await import('/runAssist.mjs?v=route-duration-default-v1');
   const appWindow = /** @type {Window & { fitnessLastIntentText?: string; fitnessRunPaceMinPerKm?: number }} */ (window);
   const distance = name === 'plan_running_route'
     ? resolveRunDistance(appWindow.fitnessLastIntentText, appWindow.fitnessRunPaceMinPerKm) : null;
   if (name === 'plan_running_route' && distance === null) {
-    throw new Error("請先提供明確公里數；若只提供時間，先詢問使用者每公里配速，不要代為假設。");
+    throw new Error("請提供明確公里數或跑步時間；若只有時間，按預設每公里 6 分鐘估算。");
   }
   const location = await currentBrowserLocation();
   let path = "";

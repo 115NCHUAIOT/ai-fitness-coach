@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {createRunTracker, distanceMeters, parseRunDistance, parseRunDuration, parseRunPace, runDistanceForDuration, resolveRunDistance, isRunRouteRequest} from './runAssist.mjs';
+import {createRunTracker, distanceMeters, parseRunDistance, parseRunDuration, parseRunPace, runDistanceForDuration, resolveRunDistance, isRunRouteRequest, isDirectRunPlanRequest} from './runAssist.mjs';
 
 test('recognizes explicit distances without inventing a distance', () => {
   assert.equal(parseRunDistance('跑兩公里'), 2);
@@ -51,7 +51,7 @@ test('a late location callback cannot restart a stopped run', () => {
 
 test('distance parsing rejects ambiguity and invalid targets and honors corrections', () => {
   for (const [text, expected] of [
-    ['跑到公園五公里，沿路要有公廁或便利商店', 5], ['三、五公里', null], ['3 or 5 km', null], ['五公里', 5], ['五点五公里', 5.5], ['二十一點一公里', 21.1],
+    ['跑到附近公園，2公里', 2], ['跑到公園五公里，沿路要有公廁或便利商店', 5], ['三、五公里', null], ['3 or 5 km', null], ['五公里', 5], ['五点五公里', 5.5], ['二十一點一公里', 21.1],
     ['3 km 改成 5 km', 5], ['3 公里改成五公里', 5], ['3 km changed to 5 km', 5],
     ['1e3 km', null], ['1,005 km', null], ['0 km', null], ['-3 km', null], ['200公里', null], ['一百五公里', null],
     ['3 或 5 km', null], ['3公里或5公里', null], ['3-5 km', null],
@@ -83,7 +83,7 @@ test('parses timed runs, per-kilometer pace, and only derives a supported route 
   ]) assert.equal(parseRunPace(text, expected === 6 && text === '6分鐘'), expected, text);
   assert.equal(runDistanceForDuration(30, 6), 5);
   assert.equal(resolveRunDistance('跑30分鐘', 6), 5);
-  assert.equal(resolveRunDistance('跑30分鐘'), null);
+  assert.equal(resolveRunDistance('跑30分鐘'), 5);
   assert.equal(runDistanceForDuration(30, 1), null);
 });
 
@@ -96,9 +96,18 @@ test('route context accepts natural distance and duration answers but rejects un
   }
 });
 
+test('explicit distance or duration route requests can be handled locally', () => {
+  assert.equal(isDirectRunPlanRequest('幫我規劃附近公園的2公里慢跑路線'), true);
+  assert.equal(isDirectRunPlanRequest('跑到附近公園，2公里'), true);
+  assert.equal(isDirectRunPlanRequest('我想跑30分鐘'), true);
+  assert.equal(isDirectRunPlanRequest('我想跑30分鐘', true), true);
+  assert.equal(isDirectRunPlanRequest('我想跑步'), false);
+  assert.equal(isDirectRunPlanRequest('規劃跑步 3 公里或 5 公里路線'), false);
+});
+
 test('shared route presentation posts immediately, on load and retries, suppressing stale results', () => {
   const source = readFileSync(new URL('./runAssist.mjs', import.meta.url), 'utf8')
-    .split('export function createRunTracker')[0].replaceAll('export function', 'function');
+    .split('export function createRunTracker')[0].replaceAll('export function', 'function').replaceAll('export const', 'const');
   const events = [], messages = [], loads = [], timers = [];
   const context = vm.createContext({
     window: {location: {origin: 'https://coach.example'}, dispatchEvent: event => events.push(event)},
@@ -145,8 +154,8 @@ test('last pace correction wins across formats; ambiguous paces are rejected', (
   }
 });
 
-test('invalid current pace never falls back to a supplied prior pace', () => {
+test('invalid current pace uses the default instead of a supplied prior pace', () => {
   for (const pace of ['每公里6分75秒', '6:75/km', '每公里6分鐘或每公里7分鐘', '每公里6分鐘，改成']) {
-    assert.equal(resolveRunDistance(`跑30分鐘，${pace}`, 5), null, pace);
+    assert.equal(resolveRunDistance(`跑30分鐘，${pace}`, 7), 5, pace);
   }
 });

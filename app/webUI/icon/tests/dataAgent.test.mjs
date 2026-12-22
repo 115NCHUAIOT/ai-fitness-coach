@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
-const sharedSource = (await readFile(new URL('../../dataWindow/runAssist.mjs', import.meta.url), 'utf8')).split('export function createRunTracker')[0].replaceAll('export function', 'function');
+const sharedSource = (await readFile(new URL('../../dataWindow/runAssist.mjs', import.meta.url), 'utf8')).split('export function createRunTracker')[0].replaceAll('export function', 'function').replaceAll('export const', 'const');
 const mainSource = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
 const source = await readFile(new URL('../src/features/dataAgent/dataAgent.js', import.meta.url), 'utf8');
 
@@ -36,12 +36,12 @@ function createAgent(fetchImpl) {
     CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options.detail; } },
     console, setTimeout() {}, clearTimeout,
   });
-  vm.runInContext(sharedSource + '\nconst runAssist = {parseRunDistance, parseRunDuration, parseRunPace, runDistanceForDuration, resolveRunDistance, isRunRouteRequest, showRunRoute};', context);
-  vm.runInContext(source.replaceAll("import('/runAssist.mjs?v=run-route-v3')", 'Promise.resolve(runAssist)'), context);
+  vm.runInContext(sharedSource + '\nconst runAssist = {DEFAULT_RUN_PACE_MIN_PER_KM, parseRunDistance, parseRunDuration, parseRunPace, runDistanceForDuration, resolveRunDistance, isRunRouteRequest, showRunRoute};', context);
+  vm.runInContext(source.replaceAll("import('/runAssist.mjs?v=route-duration-default-v1')", 'Promise.resolve(runAssist)'), context);
   const realtime = mainSource.slice(mainSource.indexOf('async function runOutdoorTool('), mainSource.indexOf('/**\n * Run the function the model called.'));
   vm.runInContext(`const currentBrowserLocation = async () => ({lat: 25, lon: 121});
     const outdoorToolSummary = (name, data) => data;
-    ${realtime.replaceAll("import('/runAssist.mjs?v=run-route-v3')", 'Promise.resolve(runAssist)')}`, context);
+    ${realtime.replaceAll("import('/runAssist.mjs?v=route-duration-default-v1')", 'Promise.resolve(runAssist)')}`, context);
   return {window, listeners, elements, events, mapMessages, runOutdoorTool: context.runOutdoorTool};
 }
 
@@ -85,6 +85,7 @@ for (const [text, distance] of [
   ['規劃跑步 5km 路線，要有公廁和便利商店', 5],
   ['幫我規劃跑步 3 km 路線，要有公廁和便利商店', 3],
   ['我想跑2公里，規劃路線', 2],
+  ['跑到附近公園，2公里', 2],
   ['規劃跑五點五公里路線', 5.5],
   ['我想跑五公里，沿路要有公廁和便利商店', 5],
   ['跑步路線 3 公里改成 5 公里', 5],
@@ -150,20 +151,18 @@ test('a previously stated pace converts a 30-minute route request', async () => 
   assert.deepEqual(distances, [5]);
 });
 
-test('without a known pace, ask for pace once and then plan the timed route', async () => {
+test('a timed route without a pace uses the explicit default and plans immediately', async () => {
   const distances = [];
   const ui = createAgent(async (_url, options) => {
     distances.push(JSON.parse(options.body).distance_km);
     return response({data: route});
   });
   const say = text => ui.listeners.get('fitness-conversation-text')({detail: {text}});
-  await say('幫我規劃跑步路線');
-  await say('我想跑30分鐘，規劃路線');
-  const prompts = () => ui.events.filter(event => event.type === 'fitness-data-guidance').map(event => event.detail.text);
-  assert.match(prompts().at(-1), /配速/);
-  assert.doesNotMatch(prompts().at(-1), /多少公里/);
-  await say('每公里6分鐘');
+  await say('我想跑30分鐘');
   assert.deepEqual(distances, [5]);
+  const guidance = ui.events.filter(event => event.type === 'fitness-data-guidance').map(event => event.detail.text).join('\n');
+  assert.match(guidance, /預設配速.*6.*分鐘/);
+  assert.doesNotMatch(guidance, /請告訴我.*配速/);
 });
 
 test('realtime uses shared Chinese/corrected distance and renders returned facilities', async () => {
@@ -237,7 +236,7 @@ test('only successful outdoor route results schedule a mobile reveal', async () 
     addEventListener: (name, callback) => listeners.set(name, callback),
     matchMedia: () => ({matches: true}), requestAnimationFrame: callback => frames.push(callback),
   }});
-  vm.runInContext(source.replaceAll('export function', 'function'), context);
+  vm.runInContext(source.replaceAll('export function', 'function').replaceAll('export const', 'const'), context);
   const receive = detail => listeners.get('fitness-domain-result')({detail});
   receive({view: 'outdoors', kind: 'find_nearby_facilities', data: route.facilities});
   receive({view: 'outdoors', kind: 'plan_running_route', error: 'fixture failure'});
@@ -248,14 +247,14 @@ test('only successful outdoor route results schedule a mobile reveal', async () 
   assert.equal(frames.length, 1);
 });
 
-for (const [reply, distance] of [
-  ['6分鐘', 5],
+for (const [pace, distance] of [
+  ['每公里6分鐘', 5],
   ['每公里6分30秒', 4.62],
   ['6:30/km', 4.62],
   ['每公里7分鐘，改成每公里6分30秒', 4.62],
   ['6分鐘/公里，改成6:30/km', 4.62],
 ]) {
-  test(`pending 30-minute route retains duration with pace reply: ${reply}`, async () => {
+  test(`an explicit pace overrides the timed-route default: ${pace}`, async () => {
     const distances = [];
     const ui = createAgent(async (url, options) => {
       assert.equal(url, '/api/v1/coach/run-plans/preview');
@@ -263,33 +262,33 @@ for (const [reply, distance] of [
       return response(route);
     });
     const say = text => ui.listeners.get('fitness-conversation-text')({detail: {text}});
-    await say('我想跑30分鐘，規劃路線');
-    assert.deepEqual(distances, []);
-    await say(reply);
+    await say(`我想跑30分鐘，${pace}，規劃路線`);
     assert.deepEqual(distances, [distance]);
   });
 }
 
 for (const cancellation of ['取消跑步路線', '取消', '不要跑了']) {
-  test(`cancelling pending duration prevents later pace from planning: ${cancellation}`, async () => {
+  test(`cancelling a planned timed route prevents later pace from planning: ${cancellation}`, async () => {
     const requests = [];
     const ui = createAgent(async (url, options) => {
       requests.push([url, JSON.parse(options.body)]);
-      return response({choices: [{message: {tool_calls: []}}]});
+      return url === '/api/v1/coach/run-plans/preview' ? response({data: route})
+        : response({choices: [{message: {tool_calls: []}}]});
     });
     ui.window.setDataAgentApiKey('fixture');
     const say = text => ui.listeners.get('fitness-conversation-text')({detail: {text}});
     await say('我想跑30分鐘，規劃路線');
+    assert.deepEqual(requests.filter(([url]) => url === '/api/v1/coach/run-plans/preview').map(([, body]) => body.distance_km), [5]);
     await say(cancellation);
     assert.equal(ui.window.fitnessRunRouteContext, false);
     await say('6分鐘');
     await say('每公里6分鐘');
-    assert.ok(requests.every(([url]) => url === 'https://api.deepseek.com/chat/completions'));
-    assert.equal(ui.mapMessages.length, 0);
+    assert.equal(requests.filter(([url]) => url === '/api/v1/coach/run-plans/preview').length, 1);
+    assert.equal(ui.mapMessages.length, 1);
   });
 }
 
-test('repeated duration asks for pace only once and keeps the pending route', async () => {
+test('repeated timed route requests plan directly with the default pace', async () => {
   const distances = [];
   const ui = createAgent(async (url, options) => {
     assert.equal(url, '/api/v1/coach/run-plans/preview');
@@ -301,19 +300,20 @@ test('repeated duration asks for pace only once and keeps the pending route', as
   await say('我想跑30分鐘，規劃路線');
   await say('我想跑30分鐘');
   await say('30分鐘');
-  assert.deepEqual(distances, []);
-  assert.equal(ui.events.filter(event => event.type === 'fitness-data-guidance').length, 1);
-  await say('6分鐘');
-  assert.deepEqual(distances, [5]);
+  assert.deepEqual(distances, [5, 5, 5, 5]);
+  const guidance = ui.events.filter(event => event.type === 'fitness-data-guidance').map(event => event.detail.text);
+  assert.equal(guidance.filter(text => /預設配速/.test(text)).length, 4);
+  assert.equal(guidance.some(text => /請告訴我.*配速/.test(text)), false);
 });
 
-test('ambiguous or invalid current pace does not fall back to a remembered pace', async () => {
+test('ambiguous or invalid current pace uses the default instead of a remembered pace', async () => {
   for (const pace of ['每公里6分鐘或每公里7分鐘', '每公里6分75秒', '每公里6分鐘，改成']) {
     const requests = [];
-    const ui = createAgent(async url => { requests.push(url); return response(route); });
-    ui.window.fitnessRunPaceMinPerKm = 5;
+    const ui = createAgent(async (url, options) => { requests.push([url, JSON.parse(options.body)]); return response({data: route}); });
+    ui.window.fitnessRunPaceMinPerKm = 7;
     await ui.listeners.get('fitness-conversation-text')({detail: {text: `我想跑30分鐘，規劃路線，${pace}`}});
-    assert.deepEqual(requests, [], pace);
+    assert.equal(requests[0][0], '/api/v1/coach/run-plans/preview', pace);
+    assert.equal(requests[0][1].distance_km, 5, pace);
   }
 });
 
@@ -321,17 +321,19 @@ test('selector cannot revive a cancelled route from a later pace reply', async (
   const requests = [];
   const ui = createAgent(async url => {
     requests.push(url);
-    return response({choices: [{message: {tool_calls: [
-      {function: {name: 'plan_running_route', arguments: '{"distance_km":5}'}},
-    ]}}]});
+    return url === '/api/v1/coach/run-plans/preview' ? response({data: route})
+      : response({choices: [{message: {tool_calls: [
+        {function: {name: 'plan_running_route', arguments: '{"distance_km":5}'}},
+      ]}}]});
   });
   ui.window.setDataAgentApiKey('fixture');
   const say = text => ui.listeners.get('fitness-conversation-text')({detail: {text}});
   await say('我想跑30分鐘，規劃路線');
+  assert.deepEqual(requests, ['/api/v1/coach/run-plans/preview']);
   await say('取消');
   await say('每公里6分鐘');
   await say('6分鐘');
-  assert.ok(requests.every(url => url === 'https://api.deepseek.com/chat/completions'));
+  assert.equal(requests.filter(url => url === '/api/v1/coach/run-plans/preview').length, 1);
   assert.equal(ui.window.fitnessRunRouteContext, false);
-  assert.equal(ui.mapMessages.length, 0);
+  assert.equal(ui.mapMessages.length, 1);
 });

@@ -1,6 +1,7 @@
 const SAMPLE_MS = 5000;
 const MAX_ACCURACY_M = 8;
 const EARTH_M = 6371008.8;
+export const DEFAULT_RUN_PACE_MIN_PER_KM = 6;
 
 export function distanceMeters(a, b) {
   const r = Math.PI / 180;
@@ -20,9 +21,11 @@ export function parseRunDistance(text) {
   // Reject alternatives/ranges even when only the final number carries a unit.
   if (/[\d零〇一二兩两三四五六七八九十半](?:\s*(?:公里|千米|km))?\s*(?:或(?:是)?|到|至|~|～|–|—|-|、|\bor\b|\band\b|\bto\b)\s*[+\-−]?[\d零〇一二兩两三四五六七八九十半]/iu.test(target)) return null;
   const paceMatches = runPaceMatches(target);
-  const matches = [...target.matchAll(/(?<![\dA-Za-z.,+\-−])([+\-−]?(?:[\d.]+|[零〇一二兩两三四五六七八九十百千點点半]+))\s*(?:公里|千米|km\b)/giu)].filter(match => !paceMatches.some(pace => match.index >= pace.index && match.index < pace.index + pace[0].length));
+  const matches = [...target.matchAll(/(?<![\dA-Za-z.+\-−])([+\-−]?(?:[\d.]+|[零〇一二兩两三四五六七八九十百千點点半]+))\s*(?:公里|千米|km\b)/giu)].filter(match => !paceMatches.some(pace => match.index >= pace.index && match.index < pace.index + pace[0].length));
   if (matches.length !== 1) return null;
-  const part = matches[0][1];
+  const match = matches[0];
+  if (match.index >= 2 && target[match.index - 1] === ',' && /\d/u.test(target[match.index - 2])) return null;
+  const part = match[1];
   const digits = {零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9};
   let value;
   if (/^\d+(?:\.\d+)?$/u.test(part)) value = Number(part);
@@ -119,7 +122,10 @@ export function resolveRunDistance(text, paceMinutesPerKm = null) {
   if (distance !== null) return distance;
   const duration = parseRunDuration(text);
   const hasPaceUnits = /(?:每|\/)[ \t]*(?:公里|千米|km)|配速/iu.test(String(text || '').normalize('NFKC'));
-  const pace = parseRunPace(text) ?? (hasPaceUnits ? null : paceMinutesPerKm);
+  const defaultOrKnownPace = hasPaceUnits
+    ? DEFAULT_RUN_PACE_MIN_PER_KM
+    : paceMinutesPerKm ?? DEFAULT_RUN_PACE_MIN_PER_KM;
+  const pace = parseRunPace(text) ?? defaultOrKnownPace;
   return duration !== null && pace !== null ? runDistanceForDuration(duration, pace) : null;
 }
 
@@ -128,8 +134,16 @@ export function isRunRouteRequest(text, continuing = false) {
   if (/(?:不要|不想|不用|取消|別|别).{0,8}(?:跑|路線|路线)|\b(?:cancel|don't|do not)\b/iu.test(value)) return false;
   const running = /跑|慢跑|\brun(?:ning)?\b|\bjog(?:ging)?\b/iu.test(value);
   if (running && /路線|路线|規劃|规划|沿路|沿途|\broute\b/iu.test(value)) return true;
+  const hasTarget = parseRunDistance(value) !== null || parseRunDuration(value) !== null;
+  const requested = /我想|我要|想要|幫我|帮我|請|请|規劃|规划|計畫|计划|跑到|跑去/iu.test(value);
+  if (running && hasTarget && requested) return true;
   const followUp = /^(?:(?:改成|改為|改为|更正為|更正为|換成|换成|我想(?:要)?|我要|我打算|我就|我|那就|好|嗯|跑)[ \t]*[，,、]?[ \t]*)*(?:跑[ \t]*)?[\-+−0-9.零〇一二兩两三四五六七八九十百千點点半:： \t]+(?:公里|千米|km|分鐘|分钟|min(?:utes?)?)(?:[。.!！]|吧)?$/iu.test(value);
   return continuing && followUp;
+}
+
+export function isDirectRunPlanRequest(text, continuing = false) {
+  return isRunRouteRequest(text, continuing)
+    && (parseRunDistance(text) !== null || parseRunDuration(text) !== null);
 }
 
 let routeRevision = 0;

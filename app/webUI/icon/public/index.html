@@ -19,7 +19,7 @@
   <body class="booting avatar-locked">
     <script src="/fitnessPanel.js?v=route-facilities-v2" defer></script>
     <script src="/outdoorResult.js" defer></script>
-    <script type="module" src="/runAssist.mjs?v=run-route-v3"></script>
+    <script type="module" src="/runAssist.mjs?v=route-duration-default-v1"></script>
     <div id="app">
       <header class="topbar">
         <div class="brand">
@@ -258,7 +258,7 @@
           </div>
           <p id="text-compose-hint" role="status">輸入訊息後按 Enter 或點選送出。</p>
           <p id="data-agent-status" role="status" aria-live="polite"></p>
-          <p lang="zh-Hant">對話功能需設定本機語言模型與語音服務；尚未設定時，文字送出與麥克風功能會停用。</p>
+          <p lang="zh-Hant">一般語音與自由文字對話需設定本機語言模型與語音服務；跑步路線可直接在文字框輸入距離或時間規劃。未設定語音時麥克風功能會停用。</p>
         </form>
 
         <p id="circle-caption" class="circle-caption" role="status">點擊開始語音</p>
@@ -575,9 +575,9 @@
       </div>
     </dialog>
 
-    <script src="vendor/openai-realtime-agents.umd.js"></script>
+    <script src="/vendor/openai-realtime-agents.umd.js?v=agents-sdk-0.14.3"></script>
     <script src="/src/features/avatar/avatarAccess.js"></script>
-    <script src="/src/features/dataAgent/dataAgent.js?v=route-distance-facilities-v2"></script>
-    <script type="module" src="/src/main.js?v=avatar-output-guard-v1"></script>
+    <script src="/src/features/dataAgent/dataAgent.js?v=route-duration-default-v1"></script>
+    <script type="module" src="/src/main.js?v=route-duration-default-v1"></script>
   </body>
 </html>
