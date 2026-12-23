@@ -1,0 +1,26 @@
+# Public origin used for same-origin mutation and WebSocket checks.
+auth:
+  public_origin: ""  # Browser origin for Origin checks.
+realtime:
+  public_url: ""  # Public WSS proxy URL; never the upstream S2S URL.
+cwa:
+  api_key: ""  # 中央氣象署開放資料授權碼；留空使用既有環境變數或其他天氣來源
+model_api:
+  provider: deepseek
+  base_url: https://api.deepseek.com
+  model: deepseek-flash
+  api_key: ""
+  api_key_file: "" # 可填只包含金鑰的私有檔案路徑
+edge_tts:
+  enabled: false
+  voice: zh-TW-HsiaoChenNeural
+stt:
+  provider: faster-whisper
+  model: mobiuslabsgmbh/faster-whisper-large-v3-turbo
+  language: zh
+  device: cuda
+  compute_type: float16
+icon_live_gpu:
+  enabled: false
+  base_url: ""
+  api_key: ""

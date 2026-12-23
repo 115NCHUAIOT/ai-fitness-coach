@@ -1,0 +1,51 @@
+# Local settings and generated data
+.env
+.env.*
+!.env.example
+!.env.food.example
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite*
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.vercel/
+build/
+dist/
+output/
+uploads/
+/app/backend/openStreet/seeds/public-toilets-taiwan.json
+/app/data/
+whiteList.txt
+/config/config.yaml
+
+# Credentials, local secrets, and private certificates
+**/credentials.json
+**/client_secret*.json
+**/service-account*.json
+**/token.json
+**/secrets.json
+**/credentials.yaml
+**/credentials.yml
+**/secrets.yaml
+**/secrets.yml
+*.pem
+*.key
+*.p12
+*.pfx
+
+# User-generated personal data and runtime logs
+**/food_uploads/
+**/private_uploads/
+**/recordings/
+**/logs/
+*.log
+
+# Local certificate helper binaries
+/scripts/*/mkcert.exe
+
+go
+dp.md
+.gitignore

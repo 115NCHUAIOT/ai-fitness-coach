@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>嘴型示意預覽</title>
+<style>
+ body { font: 1rem system-ui; max-width: 36rem; margin: 2rem auto; padding: 0 1rem; }
+ .face { width: 220px; height: 260px; border-radius: 48%; background: #f2d6bd; position: relative; margin: 1.5rem 0; }
+ .face[data-character=b] { background: #bc8b70; border-radius: 42%; }
+ .eyes { position: absolute; top: 75px; left: 57px; font-size: 32px; letter-spacing: 40px; }
+ .mouth { position: absolute; top: 170px; left: 90px; width: 40px; height: 4px; border-radius: 50%; background: #803d45; }
+ .mouth[data-shape=small] { height: 12px; }
+ .mouth[data-shape=open] { height: 30px; }
+ .mouth[data-shape=round] { width: 22px; height: 28px; left: 99px; }
+</style>
+<h1>嘴型示意預覽</h1>
+<p>示意圖與合成測試音；時間表由人工指定，並非真實語音對齊。</p>
+<label>示意角色 <select id="character"><option value="a">角色 A</option><option value="b">角色 B</option></select></label>
+<div class="face" data-character="a" aria-hidden="true"><div class="eyes">••</div><div class="mouth" data-shape="closed"></div></div>
+<audio controls src="../assets/viseme-demo.wav"></audio>
+<button id="stop" type="button">中斷並重設</button>
+<p id="status" aria-live="polite">嘴型：closed</p>
+<script type="module">
+import { createVisemePreview } from '/src/features/avatar/visemePreview.js';
+const audio = document.querySelector('audio');
+const mouth = document.querySelector('.mouth');
+const status = document.querySelector('#status');
+const preview = createVisemePreview(audio, [
+  {start: 0.1, end: 0.4, shape: 'small'},
+  {start: 0.4, end: 0.8, shape: 'open'},
+  {start: 0.8, end: 1.2, shape: 'round'},
+  {start: 1.2, end: 1.6, shape: 'small'},
+], shape => { mouth.dataset.shape = shape; status.textContent = `嘴型：${shape}`; });
+document.querySelector('#stop').addEventListener('click', () => preview.stop());
+document.querySelector('#character').addEventListener('change', event => {
+  preview.stop();
+  document.querySelector('.face').dataset.character = event.target.value;
+});
+</script>
+</html>
