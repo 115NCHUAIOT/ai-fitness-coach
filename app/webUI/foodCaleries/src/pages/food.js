@@ -1,8 +1,11 @@
-import * as api from "../api/food.js";
+import * as api from "../api/food.js?v=demo-access-v1";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAIN_AUTH = window.location.pathname.startsWith("/food/");
+const AUTH_REQUIRED_MESSAGE = MAIN_AUTH
+  ? "請先在主頁確認 email 白名單以啟用 DEMO；所有獲准訪客共用資料，請勿上傳敏感照片。"
+  : "請先登入後再查看飲食資料或上傳圖片。";
 
 const state = {
   user: null,
@@ -77,23 +80,36 @@ function renderAuth() {
   }
 }
 
+let authRefreshVersion = 0;
 async function refreshUserAndData() {
+  const version = ++authRefreshVersion;
   try {
-    state.user = await api.getMe();
-  } catch {
+    const user = await api.getMe();
+    if (version !== authRefreshVersion) return;
+    state.user = user;
+  } catch (error) {
+    if (version !== authRefreshVersion) return;
     state.user = null;
+    showAlert(error.status === 401 ? AUTH_REQUIRED_MESSAGE : error.message, "error");
   }
   renderAuth();
   if (state.user) {
+    clearAlert();
     await Promise.all([loadReferences(), loadMeals()]);
   } else {
+    stopPolling();
+    state.currentAnalysis = null;
+    el("analysis-editor").classList.add("hidden");
+    el("job-status-box").classList.add("hidden");
     el("meals-list").innerHTML = '<div class="empty-state">登入後可查看已保存的飲食紀錄。</div>';
   }
 }
 
 async function loadReferences() {
+  const version = authRefreshVersion;
   try {
     const refs = await api.listFoodReference();
+    if (version !== authRefreshVersion || !state.user) return;
     const list = el("food-ref-list");
     list.innerHTML = "";
     for (const r of refs) {
@@ -266,6 +282,7 @@ async function pollAnalysis(analysisId, delayMs = 600) {
     if (state.pollingCancelled) return;
     try {
       const detail = await api.getAnalysis(analysisId);
+      if (state.pollingCancelled || !state.user) return;
       renderAnalysis(detail);
       if (detail.status === "pending" || detail.status === "running") {
         const nextDelay = Math.min(4000, Math.round(waitMs * 1.4));
@@ -282,9 +299,11 @@ async function pollAnalysis(analysisId, delayMs = 600) {
 }
 
 async function loadMeals() {
+  const version = authRefreshVersion;
   const container = el("meals-list");
   try {
     const res = await api.listMeals();
+    if (version !== authRefreshVersion || !state.user) return;
     if (!res.items.length) {
       container.innerHTML = '<div class="empty-state">目前尚無已保存的飲食紀錄。</div>';
       return;
@@ -324,13 +343,17 @@ async function loadMeals() {
       container.appendChild(card);
     }
   } catch (err) {
-    container.innerHTML = `<div class="error-text">${err.message}</div>`;
+    if (version === authRefreshVersion) container.innerHTML = `<div class="error-text">${err.message}</div>`;
   }
 }
 
 function bindEvents() {
   if (MAIN_AUTH) {
-    el("btn-login-yunrou").classList.add("hidden");
+    el("btn-login-yunrou").textContent = "確認 DEMO 白名單";
+    el("btn-login-yunrou").addEventListener("click", () => {
+      if (window.parent !== window) window.parent.postMessage({type: 'demo-access-request'}, window.location.origin);
+      else window.location.href = '/';
+    });
     el("btn-login-runner2").classList.add("hidden");
   } else {
     el("btn-login-yunrou").addEventListener("click", async () => {
@@ -346,6 +369,7 @@ function bindEvents() {
   }
   el("btn-logout").addEventListener("click", async () => {
     await api.logout();
+    if (MAIN_AUTH) window.parent.postMessage({type: "demo-access-revoked"}, window.location.origin);
     await refreshUserAndData();
   });
 
@@ -511,3 +535,8 @@ function bindEvents() {
 
 bindEvents();
 refreshUserAndData();
+
+window.addEventListener('message', event => {
+  if (!MAIN_AUTH || event.origin !== window.location.origin || event.source !== window.parent) return;
+  if (event.data?.type === 'demo-access-refresh') void refreshUserAndData();
+});

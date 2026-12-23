@@ -1,7 +1,7 @@
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 from starlette.applications import Starlette
@@ -18,7 +18,8 @@ class AuthTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.env = patch.dict(os.environ, {'AUTH_WHITELIST_PATH': whitelist_file(self.tmp.name),
-            'AUTH_PUBLIC_ORIGIN': '',
+            'AUTH_PUBLIC_ORIGIN': '', 'DEMO_MODE': 'true',
+            'DATA_DIR': self.tmp.name, 'STORAGE_BACKEND': 'local',
             'FOOD_DATABASE_PATH': self.tmp.name + '/food.db',
             'NUTRITION_DB': 'sqlite', 'NUTRITION_SQLITE_PATH': self.tmp.name + '/nutrition.db',
             'NUTRITION_LOCAL_SYNC_ENABLED': 'false'})
@@ -94,11 +95,11 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/avatar/lipsync').status_code, 403)
         allowed = self.client.post('/auth/avatar-status', json={'email': 'test@gmail.com'})
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.json(), {'avatarAllowed': True})
+        self.assertEqual(allowed.json(), {'avatarAllowed': True, 'demoAllowed': True})
         self.assertIn('avatar_grant=', allowed.headers.get('set-cookie', ''))
         self.assertNotEqual(self.client.post('/api/avatar/lipsync').status_code, 403)
         denied = self.client.post('/auth/avatar-status', json={'email': 'other@gmail.com'})
-        self.assertEqual(denied.json(), {'avatarAllowed': False})
+        self.assertEqual(denied.json(), {'avatarAllowed': False, 'demoAllowed': False})
         self.assertEqual(self.client.post('/api/avatar/lipsync').status_code, 403)
 
     def test_websocket_requires_same_origin(self):
@@ -157,10 +158,11 @@ class AuthTests(unittest.TestCase):
 
     def test_avatar_allowlist_check_is_not_a_login_session(self):
         response = self.client.post('/auth/avatar-status', json={'email': 'test@gmail.com'})
-        self.assertEqual(response.json(), {'avatarAllowed': True})
+        self.assertEqual(response.json(), {'avatarAllowed': True, 'demoAllowed': True})
         cookie = response.headers['set-cookie']
         self.assertIn('HttpOnly', cookie)
         self.assertNotIn('test@gmail.com', cookie)
+        self.client.cookies.delete(auth.DEMO_GRANT_COOKIE)
         self.assertEqual(self.client.get('/api/v1/me').status_code, 401)
 
     def test_avatar_email_check_rate_limit(self):
@@ -179,3 +181,82 @@ class AuthTests(unittest.TestCase):
         self.assertFalse(auth.avatar_grant_valid(request, now=100 + auth.AVATAR_GRANT_MAX_AGE))
         request.cookies[auth.AVATAR_GRANT_COOKIE] = token + 'tampered'
         self.assertFalse(auth.avatar_grant_valid(request, now=101))
+
+
+class DemoFlowTests(unittest.TestCase):
+    client: TestClient
+    setUp = AuthTests.setUp
+    def grant(self):
+        response = self.client.post('/auth/avatar-status', json={'email': 'test@gmail.com'})
+        self.assertTrue(response.json()['demoAllowed'])
+        cookie = response.headers['set-cookie']
+        self.assertIn('HttpOnly', cookie)
+        self.assertIn('Max-Age=1800', cookie)
+        self.assertNotIn('test@gmail.com', cookie)
+        self.client.cookies.delete(auth.AVATAR_GRANT_COOKIE)
+        return self.client.cookies.get(auth.DEMO_GRANT_COOKIE)
+
+    def test_demo_food_upload_and_nutrition(self):
+        from backend.foodCaleries.repositories.foodDb import initialize_food_db, connect
+        from tests.testFoodCalories import make_jpeg_bytes
+        initialize_food_db()
+        self.grant()
+        self.assertEqual(self.client.get('/api/v1/me').json()['data']['user_id'], 'demo-owner')
+        image = make_jpeg_bytes()
+        response = self.client.post('/api/v1/food/uploads', json={
+            'content_type': 'image/jpeg', 'size_bytes': len(image), 'filename': 'demo.jpg'})
+        self.assertEqual(response.status_code, 201, response.text)
+        upload = response.json()['data']['upload']
+        self.assertEqual(upload['method'], 'PUT')
+        self.assertTrue(upload['upload_url'].startswith('/api/v1/food/'))
+        self.assertEqual(self.client.put(upload['upload_url'], content=image,
+                         headers={'content-type': 'image/jpeg'}).status_code, 204)
+        with connect() as conn:
+            self.assertEqual(conn.execute('SELECT user_id FROM food_uploads').fetchone()['user_id'], 'demo-owner')
+        with patch('backend.nutrtion.nutritionCore.api.call_tool', new_callable=AsyncMock) as mcp:
+            mcp.return_value = {'missing_records': True}
+            response = self.client.get('/api/nutrition/context?day=2026-12-20')
+            self.assertEqual(response.status_code, 200)
+            mcp.assert_awaited_once_with('demo-owner', 'get_nutrition_context', {'day': '2026-12-20'})
+        self.client.post('/auth/logout')
+        self.assertEqual(self.client.put(upload['upload_url'], content=image).status_code, 401)
+
+    def test_denial_skip_logout_revoke_server_side(self):
+        for path, body in [('/auth/avatar-status', {'email': 'other@gmail.com'}),
+                           ('/auth/avatar-status', {'email': ''}), ('/auth/logout', {})]:
+            token = self.grant()
+            self.client.post(path, json=body)
+            self.assertFalse(self.client.cookies.get(auth.DEMO_GRANT_COOKIE))
+            self.client.cookies.set(auth.DEMO_GRANT_COOKIE, token)
+            self.assertEqual(self.client.get('/api/v1/me').status_code, 401)
+            self.client.cookies.clear()
+
+    def test_disabled_expired_and_avatar_only_fail_closed(self):
+        token = self.grant()
+        with patch.dict(os.environ, {'DEMO_MODE': 'false'}):
+            self.assertEqual(self.client.get('/api/v1/me').status_code, 401)
+            self.assertFalse(self.client.post('/auth/avatar-status', json={'email': 'test@gmail.com'}).json()['demoAllowed'])
+        auth._DEMO_GRANTS[token] = 0
+        self.client.cookies.set(auth.DEMO_GRANT_COOKIE, token)
+        for path in ['/api/v1/me', '/api/v1/food/reference', '/api/v1/meals',
+                     '/api/nutrition/context?day=2026-12-20', '/api/meal-plans']:
+            self.assertEqual(self.client.get(path).status_code, 401)
+        self.client.cookies.clear()
+        self.client.cookies.set(auth.AVATAR_GRANT_COOKIE, auth._issue_avatar_grant())
+        self.assertEqual(self.client.post('/api/v1/food/uploads', json={}).status_code, 401)
+
+    def test_owner_only_attached_to_exact_scoped_families(self):
+        from starlette.responses import JSONResponse
+        async def inspect(scope, receive, send):
+            await JSONResponse({'demo_owner': scope.get('demo_owner'),
+                                'auth_email': scope.get('auth_email')})(scope, receive, send)
+        token = self.grant()
+        client = TestClient(AuthGate(inspect))
+        self.addCleanup(client.close)
+        client.cookies.set(auth.DEMO_GRANT_COOKIE, token)
+        for path in ['/api/v1/me', '/api/v1/food/uploads', '/api/v1/meals',
+                     '/api/v1/meals/abc', '/api/nutrition/context', '/api/meal-plans', '/api/meal-plans/abc']:
+            self.assertEqual(client.get(path).json(), {'demo_owner': 'demo-owner', 'auth_email': None})
+        for path in ['/api/v1/me-other', '/api/v1/meals-other', '/api/meals/abc',
+                     '/api/meal-plans-other', '/api/nutrition-other', '/api/config', '/api/admin']:
+            self.assertEqual(client.get(path).json(), {'demo_owner': None, 'auth_email': None})

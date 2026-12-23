@@ -10,6 +10,14 @@
 
 > **目前狀態（2026-12-20）：**M0–M3 的模組合併與路徑整理完成；M4/M5 仍屬部分完成，尚未通過完整人工驗收。本輪修正地圖深連結在非同步載入後未捲到地圖的問題，並將桌面文字／語音控制移至人像下方，右側保留資料視窗空間。隔離主應用在 1280×800、1440×900 桌面與 390×844、375×667 手機尺寸模擬中，地圖容器位於 iframe 可視範圍、無橫向溢位或瀏覽器錯誤；桌面文字／語音控制位於人像下方且資料面板不重疊，手機資料面板不遮住主語音按鈕。WebUI Node 測試 65/65 通過，`outdoors.js` 語法與 `git diff --check` 通過。仍待使用者實際確認。8766 現存程序沒有 `/map.html`、`/map-assets` 或 `/api/v1/areas`（均回 404），因此不是整合地圖的驗收入口；隔離整合測試使用 8767。文字送出在隔離環境中仍停用，未驗證麥克風、即時語音或實機手機。歷史紀錄有一次本機文字→回覆→TTS→Wav2Lip 播放成功，但不等於完整資料整合通過驗收；M6/M7 仍須依下列驗收條件重測。CyborAgent tutor runtime 仍是參考快照，未接入健身教練流程。
 
+## 2026-12-23 DEMO 白名單飲食／營養修正（已部署）
+
+- 使用者已確認此階段為 DEMO：既有伺服器白名單比對成功時，另發 30 分鐘、不透明、HttpOnly、SameSite=Lax capability；HTTPS 使用 Secure。email 不存入 capability、資料庫或日誌，也不是信箱所有權驗證。既有 `DEMO_MODE=false` 禁止發放／使用此 capability。
+- 只在 `/api/v1/me`、`/api/v1/food/*`、`/api/v1/meals` 及其子路徑、`/api/nutrition/*`、`/api/meal-plans` 及其子路徑附加固定 `demo-owner`。不設定 `auth_email`、不將 `avatar_grant` 當一般登入，也不開放 `/api/meals/*` 等其他 API。匿名與只有 avatar capability 的請求仍為 401。
+- 所有獲准訪客共用 DEMO 飲食／營養資料；主頁與食物頁明示此限制、email 非信箱驗證及「勿上傳敏感照片」。拒絕／略過／Food 登出刪除 cookie 並撤銷伺服器 token；token 過期或程序重啟失效。token registry 為單一程序記憶體，若未來採多 worker，須先改為共用短期儲存。
+- 白名單結果以同源訊息通知現有 Food iframe 重查 `/me`，不重載 iframe、不清除選取的圖片；Nutrition 分頁啟用時重試摘要。401 明示需確認白名單，Food 可從原頁開啟主頁確認視窗。
+- 回歸測試使用暫存白名單／DB／圖片與 mocked Nutrition MCP；測試執行時停用私有配置載入。Auth／DEMO Python 測試 19 項、完整 WebUI `npm test`、Food DEMO Node 測試、`ty check` 與 `git diff --check` 均通過。部署根目錄 `/home/sev/web/aiFitnessCoach` 的 8 個 runtime 檔案與已審閱來源逐檔 hash 一致；API service active，公開首頁及 Food／DEMO 靜態資產 HTTP 200、TLS verify 0，公開 bytes 與部署檔案 hash 相同。未帶 DEMO capability 的 `/api/v1/me` 與 Nutrition API 仍回 401（預期）。正向白名單流程以暫存白名單／DB 測試；未使用真實白名單 email，也未在正式站上傳圖片，請使用者在頁面輸入自己的白名單 email 做最後操作確認。API 啟動後 `nutrition.db` hash 改變但 SQLite integrity check 為 `ok`，符合使用者已接受的資料庫 hash 差異；Food DB hash 未變。
+
 ## 2026-12-21 部署方向（本地 Tunnel；目標路徑已確認）
 
 - 目標改為所有專案 API backend routes 均由本機 FastAPI 執行，網頁、HTTP API 與 WebSocket 由同一 Cloudflare Tunnel hostname 提供；既有 API/MCP connector 可由本機後端呼叫線上服務，不搬到 Pages，也不重複建立功能 API。Avatar realtime API 是本地 GPU 服務的一部分。
@@ -20,9 +28,9 @@
 - 舊 `127.0.0.1:8067` 程序已依使用者授權停止；新 `8061` 正式 API 已接手。不得再啟動舊版本或把 8067 掛 Tunnel。
 - 即時服務現況：`127.0.0.1:8770` 有 realtime S2S listener，程序參數為 `faster-whisper` STT 與 `qwen3` TTS；`127.0.0.1:8771/health` 回 200。這只證明程序／健康路由存活，不代表瀏覽器麥克風到回覆的端到端驗收完成。舊 WebUI `/api/config` 回報 `textFallbackReady=false`、`rtc=false`，Edge TTS 文字回退目前不是已就緒狀態。
 - DeepSeek 視窗導覽不是 TTS/STT：`fitnessPanel.js` 以本地規則選面板；資料助理在瀏覽器用使用者提供的 key 直連 DeepSeek function calling，其餘 API/MCP 由本地後端呼叫既有線上服務。
-- 不做密碼、Gmail SMTP 或 email OTP 登入。使用者開頁後輸入 email，只即時比對私有白名單以啟用人像；非白名單仍可語音回覆。email 不保存或寫入日誌；這是純字串功能門檻，不證明信箱所有權，白名單地址可被冒填。
-- 語音與一般非個人化 API 對訪客開放；Food/Nutrition 個人資料 API 仍因沒有已驗證 owner 而回 401，避免訪客共用本機 profile。舊 8067 listener 已停止；新 8061 由單一 systemd process 提供。主應用加入 per-IP rate limits（`/v1/realtime` 12/min、provider endpoints 30/min、avatar/GPU endpoints 60/min、其他 `/api/*` 300/min）及最多 1 條同時 Realtime WebSocket（符合 S2S backend 單一 session 限制）；速率桶重啟後重設，不能視為 edge 限流等價。Cloudflare zone 的唯一 rate-limit slot 由 DoH 規則使用，使用者已接受保留 DoH 並採 local-only fallback。瀏覽器自帶 DeepSeek key 不經本機，不存在 server-side data-agent key route。
-- 現行主應用不使用 Access/JWT 或密碼登入；只為白名單 avatar 發短期 capability。舊 Pages proxy 來源／測試仍留在工作目錄但不屬於直接 Tunnel 部署；工作目錄尚未 commit/push。
+- 不做密碼、Gmail SMTP 或 email OTP 登入。使用者開頁後輸入 email，即時比對私有白名單以啟用人像與 DEMO Food/Nutrition capability；資料 API 僅使用固定 `demo-owner`，所有獲准訪客共用示範資料。email 不保存或寫入日誌；這是純字串功能門檻，不證明信箱所有權，白名單地址可被冒填，不可存放真實個資或敏感餐照。非白名單仍可語音回覆，但不能使用個人資料 API。
+- 語音與一般非個人化 API 對訪客開放；Food/Nutrition 原先因沒有 owner 而回 401，2026-12-23 已部署上節限定的共用 DEMO capability。舊 8067 listener 已停止；新 8061 由單一 systemd process 提供。主應用加入 per-IP rate limits（`/v1/realtime` 12/min、provider endpoints 30/min、avatar/GPU endpoints 60/min、其他 `/api/*` 300/min）及最多 1 條同時 Realtime WebSocket（符合 S2S backend 單一 session 限制）；速率桶重啟後重設，不能視為 edge 限流等價。Cloudflare zone 的唯一 rate-limit slot 由 DoH 規則使用，使用者已接受保留 DoH 並採 local-only fallback。瀏覽器自帶 DeepSeek key 不經本機，不存在 server-side data-agent key route。
+- 現行主應用不使用 Access/JWT 或密碼登入；白名單檢查可啟用 avatar，並在 DEMO 模式簽發受限的 Food/Nutrition 短期 capability。舊 Pages proxy 來源／測試仍留在工作目錄但不屬於直接 Tunnel 部署；工作目錄尚未 commit/push。
 - Cloudflare Pages project 仍連 `dev` 且自動部署開啟，但目前部署數 0、沒有自訂網域。它不屬於本次架構；不要推送 `dev`，以免意外觸發 Pages build。是否停用該專案自動部署另行確認。
 
 ## 本地內網測試：即時互動開發紀錄（2026-12-20）

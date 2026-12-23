@@ -85,6 +85,7 @@ function setup(fetchResponse = async () => ({ ok: true, status: 200, json: async
   };
   const window = {
     isSecureContext: true,
+    location: {origin: 'http://testserver'},
     katex: { renderToString: (tex) => `<span class="katex">rendered:${tex}</span>` },
     addEventListener: (name, handler) => windowHandlers.set(name, handler),
     dispatchEvent: (event) => windowHandlers.get(event.type)?.(event),
@@ -251,4 +252,29 @@ test('requests location on load and allows a retry after denial', () => {
   ui.locationCalls[1][0]({ coords: { latitude: 25.0, longitude: 121.5 } });
   assert.equal(ui.nodes['fitness-location-status'].textContent, '定位成功');
   assert.equal(ui.nodes['fitness-location-retry'].hidden, true);
+});
+
+
+test('allowlist changes refresh the existing food frame and active nutrition; 401 explains allowlist', async () => {
+  let allowed = false;
+  const app = setup(async () => ({ok: allowed, status: allowed ? 200 : 401,
+    json: async () => allowed ? {missing_records: true} : {detail: 'Authentication required'}}));
+  const messages = [];
+  app.nodes['fitness-food-frame'].contentWindow = {postMessage: (...args) => messages.push(args)};
+  app.tabs.find(tab => tab.dataset.panelTab === 'food').click();
+  const src = app.nodes['fitness-food-frame'].src;
+  app.tabs.find(tab => tab.dataset.panelTab === 'nutrition').click();
+  await flush();
+  assert.match(textOf(app.nodes['nutrition-results']), /白名單/);
+  allowed = true;
+  app.emit('avatar-access-changed', {demoAllowed: true});
+  await flush();
+  assert.equal(messages[0][0].type, 'demo-access-refresh');
+  assert.equal(messages[0][1], 'http://testserver');
+  assert.equal(app.nodes['fitness-food-frame'].src, src);
+  assert.match(textOf(app.nodes['nutrition-results']), /尚無已確認/);
+  allowed = false;
+  app.emit('avatar-access-changed', {demoAllowed: false});
+  await flush();
+  assert.match(textOf(app.nodes['nutrition-results']), /白名單/);
 });

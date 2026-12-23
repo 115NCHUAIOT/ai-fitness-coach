@@ -34,7 +34,7 @@ function harness(data) {
 }
 
 test('prompts for email and enables avatar for an allowlisted address', async () => {
-  const app = harness({avatarAllowed: true});
+  const app = harness({avatarAllowed: true, demoAllowed: true});
   assert.equal(app.dialog.open, true);
   app.emailInput.value = 'ALLOWED@example.com';
   app.listeners.get('avatar-email-form:submit')({preventDefault() {}});
@@ -43,6 +43,7 @@ test('prompts for email and enables avatar for an allowlisted address', async ()
   assert.match(app.status.textContent, /已啟用/);
   assert.equal(app.emailInput.value, '');
   assert.equal(app.events[0].type, 'avatar-access-changed');
+  assert.equal(app.events[0].detail.demoAllowed, true);
 });
 
 test('non-whitelisted email leaves voice available and avatar locked', async () => {

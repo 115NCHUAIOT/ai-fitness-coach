@@ -15,6 +15,7 @@
     result.textContent = '正在確認白名單…';
     form.querySelectorAll('button').forEach(button => { button.disabled = true; });
     let allowed = false;
+    let demoAllowed = false;
     try {
       const response = await fetch('/auth/avatar-status', {
         method: 'POST',
@@ -24,6 +25,7 @@
       });
       const data = response.ok ? await response.json() : {};
       allowed = data.avatarAllowed === true;
+      demoAllowed = data.demoAllowed === true;
       result.textContent = allowed ? 'email 在白名單內，人像互動已啟用。' : '不在白名單內；可繼續語音回覆，但不啟用人像。';
     } catch {
       result.textContent = '目前無法確認白名單；可繼續語音回覆，人像維持停用。';
@@ -31,12 +33,13 @@
       emailInput.value = '';
       form.querySelectorAll('button').forEach(button => { button.disabled = false; });
       status.textContent = allowed ? '人像即時互動已啟用。' : '白名單未確認；語音回覆仍可使用。';
+      status.textContent += demoAllowed ? ' 飲食／營養 DEMO 已啟用（共用資料）。' : ' 飲食／營養 DEMO 未啟用。';
       document.body.classList.toggle('avatar-locked', !allowed);
       dialog.close();
       window.avatarAccessReady = Promise.resolve(allowed);
       settleInitial?.(allowed);
       settleInitial = null;
-      window.dispatchEvent(new CustomEvent('avatar-access-changed', {detail: {avatarAllowed: allowed}}));
+      window.dispatchEvent(new CustomEvent('avatar-access-changed', {detail: {avatarAllowed: allowed, demoAllowed}}));
     }
   }
 

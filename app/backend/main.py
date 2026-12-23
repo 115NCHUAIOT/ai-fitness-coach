@@ -135,9 +135,11 @@ class AuthGate:
             if websocket:
                 return await send({'type': 'websocket.close', 'code': 1008})
             return await Response(status_code=403, headers={'Cache-Control': 'no-store'})(scope, receive, send)
-        # The public site has no password login. Personal Food/Nutrition routes
-        # still fail closed in their route dependencies because no verified owner
-        # is attached to the request.
+        if not websocket and auth.demo_path_allowed(path):
+            if auth.demo_grant_valid(connection):
+                scope['demo_owner'] = 'demo-owner'
+            elif not scope.get('auth_email'):
+                return await Response(status_code=401, headers={'Cache-Control': 'no-store'})(scope, receive, send)
         scope['avatar_allowed'] = avatar_allowed
         scope['local_auth_validated'] = True
         realtime_reserved = False
@@ -161,19 +163,21 @@ app.add_middleware(AuthGate)
 app.include_router(auth.router)
 
 
-def _session_email(request: Request) -> str:
-    email = request.scope.get('auth_email')
-    if not email:
+def _food_nutrition_owner(request: Request) -> str:
+    owner = request.scope.get('auth_email')
+    if not owner and auth.demo_path_allowed(request.url.path):
+        owner = request.scope.get('demo_owner')
+    if not owner:
         raise HTTPException(401, 'Authentication required')
-    return email
+    return owner
 
 
-def _main_food_user(email: str = Depends(_session_email)) -> UserInfo:
-    return UserInfo(user_id=email, username='local-profile', display_name='本機使用者')
+def _main_food_user(owner: str = Depends(_food_nutrition_owner)) -> UserInfo:
+    return UserInfo(user_id=owner, username='local-profile', display_name='共用 DEMO 資料' if owner == 'demo-owner' else '本機使用者')
 
 
-def _main_nutrition_owner(email: str = Depends(_session_email)) -> str:
-    return email
+def _main_nutrition_owner(owner: str = Depends(_food_nutrition_owner)) -> str:
+    return owner
 
 
 app.dependency_overrides[food_user_dependency] = _main_food_user
@@ -181,8 +185,8 @@ app.dependency_overrides[nutrition_owner_dependency] = _main_nutrition_owner
 
 
 @app.get('/api/v1/me')
-def main_user(email: str = Depends(_session_email)) -> Result[UserInfo]:
-    return Result(data=UserInfo(user_id=email, username='local-profile', display_name='本機使用者'))
+def main_user(owner: str = Depends(_food_nutrition_owner)) -> Result[UserInfo]:
+    return Result(data=UserInfo(user_id=owner, username='local-profile', display_name='共用 DEMO 資料' if owner == 'demo-owner' else '本機使用者'))
 
 
 @app.get('/healthz')

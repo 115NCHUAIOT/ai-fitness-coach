@@ -94,7 +94,7 @@ function setActiveView(intent) {
     panelStatus.textContent = "GPS 距離需由你在地圖內開始；此專案尚無步數感測器資料源。";
   } else if (intent === "food") {
     frameUrl(foodFrame, "/food/food.html");
-    panelStatus.textContent = "食物分析與紀錄使用主應用登入及本機食物 API。";
+    panelStatus.textContent = "DEMO：請先確認白名單；所有獲准訪客共用飲食與營養資料，請勿上傳敏感照片。";
   } else if (intent === "nutrition") {
     panelStatus.textContent = "載入本機營養摘要；菜單預覽需選擇用途與飲食型態。";
     void loadNutritionContext();
@@ -261,6 +261,7 @@ async function requestNutrition(path, options = {}) {
     ...options,
   });
   const body = await response.json().catch(() => null);
+  if (response.status === 401) throw new Error("請先在主頁確認 email 白名單以啟用 DEMO 飲食／營養功能（不是信箱驗證）。");
   if (!response.ok) throw new Error(body?.detail || body?.error?.message || `HTTP ${response.status}`);
   return body;
 }
@@ -374,10 +375,13 @@ document.getElementById("nutrition-form").addEventListener("submit", async (even
   }
 });
 
+let nutritionContextVersion = 0;
 async function loadNutritionContext() {
+  const version = ++nutritionContextVersion;
   const day = nutritionDay.value || localDate();
   try {
     const data = await requestNutrition(`/api/nutrition/context?day=${encodeURIComponent(day)}`);
+    if (version !== nutritionContextVersion) return;
     const container = document.getElementById("nutrition-results");
     container.replaceChildren(resultMeta());
     const summary = document.createElement("p");
@@ -386,7 +390,7 @@ async function loadNutritionContext() {
       : `${day} · ${data.meals} 餐 · 熱量 ${data.kcal ?? "未提供"} kcal · 蛋白質 ${data.protein_g ?? "未提供"} g · 碳水 ${data.carbs_g ?? "未提供"} g · 脂肪 ${data.fat_g ?? "未提供"} g`;
     container.append(summary);
   } catch (error) {
-    showNutritionState(`飲食摘要載入失敗：${error.message}`);
+    if (version === nutritionContextVersion) showNutritionState(`飲食摘要載入失敗：${error.message}`);
   }
 }
 
@@ -443,3 +447,16 @@ function requestLocation() {
 }
 locationRetry.addEventListener("click", requestLocation);
 requestLocation();
+
+function refreshDemoAccess() {
+  nutritionContextVersion++;
+  foodFrame.contentWindow?.postMessage({type: 'demo-access-refresh'}, window.location.origin);
+  document.getElementById('nutrition-results').replaceChildren();
+  if (activeView === 'nutrition') void loadNutritionContext();
+}
+window.addEventListener('avatar-access-changed', refreshDemoAccess);
+window.addEventListener('message', event => {
+  if (event.origin !== window.location.origin || event.source !== foodFrame.contentWindow) return;
+  if (event.data?.type === 'demo-access-revoked') refreshDemoAccess();
+  if (event.data?.type === 'demo-access-request') document.getElementById('avatar-access-change').click();
+});

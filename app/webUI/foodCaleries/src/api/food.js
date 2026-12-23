@@ -1,4 +1,7 @@
 /** REST client for food upload, analysis, correction, and meal confirmation. */
+const SIGN_IN_MESSAGE = window.location.pathname.startsWith("/food/")
+  ? "請先在主頁確認 email 白名單以啟用 DEMO。"
+  : "請先登入後再操作。";
 
 async function parseJsonSafe(res) {
   const text = await res.text();
@@ -19,7 +22,7 @@ async function request(path, options = {}) {
   const body = await parseJsonSafe(res);
   if (!res.ok) {
     const err = body?.error || {};
-    const error = new Error(err.message || body?.detail || `請求失敗 (${res.status})`);
+    const error = new Error(res.status === 401 ? SIGN_IN_MESSAGE : (err.message || body?.detail || `請求失敗 (${res.status})`));
     error.code = err.code || "HTTP_ERROR";
     error.status = res.status;
     error.retryable = Boolean(err.retryable);
@@ -75,7 +78,7 @@ export async function uploadBytesToSignedUrl(uploadInfo, fileBlob, contentType) 
   });
   if (!res.ok) {
     const body = await parseJsonSafe(res);
-    throw new Error(body?.error?.message || `照片直傳失敗 (${res.status})`);
+    throw new Error(res.status === 401 ? SIGN_IN_MESSAGE : (body?.error?.message || `照片直傳失敗 (${res.status})`));
   }
 }
 
