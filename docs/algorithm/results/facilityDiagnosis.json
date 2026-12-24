@@ -1,4 +1,5 @@
 {
  "main": "overpass-api.de：DNS 正常（2 個 IP），兩個 IP 的 TCP 連線都逾時（ConnectTimeout），加不加身分標頭結果相同",
- "backup": "overpass.private.coffee：TCP 可連上；第 1 次 ReadTimeout（10 秒），第 2 次 HTTP 504（伺服器過載）"
+ "backup": "overpass.private.coffee：TCP 可連上；第 1 次 ReadTimeout（10 秒），第 2 次 HTTP 504（伺服器過載）",
+ "mobile": "手機網路（2026-12-24）：主服務第一次試連兩次失敗（HTTP 502、讀取逾時），備用服務也失敗（讀取逾時、HTTP 504）；稍後重試主服務回 HTTP 200。事後補查設施 7 個地標都由主服務查到"
 }

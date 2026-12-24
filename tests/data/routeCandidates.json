@@ -28,7 +28,11 @@
       "sample_spacing_m": 99.8,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 7,
+      "shops": 16,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 5.035,
@@ -40,7 +44,11 @@
       "sample_spacing_m": 100.7,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 13,
+      "shops": 15,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 5.355,
@@ -52,7 +60,11 @@
       "sample_spacing_m": 99.2,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 22,
+      "shops": 31,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 4.381,
@@ -64,7 +76,11 @@
       "sample_spacing_m": 99.6,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 22,
+      "shops": 29,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 5.611,
@@ -76,9 +92,17 @@
       "sample_spacing_m": 100.1,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 15,
+      "shops": 18,
+      "source": "OpenStreetMap / Overpass"
+     }
     }
-   ]
+   ],
+   "facility_recheck": {
+    "checked_on": "2026-12-24",
+    "query_s": 2.45
+   }
   },
   {
    "origin": "臺北國父紀念館",
@@ -105,7 +129,11 @@
       "sample_spacing_m": 100.6,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 13,
+      "shops": 19,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 5.36,
@@ -117,7 +145,11 @@
       "sample_spacing_m": 99.2,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 11,
+      "shops": 36,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 5.388,
@@ -129,7 +161,11 @@
       "sample_spacing_m": 99.7,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 8,
+      "shops": 35,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 5.734,
@@ -141,7 +177,11 @@
       "sample_spacing_m": 100.4,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 14,
+      "shops": 22,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 4.445,
@@ -153,9 +193,17 @@
       "sample_spacing_m": 100.8,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 11,
+      "shops": 19,
+      "source": "OpenStreetMap / Overpass"
+     }
     }
-   ]
+   ],
+   "facility_recheck": {
+    "checked_on": "2026-12-24",
+    "query_s": 2.4
+   }
   },
   {
    "origin": "臺北象山公園",
@@ -260,9 +308,9 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 13,
-      "shops": null,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+      "toilets": 15,
+      "shops": 8,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass；興大周邊圖資（2026-12-18）"
      }
     },
     {
@@ -276,9 +324,9 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 22,
-      "shops": null,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+      "toilets": 23,
+      "shops": 11,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass；興大周邊圖資（2026-12-18）"
      }
     },
     {
@@ -292,9 +340,9 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 48,
-      "shops": null,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+      "toilets": 51,
+      "shops": 26,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass；興大周邊圖資（2026-12-18）"
      }
     },
     {
@@ -308,9 +356,9 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 63,
-      "shops": null,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+      "toilets": 67,
+      "shops": 25,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass；興大周邊圖資（2026-12-18）"
      }
     },
     {
@@ -324,12 +372,16 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 21,
-      "shops": null,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+      "toilets": 23,
+      "shops": 7,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass；興大周邊圖資（2026-12-18）"
      }
     }
-   ]
+   ],
+   "facility_recheck": {
+    "checked_on": "2026-12-24",
+    "query_s": 2.84
+   }
   },
   {
    "origin": "國立中興大學",
@@ -359,7 +411,7 @@
      "facilities": {
       "toilets": 8,
       "shops": 10,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass；興大周邊圖資（2026-12-18）"
      }
     },
     {
@@ -375,7 +427,7 @@
      "facilities": {
       "toilets": 8,
       "shops": 8,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass；興大周邊圖資（2026-12-18）"
      }
     },
     {
@@ -389,9 +441,9 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 4,
+      "toilets": 7,
       "shops": 8,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass；興大周邊圖資（2026-12-18）"
      }
     },
     {
@@ -405,9 +457,9 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 8,
-      "shops": 9,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+      "toilets": 9,
+      "shops": 11,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass；興大周邊圖資（2026-12-18）"
      }
     },
     {
@@ -422,11 +474,15 @@
      },
      "facilities": {
       "toilets": 7,
-      "shops": 9,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+      "shops": 10,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass；興大周邊圖資（2026-12-18）"
      }
     }
-   ]
+   ],
+   "facility_recheck": {
+    "checked_on": "2026-12-24",
+    "query_s": 2.1
+   }
   },
   {
    "origin": "臺中都會公園",
@@ -454,9 +510,9 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 3,
-      "shops": null,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+      "toilets": 5,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass"
      }
     },
     {
@@ -470,9 +526,9 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 6,
-      "shops": null,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+      "toilets": 8,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass"
      }
     },
     {
@@ -486,9 +542,9 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 9,
-      "shops": null,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+      "toilets": 13,
+      "shops": 1,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass"
      }
     },
     {
@@ -502,9 +558,9 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 9,
-      "shops": null,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+      "toilets": 13,
+      "shops": 1,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass"
      }
     },
     {
@@ -518,12 +574,16 @@
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": {
-      "toilets": 6,
-      "shops": null,
-      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+      "toilets": 8,
+      "shops": 1,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；OpenStreetMap / Overpass"
      }
     }
-   ]
+   ],
+   "facility_recheck": {
+    "checked_on": "2026-12-24",
+    "query_s": 0.95
+   }
   },
   {
    "origin": "臺南公園",
@@ -550,7 +610,11 @@
       "sample_spacing_m": 99.7,
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 21,
+      "shops": 8,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 5.215,
@@ -562,7 +626,11 @@
       "sample_spacing_m": 100.3,
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 4,
+      "shops": 13,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 4.724,
@@ -574,7 +642,11 @@
       "sample_spacing_m": 100.4,
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 10,
+      "shops": 15,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 4.71,
@@ -586,7 +658,11 @@
       "sample_spacing_m": 100.2,
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 28,
+      "shops": 11,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 4.456,
@@ -598,9 +674,17 @@
       "sample_spacing_m": 99.1,
       "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 3,
+      "shops": 8,
+      "source": "OpenStreetMap / Overpass"
+     }
     }
-   ]
+   ],
+   "facility_recheck": {
+    "checked_on": "2026-12-24",
+    "query_s": 1.8
+   }
   },
   {
    "origin": "高雄中央公園",
@@ -627,7 +711,11 @@
       "sample_spacing_m": 100.7,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 2,
+      "shops": 12,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 5.097,
@@ -639,7 +727,11 @@
       "sample_spacing_m": 99.8,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 3,
+      "shops": 14,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 4.885,
@@ -651,7 +743,11 @@
       "sample_spacing_m": 99.6,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 2,
+      "shops": 16,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 4.622,
@@ -663,7 +759,11 @@
       "sample_spacing_m": 100.4,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 3,
+      "shops": 19,
+      "source": "OpenStreetMap / Overpass"
+     }
     },
     {
      "distance_km": 4.421,
@@ -675,9 +775,17 @@
       "sample_spacing_m": 100.1,
       "source": "Open-Meteo / Copernicus DEM (90 m)"
      },
-     "facilities": null
+     "facilities": {
+      "toilets": 2,
+      "shops": 11,
+      "source": "OpenStreetMap / Overpass"
+     }
     }
-   ]
+   ],
+   "facility_recheck": {
+    "checked_on": "2026-12-24",
+    "query_s": 1.65
+   }
   }
  ]
 }

@@ -155,8 +155,11 @@ def facility_lookup(real: list[dict]) -> dict:
         return "full" if online else "partial"
 
     levels = [level(s) for s in real]
-    with_data = [s["timing_s"]["total"] for s, v in zip(real, levels) if v == "full"]
-    without_data = [s["timing_s"]["total"] for s, v in zip(real, levels) if v != "full"]
+    # 事後補查設施的組，timing_s 是補查前（沒有線上設施）量到的，一律算在沒有資料。
+    timed_with_data = [v == "full" and "facility_recheck" not in s for s, v in zip(real, levels)]
+    with_data = [s["timing_s"]["total"] for s, ok in zip(real, timed_with_data) if ok]
+    without_data = [s["timing_s"]["total"] for s, ok in zip(real, timed_with_data) if not ok]
+    rechecked = [s["facility_recheck"]["query_s"] for s in real if "facility_recheck" in s]
     return {
         "diagnosis": json.loads((RESULTS / "facilityDiagnosis.json").read_text(encoding="utf-8")),
         "sets_with_full_data": levels.count("full"),
@@ -164,6 +167,8 @@ def facility_lookup(real: list[dict]) -> dict:
         "sets_without_data": levels.count("none"),
         "median_s_with_data": statistics.median(with_data) if with_data else None,
         "median_s_without_data": statistics.median(without_data) if without_data else None,
+        "sets_rechecked": len(rechecked),
+        "median_recheck_query_s": statistics.median(rechecked) if rechecked else None,
     }
 
 
