@@ -140,6 +140,10 @@ def sensitivity_of(sets: list[dict], weights: dict) -> list[dict]:
     return rows
 
 
+def graded_changes(sets: list[dict], weights: dict) -> int:
+    return sum(winner(s, weights, "supply") != winner(s, weights, "balanced") for s in sets)
+
+
 def timing(real: list[dict]) -> dict:
     before = json.loads(TIMING_BEFORE.read_text(encoding="utf-8"))
     after = [{"origin": s["origin"], "candidates_n": len(s["candidates"]), **s["timing_s"]} for s in real]
@@ -209,6 +213,11 @@ def main() -> None:
         "sensitivity_real": sensitivity_of(comparable_real, weights),
         "sensitivity_simulated": sensitivity_of(comparable_simulated, weights),
         "preference_changes_on_real": changes_on_real,
+        # 長跑補給的公廁、商店改成依數量給分後，和「有無」給分相比第一名改變幾組
+        "supply_graded_changes": {
+            "real": graded_changes(comparable_real, weights["supply"]),
+            "simulated": graded_changes(comparable_simulated, weights["supply"]),
+        },
         "timing_s": timing(real),
         "preference_comparison": preference_comparison,
         "example": {

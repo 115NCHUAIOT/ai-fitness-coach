@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T10:07:33+08:00",
+  "generated_at": "2026-12-24T10:13:48+08:00",
   "environment": {
     "os": "Windows-10-10.0.26300-SP0",
     "python": "3.11.4",
@@ -1221,6 +1221,10 @@
   "preference_changes_on_real": {
     "easy": 2,
     "supply": 0
+  },
+  "supply_graded_changes": {
+    "real": 0,
+    "simulated": 4
   },
   "timing_s": {
     "before": [
