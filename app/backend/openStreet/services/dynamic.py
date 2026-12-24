@@ -3,7 +3,7 @@
 import os
 from datetime import UTC, datetime
 from math import cos, isfinite, radians, sin
-from time import monotonic, sleep
+from time import monotonic, perf_counter, sleep
 from typing import Literal
 
 import httpx
@@ -19,7 +19,10 @@ from backend.openStreet.services.routeProfile import enrich_candidates, explain,
 # 候選路線上限、查詢次數與產生候選的總時間。外層 API 逾時 60 秒，需保留時間查海拔與設施。
 MAX_CANDIDATES = 5
 MAX_ROUTE_ATTEMPTS = 10
-CANDIDATE_TIME_BUDGET_S = 25
+CANDIDATE_TIME_BUDGET_S = 12
+# 已有 EARLY_STOP_CANDIDATES 條且超過 EARLY_STOP_AFTER_S 秒就不再找下一條。
+EARLY_STOP_CANDIDATES = 3
+EARLY_STOP_AFTER_S = 8
 Preference = Literal["balanced", "easy", "supply"]
 
 
@@ -169,6 +172,7 @@ def waypoint(req, radius_m, bearing):
 
 
 def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
+    begun = perf_counter()
     target = req.distance_km * 1000 / strategy.laps
     radius = target / (4.7 if strategy.layout == "circuit" else 2.7)
     origin = {"lat": req.lat, "lon": req.lon}
@@ -181,12 +185,14 @@ def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
     with httpx.Client(
         timeout=8, headers={"X-Client-Id": "115NCHUAIOT-ai-fitness-coach"}
     ) as client:
-        deadline = monotonic() + CANDIDATE_TIME_BUDGET_S
+        started = monotonic()
+        deadline = started + CANDIDATE_TIME_BUDGET_S
         for attempt in range(MAX_ROUTE_ATTEMPTS):
             if attempt:
                 sleep(1)
-            remaining = deadline - monotonic()
-            if remaining <= 0:
+            now = monotonic()
+            remaining = deadline - now
+            if remaining <= 0 or (len(candidates) >= EARLY_STOP_CANDIDATES and now - started >= EARLY_STOP_AFTER_S):
                 break
             via = [waypoint(req, radius, bearing)]
             if strategy.layout == "circuit":
@@ -258,8 +264,14 @@ def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
             "附近找不到距離相近且能返回起點的步行路線。請移動出發點或調整距離。",
         )
     preference = getattr(req, "preference", None) or "balanced"
-    candidates = rank_candidates(enrich_candidates(candidates), req.distance_km, preference)
-    return {**candidates[0], "alternatives": candidates[1:], "recommendation": explain(candidates)}
+    timing = {"candidates": round(perf_counter() - begun, 2)}
+    enrich_candidates(candidates, timing)
+    scoring = perf_counter()
+    candidates = rank_candidates(candidates, req.distance_km, preference)
+    recommendation = explain(candidates)
+    timing["score"] = round(perf_counter() - scoring, 4)
+    timing["total"] = round(perf_counter() - begun, 2)
+    return {**candidates[0], "alternatives": candidates[1:], "recommendation": recommendation, "timing_s": timing}
 
 
 def plan_destination_route(req: DestinationRequest):

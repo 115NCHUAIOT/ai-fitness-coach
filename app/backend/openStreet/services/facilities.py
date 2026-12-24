@@ -14,6 +14,8 @@ from backend.openStreet.services.routes import LookupProblem, segment_m
 SNAPSHOT = Path(__file__).resolve().parents[2] / "openStreet/web/src/api/facilities-data.json"
 CORRIDOR_M = 150
 NEARBY_M = 1000
+QUERY_PADDING_M = 450
+MAX_BOX_M = 12000  # 外框超過這個邊長時，結果標示為部分資料
 PROVIDER_ERRORS = (OSError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError, OverflowError)
 
 
@@ -103,7 +105,7 @@ def _campus_snapshot(bounds):
         return [], None
 
 
-def _search(area, around, bounds, distance, radius, *, local_coverage=False):
+def _search(area, around, bounds, distance, radius, *, local_coverage=False, external=True):
     official, government_source = government_toilets(bounds)
     campus, campus_source = _campus_snapshot(bounds)
     elements = list(official)
@@ -112,7 +114,7 @@ def _search(area, around, bounds, distance, radius, *, local_coverage=False):
     general_available = False
     general_complete = False
     # Try the managed Places service whenever configured, including the campus.
-    configured = bool(os.getenv("GEOAPIFY_API_KEY", "").strip())
+    configured = external and bool(os.getenv("GEOAPIFY_API_KEY", "").strip())
     if configured:
         try:
             geo, stale, truncated = geoapify_facilities(area)
@@ -126,7 +128,7 @@ def _search(area, around, bounds, distance, radius, *, local_coverage=False):
         except PROVIDER_ERRORS:
             pass
     # A complete campus snapshot also makes the demo usable without any API key.
-    if not geo_complete and (not local_coverage or not campus_source or configured):
+    if external and not geo_complete and (not local_coverage or not campus_source or configured):
         try:
             fallback, stale, truncated = overpass_facilities(around)
             elements.extend(fallback)
@@ -162,27 +164,46 @@ def nearby_facilities(lat, lon):
     return {"places": places, "source": source, "radius_m": NEARBY_M}
 
 
-def route_facilities(coordinates, samples):
-    if not samples:
-        return None
-    points = []
-    for lon, lat, _ in samples:
-        point = (round(lon, 3), round(lat, 3))
-        if not points or points[-1] != point:
-            points.append(point)
-    if len(points) > 1:
-        area = {"type": "polyline", "geometry": {"type": "LineString", "coordinates": points},
-                "buffer": 450}
-    else:
-        area = {"type": "circle", "lon": points[0][0], "lat": points[0][1], "radius": 450}
-    pairs = ",".join(f"{lat:.3f},{lon:.3f}" for lon, lat in points)
-    local = all(120.666 <= lon <= 120.684 and 24.109 <= lat <= 24.129 for lon, lat in coordinates)
+def route_facilities(routes, external=True):
+    """一次查詢涵蓋所有候選路線的外框，再於本機分配給各路線。
+
+    routes 是各路線的座標清單。回傳等長清單；整批查不到時每條都是 None。
+    只有政府公廁資料時 shops 為 None，表示「沒有資料」而不是「沒有商店」。
+    external=False 只讀本機資料，供外部服務逾時時使用。
+    """
+    everything = [point for coordinates in routes for point in coordinates]
+    if not everything:
+        return [None] * len(routes)
+    west, south, east, north = _bounds(everything, QUERY_PADDING_M)
+    area = {"type": "rect", "lon1": round(west, 4), "lat1": round(south, 4),
+            "lon2": round(east, 4), "lat2": round(north, 4)}
+    around = f"({area['lat1']},{area['lon1']},{area['lat2']},{area['lon2']})"
+    local = all(120.666 <= lon <= 120.684 and 24.109 <= lat <= 24.129 for lon, lat in everything)
+
+    def nearest(point):
+        return min(corridor_distance(point, coordinates) for coordinates in routes)
+
     try:
-        places, source = _search(area, f"(around:450,{pairs})", _bounds(coordinates, CORRIDOR_M),
-                                 lambda point: corridor_distance(point, coordinates), CORRIDOR_M,
-                                 local_coverage=local)
+        places, source = _search(area, around, (west, south, east, north), nearest, CORRIDOR_M,
+                                 local_coverage=local, external=external)
     except LookupProblem:
-        return None
-    return {"toilets": sum(p["kind"] == "wc" for p in places),
-            "shops": sum(p["kind"] == "shop" for p in places),
-            "corridor_m": CORRIDOR_M, "source": source, "places": places[:50]}
+        return [None] * len(routes)
+    width = segment_m((west, south), (east, south))
+    height = segment_m((west, south), (west, north))
+    if max(width, height) > MAX_BOX_M:
+        source += "；查詢範圍較大，可能為部分結果"
+    # 沒有一般圖資（Geoapify／Overpass，或路線全在校園快照內）時，查到 0 家只代表沒有資料。
+    shops_complete = local or "Geoapify /" in source or "Overpass" in source
+    result = []
+    for coordinates in routes:
+        matched = []
+        for place in places:
+            distance = corridor_distance((place["point"][1], place["point"][0]), coordinates)
+            if distance <= CORRIDOR_M:
+                matched.append({**place, "distance": round(distance)})
+        matched.sort(key=lambda place: place["distance"])
+        shops = sum(p["kind"] == "shop" for p in matched)
+        result.append({"toilets": sum(p["kind"] == "wc" for p in matched),
+                       "shops": shops if shops or shops_complete else None,
+                       "corridor_m": CORRIDOR_M, "source": source, "places": matched[:50]})
+    return result

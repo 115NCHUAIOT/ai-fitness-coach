@@ -141,7 +141,7 @@ function selectRoute(route) {
     route.route_review,
     route.recommendation?.replace(/。$/, ""),
     terrain ? "海拔 " + terrain.min_m + "–" + terrain.max_m + " m，預估總爬升 " + terrain.ascent_m + " m，最大取樣坡度 " + (terrain.max_grade_pct ?? "未知") + "%（" + terrain.source + "）" : "地形資料未取得",
-    amenities ? "沿線 150 m 內公廁 " + amenities.toilets + " 處、便利商店 " + amenities.shops + " 處（" + amenities.source + "）" : "沿途設施資料未取得",
+    amenities ? "沿線 150 m 內公廁 " + amenities.toilets + " 處、" + (amenities.shops === null ? "便利商店資料不足" : "便利商店 " + amenities.shops + " 處") + "（" + amenities.source + "）" : "設施資料不足",
   ].filter(Boolean).join("。");
   $("directions").textContent = route.directions + " " + profile;
   $("restrictions").textContent = route.restrictions;
@@ -183,7 +183,7 @@ $("plan-run").onclick = async () => {
   }
   const controller = planRequest = new AbortController();
   $("plan-run").disabled = true;
-  $("plan-status").textContent = "正在查詢出發點天氣與步行路網…";
+  $("plan-status").textContent = "正在比較多條路線，約需 10 到 20 秒…";
   try {
     const p = await planRoute({latitude:lat, longitude:lon, distanceKm:km, departureAt:time.value || null,
       preference:$("plan-preference").value || null},

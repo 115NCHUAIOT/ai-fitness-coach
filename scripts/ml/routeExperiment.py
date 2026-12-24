@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date
 import json
 import random
+import statistics
 import sys
 import time
 
@@ -17,9 +18,12 @@ from common import RESULTS, ROOT, SEED, environment, plotting, save_figure, save
 
 sys.path.insert(0, str(ROOT / "app"))
 from backend.openStreet.services.dynamic import RunRequest, Strategy, plan_pedestrian_route  # noqa: E402
-from backend.openStreet.services.routeProfile import CRITERIA, ROUTE_WEIGHTS, rank_candidates  # noqa: E402
+from backend.openStreet.services.routeProfile import (  # noqa: E402
+    CRITERIA, GRADED_PREFERENCES, ROUTE_WEIGHTS, rank_candidates, score_breakdown, terrain_fill)
 
 CANDIDATES = ROOT / "tests" / "data" / "routeCandidates.json"
+# 第一版程式在本機量到的分段秒數（修改前），只供比較
+TIMING_BEFORE = RESULTS / "routeTimingBefore.json"
 TARGET_KM = 5
 # 公開地標（不是任何人的所在位置）
 LANDMARKS = [
@@ -81,7 +85,8 @@ def collect_real() -> list[dict]:
                 "facilities": facilities and {k: facilities[k] for k in ("toilets", "shops", "source")},
             })
         sets.append({"origin": name, "lat": lat, "lon": lon, "target_km": TARGET_KM, "source": "real",
-                     "elapsed_s": round(time.perf_counter() - start, 1), "candidates": candidates})
+                     "elapsed_s": round(time.perf_counter() - start, 1), "timing_s": result["timing_s"],
+                     "candidates": candidates})
         print(name, len(candidates), "條", sets[-1]["elapsed_s"], "秒")
         time.sleep(2)
     CANDIDATES.parent.mkdir(parents=True, exist_ok=True)
@@ -111,14 +116,36 @@ def simulate() -> list[dict]:
     return sets
 
 
-def winner(entry: dict, weights: dict, name: str) -> int:
+def winner(entry: dict, weights: dict, preference: str) -> int:
     """回傳第一名在原清單中的索引。"""
-    copies = [dict(c, index=i) for i, c in enumerate(entry["candidates"])]
-    ROUTE_WEIGHTS["_experiment"] = weights
-    try:
-        return rank_candidates(copies, entry["target_km"], "_experiment")[0]["index"]
-    finally:
-        del ROUTE_WEIGHTS["_experiment"]
+    fill = terrain_fill(entry["candidates"])
+    totals = [score_breakdown(c, entry["target_km"], weights, fill, preference in GRADED_PREFERENCES)["total"]
+              for c in entry["candidates"]]
+    return totals.index(min(totals))
+
+
+def sensitivity_of(sets: list[dict], weights: dict) -> list[dict]:
+    rows = []
+    for preference, preset in weights.items():
+        reference = [winner(s, preset, preference) for s in sets]
+        for criterion in CRITERIA:
+            for change in CHANGES:
+                varied = dict(preset)
+                varied[criterion] *= 1 + change / 100
+                total = sum(varied.values())
+                varied = {k: v / total for k, v in varied.items()}
+                same = sum(winner(s, varied, preference) == r for s, r in zip(sets, reference))
+                rows.append({"preference": preference, "criterion": criterion, "change_pct": change,
+                             "top1_unchanged_rate": same / len(sets)})
+    return rows
+
+
+def timing(real: list[dict]) -> dict:
+    before = json.loads(TIMING_BEFORE.read_text(encoding="utf-8"))
+    after = [{"origin": s["origin"], "candidates_n": len(s["candidates"]), **s["timing_s"]} for s in real]
+    return {"before": before, "after": after,
+            "median_before": statistics.median(r["total"] for r in before),
+            "median_after": statistics.median(r["total"] for r in after)}
 
 
 def main() -> None:
@@ -126,21 +153,15 @@ def main() -> None:
     sets = real + simulated
     assert len(sets) >= 20
     comparable = [s for s in sets if len(s["candidates"]) > 1]
+    comparable_real = [s for s in real if len(s["candidates"]) > 1]
+    comparable_simulated = [s for s in simulated if len(s["candidates"]) > 1]
     weights = {name: dict(value) for name, value in ROUTE_WEIGHTS.items()}
     base = [winner(s, weights["balanced"], "balanced") for s in comparable]
-
-    sensitivity = []
-    for preference, preset in weights.items():
-        reference = [winner(s, preset, preference) for s in comparable]
-        for criterion in CRITERIA:
-            for change in CHANGES:
-                varied = dict(preset)
-                varied[criterion] *= 1 + change / 100
-                total = sum(varied.values())
-                varied = {k: v / total for k, v in varied.items()}
-                same = sum(winner(s, varied, preference) == r for s, r in zip(comparable, reference))
-                sensitivity.append({"preference": preference, "criterion": criterion, "change_pct": change,
-                                    "top1_unchanged_rate": same / len(comparable)})
+    sensitivity = sensitivity_of(comparable, weights)
+    changes_on_real = {
+        name: sum(winner(s, weights[name], name) != winner(s, weights["balanced"], "balanced") for s in comparable_real)
+        for name in ("easy", "supply")
+    }
 
     chosen = {name: [winner(s, preset, name) for s in comparable] for name, preset in weights.items()}
     ahp_result = ahp()
@@ -157,7 +178,7 @@ def main() -> None:
             "mean_ascent_m_per_km": mean_of(name, lambda c: c["terrain"] and c["terrain"]["ascent_m"] / c["distance_km"]),
             "mean_max_grade_pct": mean_of(name, lambda c: c["terrain"] and c["terrain"]["max_grade_pct"]),
             "with_toilet_rate": mean_of(name, lambda c: c["facilities"] and float(c["facilities"]["toilets"] > 0)),
-            "with_shop_rate": mean_of(name, lambda c: c["facilities"] and float(c["facilities"]["shops"] > 0)),
+            "with_shop_rate": mean_of(name, lambda c: None if not c["facilities"] or c["facilities"]["shops"] is None else float(c["facilities"]["shops"] > 0)),
             "mean_distance_error_pct": mean_of(name, lambda c: abs(c["distance_km"] / TARGET_KM - 1) * 100),
         }
         for name in weights
@@ -185,6 +206,10 @@ def main() -> None:
             "real_elapsed_s": [s.get("elapsed_s") for s in real],
         },
         "sensitivity": sensitivity,
+        "sensitivity_real": sensitivity_of(comparable_real, weights),
+        "sensitivity_simulated": sensitivity_of(comparable_simulated, weights),
+        "preference_changes_on_real": changes_on_real,
+        "timing_s": timing(real),
         "preference_comparison": preference_comparison,
         "example": {
             "origin": example["origin"], "source": example["source"], "target_km": example["target_km"],
@@ -197,6 +222,7 @@ def main() -> None:
     print("CR", ahp_result["cr"], ahp_result["weights"])
     print("balanced min rate", min(r["top1_unchanged_rate"] for r in sensitivity if r["preference"] == "balanced"))
     print(json.dumps(preference_comparison, ensure_ascii=False, indent=1))
+    print("real changes", changes_on_real, "timing", timing(real)["median_after"])
 
 
 def draw(weights, ahp_result, sensitivity, example, ranked) -> None:

@@ -72,23 +72,67 @@ class FacilitySourcesTests(TestCase):
 
     def test_route_search_preserves_exact_corridor_and_closed_geometry(self):
         coordinates = [(121.55, 25.03), (121.56, 25.03), (121.55, 25.03)]
-        samples = [(lon, lat, i) for i, (lon, lat) in enumerate(coordinates)]
         results = [item(25.0301, 121.555, "shop"), item(25.035, 121.555, "wc")]
         with (
             patch("backend.openStreet.services.facilities.government_toilets", return_value=([], None)),
             patch("backend.openStreet.services.facilities.geoapify_facilities", return_value=(results, False, False)) as api,
         ):
-            result = route_facilities(coordinates, samples)
+            result = route_facilities([coordinates])[0]
         self.assertEqual(result["corridor_m"], 150)
         self.assertEqual(result["shops"], 1)
         self.assertEqual(result["toilets"], 0)
-        self.assertEqual(api.call_args.args[0]["geometry"]["coordinates"], coordinates)
+        self.assertEqual(api.call_args.args[0]["type"], "rect")
 
     def test_bundled_government_snapshot_covers_campus(self):
         entries, source = publicToilets.government_toilets((120.67, 24.11, 120.68, 24.13))
         self.assertTrue(entries)
         self.assertIn("建檔", source)
         self.assertTrue(all(e["tags"]["amenity"] == "toilets" for e in entries))
+
+
+    def test_all_candidates_share_one_facility_query(self):
+        routes = [[(121.55, 25.03), (121.56, 25.03)], [(121.55, 25.04), (121.56, 25.04)]]
+        results = [item(25.0301, 121.555, "shop"), item(25.0401, 121.555, "wc")]
+        with (
+            patch("backend.openStreet.services.facilities.government_toilets", return_value=([], None)),
+            patch("backend.openStreet.services.facilities.geoapify_facilities", return_value=(results, False, True)) as api,
+            patch("backend.openStreet.services.facilities.overpass_facilities", side_effect=ValueError),
+        ):
+            first, second = route_facilities(routes)
+        api.assert_called_once()
+        self.assertEqual((first["shops"], first["toilets"]), (1, 0))
+        self.assertEqual((second["shops"], second["toilets"]), (0, 1))
+        self.assertIn("部分結果", first["source"])
+
+    def test_missing_data_is_not_reported_as_none_nearby(self):
+        routes = [[(121.55, 25.03), (121.56, 25.03)]]
+        with (
+            patch("backend.openStreet.services.facilities.government_toilets", return_value=([], None)),
+            patch("backend.openStreet.services.facilities.geoapify_facilities", side_effect=ValueError),
+            patch("backend.openStreet.services.facilities.overpass_facilities", side_effect=ValueError),
+        ):
+            self.assertEqual(route_facilities(routes), [None])
+        with (
+            patch("backend.openStreet.services.facilities.government_toilets",
+                  return_value=([item(25.0301, 121.555, "wc")], "官方")),
+            patch("backend.openStreet.services.facilities.geoapify_facilities", side_effect=ValueError),
+            patch("backend.openStreet.services.facilities.overpass_facilities", side_effect=ValueError),
+        ):
+            only_government = route_facilities(routes)[0]
+        self.assertEqual((only_government["toilets"], only_government["shops"]), (1, None))
+
+
+    def test_local_only_search_never_calls_external_services(self):
+        with (
+            patch("backend.openStreet.services.facilities.government_toilets",
+                  return_value=([item(25.0301, 121.555, "wc")], "官方")),
+            patch("backend.openStreet.services.facilities.geoapify_facilities") as geo,
+            patch("backend.openStreet.services.facilities.overpass_facilities") as overpass,
+        ):
+            result = route_facilities([[(121.55, 25.03), (121.56, 25.03)]], external=False)[0]
+        geo.assert_not_called()
+        overpass.assert_not_called()
+        self.assertEqual((result["toilets"], result["shops"]), (1, None))
 
 
 class GeoapifyAdapterTests(TestCase):

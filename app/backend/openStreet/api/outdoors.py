@@ -126,7 +126,7 @@ class Facility(BaseModel):
 
 class RouteFacilities(BaseModel):
     toilets: int
-    shops: int
+    shops: int | None
     corridor_m: int
     source: str
     places: list[Facility]

@@ -1,0 +1,29 @@
+[
+ {
+  "origin": "臺北大安森林公園",
+  "candidates_n": 5,
+  "candidates": 5.73,
+  "elevation": 4.54,
+  "facilities": 17.69,
+  "score": 0.0,
+  "total": 23.41
+ },
+ {
+  "origin": "臺中公園",
+  "candidates_n": 5,
+  "candidates": 5.64,
+  "elevation": 15.0,
+  "facilities": 28.16,
+  "score": 0.0,
+  "total": 33.81
+ },
+ {
+  "origin": "高雄中央公園",
+  "candidates_n": 5,
+  "candidates": 5.72,
+  "elevation": 14.92,
+  "facilities": 28.06,
+  "score": 0.0,
+  "total": 33.78
+ }
+]

@@ -84,8 +84,8 @@ class DynamicTests(TestCase):
         with (
             patch("backend.openStreet.services.dynamic.httpx.Client") as factory,
             patch("backend.openStreet.services.dynamic.sleep"),
-            patch("backend.openStreet.services.routeProfile.terrain", return_value=None),
-            patch("backend.openStreet.services.routeProfile.facilities", return_value=None),
+            patch("backend.openStreet.services.routeProfile.terrain_batch", side_effect=lambda routes: [None] * len(routes)),
+            patch("backend.openStreet.services.routeProfile.facilities_batch", side_effect=lambda routes: [None] * len(routes)),
         ):
             factory.return_value.__enter__.return_value = client
             result = plan_pedestrian_route(REQUEST, Strategy(layout="circuit", laps=1))
@@ -267,8 +267,8 @@ class DestinationTests(TestCase):
             patch('backend.openStreet.integrations.facilityProviders.httpx.HTTPTransport') as transport,
             patch('backend.openStreet.integrations.facilityProviders.sleep'),
             patch('backend.openStreet.services.dynamic.httpx.Client') as factory,
-            patch('backend.openStreet.services.routeProfile.terrain', return_value=None),
-            patch('backend.openStreet.services.routeProfile.facilities', return_value=facilities) as amenities,
+            patch('backend.openStreet.services.routeProfile.terrain_batch', side_effect=lambda routes: [None] * len(routes)),
+            patch('backend.openStreet.services.routeProfile.facilities_batch', return_value=[facilities]) as amenities,
         ):
             client = factory.return_value.__enter__.return_value
             transport.return_value.__enter__.return_value.handle_request.return_value = geocode
@@ -283,7 +283,7 @@ class DestinationTests(TestCase):
             self.assertEqual(payload['locations'], [{'lat': 25, 'lon': 121}, {'lat': 25.01, 'lon': 121.01}])
             self.assertEqual(payload['costing'], 'pedestrian')
             self.assertEqual(result['facilities'], facilities)
-            amenities.assert_called_once_with(result['geojson'].coordinates)
+            amenities.assert_called_once_with([result['geojson'].coordinates])
             for meters in [21101, float('inf'), 0]:
                 data = routed.json()
                 data['routes'][0]['distance'] = meters

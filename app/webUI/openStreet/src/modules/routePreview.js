@@ -95,7 +95,7 @@ class RoutePreview extends HTMLElement {
     const data = this.plan.facilities;
     this.map.showFacilities(data?.places || [], {alongRoute:true, source:data?.source || ""});
     this.facilities.textContent = data
-      ? `沿途 ${data.corridor_m} 公尺內 · 公廁 ${data.toilets} 處、便利商店 ${data.shops} 處${data.source ? " · " + data.source : ""}`
+      ? `沿途 ${data.corridor_m} 公尺內 · 公廁 ${data.toilets} 處、${data.shops === null ? "便利商店資料不足" : `便利商店 ${data.shops} 處`}${data.source ? " · " + data.source : ""}`
       : "沿途設施資料未取得，可搜尋目前地圖附近。";
   }
 
