@@ -199,7 +199,7 @@ def check_numbers(records: dict):
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
-        for number in re.findall(r"(?<![\d.])\d+\.\d{4}(?![\d.])", text):
+        for number in re.findall(r"(?<![\d.])\d+\.\d{4}(?![\d.])", re.sub(r"https?://[^\s>)}]+", "", text)):  # DOI 網址不是實驗數字
             checked += 1
             if number not in found:
                 problems.append(f"{name}: {number} 不在結果 JSON")

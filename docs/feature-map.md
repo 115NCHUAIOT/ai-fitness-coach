@@ -26,6 +26,16 @@ Graphify 0.9.131 對目前工作樹執行 code-only 抽取，輸出：
 | Coach 工具整合 | `app/backend/coach/` | 將可用的戶外／食物工具提供給 Coach；Graphify 圖譜也找到 `foodTools.py` 與食物分析契約。它和使用者可見的 Agent 工具執行紀錄視窗是不同層次。 |
 | 持久化資料 | `app/data/`、各模組 migrations/seeds | 本機 SQLite 資料與模組 schema／seed 分開保存。此次 code-only 圖譜排除了資料目錄，且 SQL parser 缺少，因此此圖不描述資料表與欄位。 |
 
+### 演算法入口
+
+| 功能 | 入口 | 邊界 |
+| --- | --- | --- |
+| 食物影像分類 | `foodCaleries/integrations/foodClassifier.py`，`FOOD_VISION_PROVIDER=local` | 15 類、一次一種；需本機模型檔 |
+| 營養分群 | `nutrtion/nutritionCore/service.py` 讀 `seeds/foodClusters.json` | 只改菜單順序 |
+| 路線加權評分 | `openStreet/services/routeProfile.py`，請求欄位 `preference` | 語音流程不帶偏好，用 `balanced` |
+
+詳見[演算法報告](algorithm/report.md)。
+
 ```mermaid
 flowchart LR
   U[使用者文字／語音] --> A[CyborAssistant WebUI]

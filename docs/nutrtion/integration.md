@@ -203,6 +203,8 @@ Plan 欄位：
 
 顯示價格時，`price_basis` 不是 `retail` 的話，請標示為估計價格。
 
+**分群欄位**：有 `foodClusters.json` 時，`items[]` 另含 `cluster_id`（整數）與 `cluster_name`（字串）；沒有分群資料的商品不保證有值。上方範例是加入分群前擷取的輸出，未列出這兩個欄位。
+
 ### 錯誤
 - 422 範例（不支援的過敏原）：送出 `{"occasion":"after_run","avoid":["peanuts"]}`
   ```json

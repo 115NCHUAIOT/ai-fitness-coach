@@ -8,6 +8,10 @@ AIoT 課程專題：整合運動資料、戶外路線、食物熱量、營養服
 - [資料視窗](dataWindow/readme.md)
 
 - [系統設計](design.md) — 架構、資料流與設計決策
+- [專題提案](proposal.md)（[PDF](proposal.pdf)、[LaTeX](proposal.tex)）
+- [演算法報告](algorithm/report.md) — 影像分類、營養分群、路線評分
+- [營養模組](nutrtion/readme.md)
+- [Pages 與 Tunnel 部署評估](dp.md)
 - [整合計畫與目前狀態](plan.md)
 - [Agent API](agentIntegration.md)
 - [戶外、天氣與地圖](openStreet/outdoors.md)
@@ -23,8 +27,8 @@ AIoT 課程專題：整合運動資料、戶外路線、食物熱量、營養服
 | --- | --- | --- |
 | 主應用 | Assistant 首頁、教練 API、天氣／戶外工具、地圖、語音與人像 | 本機 FastAPI；語音不需登入，人像以輸入 email 比對白名單 |
 | 運動資料介面 | PC 與手機版資料面板，連結地圖、食物與營養服務 | 已整合至主介面 |
-| 食物熱量 | 食物照片及熱量服務 | 獨立服務與 SQLite 資料庫 |
-| 營養 | 菜單／營養 API 與 MCP | 獨立服務與 SQLite 資料庫 |
+| 食物熱量 | 食物照片辨識（示範、本機分類或 Gemini）及熱量紀錄 | 主應用與獨立服務皆可用；SQLite |
+| 營養 | 菜單／營養 API 與 MCP，含營養分群加分 | 主應用與獨立服務皆可用；SQLite |
 | CyborAssistant | 數位人像與聊天 WebUI | UI 已掛載；S2S 語音及動態口型需另外設定、安裝與驗收 |
 | CyborAgent | 對話助理來源快照 | 保留於整合目錄；家教 runtime 尚未接入健身教練流程 |
 
@@ -36,7 +40,7 @@ Windows 可在專案根目錄執行 `scripts/windows/` 中的啟動檔；每個�
 
 | 服務 | 啟動檔 | 本機入口 | 資料 |
 | --- | --- | --- | --- |
-| 主應用 | `scripts/windows/startLocal.cmd` | `http://127.0.0.1:8001/`；地圖 `/map.html`；API 文件 `/docs` | 主應用不使用業務 SQLite |
+| 主應用 | `scripts/windows/startLocal.cmd` | `http://127.0.0.1:8001/`；地圖 `/map.html` | 掛載食物與營養路由，使用同一組 SQLite |
 | 食物熱量 | `scripts/windows/startFoodLocal.cmd` | `http://127.0.0.1:8002/food.html`；API 文件 `/docs` | `app/data/food_calories.db` |
 | 營養 | `scripts/windows/startNutritionLocal.cmd` | `http://127.0.0.1:8000/docs` | `app/data/nutrition.db` |
 | 戶外工具（選用） | 手動啟動，見下方 | `http://127.0.0.1:8003/docs` | 不需資料庫 |
@@ -66,7 +70,6 @@ cd app
 ```bash
 git clone https://github.com/115NCHUAIOT/ai-fitness-coach.git
 cd ai-fitness-coach
-git checkout dev
 node --version  # 確認為 20 以上
 python install.py --check
 python install.py
@@ -100,6 +103,8 @@ PYTHONPATH=../.. ../../.venv/bin/python -m unittest discover -s tests -p 'testNu
 ```
 
 WebUI 測試位於 `app/webUI/icon/`，使用 `npm test`。Realtime/WebRTC 測試另需 S2S 測試後端 Python 環境；以 `S2S_PYTHON` 指定其直譯器，並依 WebUI／S2S 說明準備相依套件。瀏覽器 smoke tests 位於 `tests/assistantBrowserSmoke.py` 與 `tests/browserSmoke.py`，需另外安裝 Playwright 與瀏覽器。
+
+2026-12-24 在 Windows 11 的結果：核心 104 項中 103 項通過（`test_shell_exports_quote_values` 依賴 bash 行為，修改前在 Windows 就失敗）；營養 6 項全通過；WebUI 185 項中 182 項通過（3 項需要 S2S 測試環境，本機未測試）。演算法一鍵驗收：`scripts/ml/verifyAll.py`。
 
 ## 專案結構
 

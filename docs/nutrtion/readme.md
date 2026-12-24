@@ -19,7 +19,7 @@
 | 每日已確認攝取量的彙總（`nutrition_intake`） | 天氣、定位與路線（怡禎） |
 | MCP 工具 `get_nutrition_context`、`recommend_meal_plan` | 主站登入與正式多使用者帳號 |
 
-**資料庫與階段：** 目前先以本機 SQLite 開發及測試，`NUTRITION_DB` 預設為 `sqlite`，可用 `NUTRITION_SQLITE_PATH` 指定路徑（預設 `app/data/nutrition.db`）。完成本機測試並通過本機驗收後，才開始遷移／部署至 Cloudflare D1；不使用 PostgreSQL。此獨立 nutrition 應用已有 D1 REST API 支援，與主專案未來規劃、尚未實作的 D1 Gateway 不同，本機測試不使用 Gateway。food、nutrition 與 weather 目前仍是獨立應用；food 使用 `config/.env.food.example` 的 `FOOD_DATABASE_PATH` 和 `DATA_DIR`，weather 不需要資料庫。
+**資料庫與階段：** 目前先以本機 SQLite 開發及測試，`NUTRITION_DB` 預設為 `sqlite`，可用 `NUTRITION_SQLITE_PATH` 指定路徑（預設 `app/data/nutrition.db`）。完成本機測試並通過本機驗收後，才開始遷移／部署至 Cloudflare D1；不使用 PostgreSQL。此獨立 nutrition 應用已有 D1 REST API 支援，與主專案未來規劃、尚未實作的 D1 Gateway 不同，本機測試不使用 Gateway。food、nutrition 與 weather 可各自獨立啟動，主應用也掛載這三者的路由；food 使用 `config/.env.food.example` 的 `FOOD_DATABASE_PATH` 和 `DATA_DIR`，weather 不需要資料庫。
 
 ## 2. 架構
 
@@ -102,6 +102,8 @@ Paste this local token into Authorize: <這次啟動產生的 64 字元 token>
 例如跑後 10 km、65 kg：碳水 65 g、蛋白質 19.5 g。回傳的 `targets.assumed_weight`／`assumed_distance` 為 `true` 時，代表使用了預設的 60 kg／10 km。
 
 組合規則：每餐 1–3 件商品、同一家店；每種角色最多一件（蛋白質可兩件），且至少要有一件 `carb`、`main` 或 `fruit`。依「碳水差距＋蛋白質不足（過量只算一半）＋跑前脂肪超標」排序，取前 5 組。
+
+**營養分群加分**：若有 `seeds/foodClusters.json`，組合含有該時段偏好群的商品（跑前：高碳水低脂；跑後：高蛋白、濃縮高蛋白）時，排序分數減 0.1。只影響順序，過敏原等限制照舊；缺檔時行為與原本相同。分群方法見[演算法報告](../algorithm/report.md)。
 
 **這些數值是一般運動營養的經驗值，用於課堂專案展示，不是醫療或個人化營養建議。**
 

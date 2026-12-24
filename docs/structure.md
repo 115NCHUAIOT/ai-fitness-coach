@@ -14,7 +14,11 @@
 | `app/webUI/openStreet/` | 地圖、天氣與路線介面 |
 | `app/webUI/foodCaleries/` | 食物辨識與飲食紀錄介面 |
 | `app/webUI/dataWindow/` | 資料視窗前端程式、樣式及測試 |
-| `app/data/` | 本機持久化 SQLite 資料庫；搬移模組不搬動或重建此目錄 |
+| `app/data/` | 本機持久化 SQLite 資料庫；搬移模組不搬動或重建此目錄。`app/data/ml/` 放資料集與特徵（不進 Git） |
+| `scripts/ml/` | 分群、特徵擷取、分類訓練與評估、路線實驗、文件表格與驗收 |
+| `scripts/docs/` | 由 `proposal.md` 產生圖、LaTeX 與 PDF |
+| `docs/algorithm/` | 演算法報告、結果 JSON 與圖 |
+| `app/backend/foodCaleries/ml/` | 分類類別與模型資訊；模型檔需自行重建，不進 Git |
 
 主站組裝、登入、跨模組教練、地圖、食物、營養及 CyborAssistant 執行中後端都位於 `app/backend/`。`app/backend/openStreet/web/src/api/facilities-data.json` 是戶外服務資料，不是瀏覽器介面；實際地圖及食物前端分別位於 `app/webUI/openStreet/` 與 `app/webUI/foodCaleries/`。`app/backend/icon/webServer/` 提供 WebUI FastAPI 伺服器，靜態檔由 `app/webUI/icon/` 提供。`app/data/` 的 SQLite 檔維持原位；`app/icon/.runtime/` 保存本機模型／執行資產；`app/icon/aiTutor/` 是未接線的 CyborAgent 上游參考快照，不是執行中後端。
 

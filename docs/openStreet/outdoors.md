@@ -14,6 +14,10 @@
 {"lat":24.1211,"lon":120.6743,"distance_km":3}
 ```
 
+選填欄位 `preference`：`balanced`（預設）、`easy`（新手，重視爬升與坡度）、`supply`（長跑補給，重視公廁與商店）。地圖頁有對應選單。
+
+服務最多產生 5 條候選（最多嘗試 10 次，總時限 25 秒），依距離誤差、每公里爬升、最大坡度、公廁、便利商店加權評分，分數越低越好。缺海拔時以同批中位數代替，全部缺少則用中間值並註明。回應中每條路線的 `score` 含各準則分數，`recommendation` 是一兩句理由。候選增加也會增加對公共服務的查詢量。權重與敏感度分析見[演算法報告](../algorithm/report.md)。
+
 流程為前端位置與距離 → Agent 模組 → 天氣 API → 模型選擇路型與圈數 → 路由 API → Agent 回傳 GeoJSON → 前端地圖。
 
 | 模組 | 程式位置與職責 |
@@ -228,7 +232,7 @@ GET /api/v1/routes 固定清單端點已移除。GET /api/v1/routes/{route_id} �
 app/.venv/bin/python -I -m unittest discover -s tests -t . -p "test*.py" -v
 ```
 
-上述測試離線執行，使用固定的氣象署、Open-Meteo 及路由範例回應。瀏覽器測試另需安裝 Chrome 與 Playwright，會啟動暫時的本機服務，使用測試圖磚及氣象路由回應驗證地圖操作與模組重用，並以模擬座標測試位置。
+路線評分測試在 `tests/testRouteScoring.py`。2026-12-24 核心測試共 104 項，103 項通過（另 1 項是 Windows 上原有的 bash 相關失敗）。上述測試離線執行，使用固定的氣象署、Open-Meteo 及路由範例回應。瀏覽器測試另需安裝 Chrome 與 Playwright，會啟動暫時的本機服務，使用測試圖磚及氣象路由回應驗證地圖操作與模組重用，並以模擬座標測試位置。
 
 ```sh
 app/.venv/bin/python -m pip install playwright

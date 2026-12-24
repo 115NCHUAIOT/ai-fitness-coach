@@ -1,144 +1,336 @@
 # AI Fitness Coach：以對話為入口的智慧慢跑教練系統
 
-> 現階段先在本機以 SQLite 開發並完成測試及驗收，之後才開始遷移／部署 Cloudflare D1；不使用 PostgreSQL。food、nutrition、weather 目前仍是獨立應用。food 以 `config/.env.food.example` 的 `FOOD_DATABASE_PATH` 與 `DATA_DIR` 設定本機資料；nutrition 預設 `NUTRITION_DB=sqlite`，路徑由 `NUTRITION_SQLITE_PATH` 設定；weather 不需要資料庫。整合版 D1 Gateway 尚屬未來設計，本機測試不使用；nutrition 獨立版已有 D1 REST 支援。下文整合與部署為提案目標。
+> 本文的實驗數字都來自本專案程式的實際執行結果。「設計中」表示尚未實作。現行部署為單一 Cloudflare Tunnel 連到本機 FastAPI，資料存於本機 SQLite。
 
 ## Abstract
 
-**A. Attention Getter 動機及引題**  
-隨著全民運動意識提升與 AIoT、大型語言模型技術快速發展，個人化運動指導需求日增。使用者期望能像與真人教練對話般，快速取得結合天氣、路線、個人狀態與飲食的慢跑建議，而非填寫多頁表單。
+**A. Attention Getter 動機及引題**
 
-**B. But (However) 挑戰**  
-現有健身應用多以記錄為主，缺乏即時對話互動、環境感知整合與具臨場感的數位人像。同時面臨語音延遲、多模組整合複雜、免費雲端資源限制，以及健康相關資料的用量與隱私控制等挑戰。
+想慢跑的人每次出門前要查天氣、找路線、記飲食、想該吃什麼。若能在同一個對話式介面完成，使用門檻會低得多。
 
-**C. Cure 解藥**  
-我們提出 AI Fitness Coach——以對話為唯一入口的慢跑教練網站。整合語音 Agent、數位人像口型、天氣路線、食物視覺辨識與營養建議，讓使用者進入首頁即可自然互動並獲得可執行計畫。
+**B. But (However) 挑戰**
 
-**D. Development 方法設計**  
-本方法基於 CyborAgent（語音對話與工具迴圈）與 CyborAssistant（數位人像與口型）整併至單一主倉，採用 Vanilla JS + FastAPI 架構；本機服務透過 Cloudflare Tunnel 以有限 HTTPS／WSS 對外，本機驗收後目標將結構化資料遷至 Cloudflare D1（SQLite 相容），並以單一 FitnessCoachAgent 搭配嚴格 ScopeGuard 與用量預算控制成本。
+整合之後仍有三個決定不容易：照片裡是什麼食物、跑步前後該吃哪一類食物、幾條路線中哪一條比較適合。只靠固定規則或人工輸入，難以說明理由，也難以量測好壞。
 
-**E. Experiments**  
-為評估所提方案，我們進行端到端流程驗證，包含對話建議、天氣與路線查詢、手動運動紀錄、食物熱量辨識、MCP 營養菜單，以及數位人像口型同步展示。
+**C. Cure 解藥**
 
-**F. Findings**  
-預期系統可透過受限的 HTTPS／WSS 入口完成主要使用者流程，並透過工具迴圈與 ScopeGuard 有效控制模型用量；D1 保存結構化資料，本機 GPU 服務留在主機內，形成可公開存取但受認證控制的 AIoT 展示架構。
+AI Fitness Coach 在對話式慢跑教練網站中加入三個可量測的演算法：影像分類（MobileNetV3 特徵＋SVM／KNN）、營養分群（K-means）與路線加權評分（AHP 與敏感度分析）。
 
----
+**D. Development 方法設計**
+
+前端使用 HTML、CSS 與 Vanilla JavaScript，後端使用 FastAPI。分類器用預訓練網路取特徵後訓練 SVM 與 KNN；分群使用食藥署食品營養成分資料；路線評分把距離誤差、爬升、坡度、公廁與商店換算成 0 到 1 的分數再加權。
+
+**E. Experiments**
+
+分類以 Food-101 的 15 類評估（訓練 9000、驗證 150×15、測試 3750 張）；分群使用 1974 種食物；路線使用 8 組真實服務查詢與 20 組模擬資料。
+
+**F. Findings**
+
+SVM 測試 Macro-F1 為 0.8867，高於 KNN 的 0.8574。「不認得食物」的正確拒絕率只有 0.4840。K-means 選 K=5，輪廓係數 0.5765。AHP 草案一致性比率 0.0119。分群偏好改變了推薦順序，但與營養目標的差距有好有壞。
 
 ## I. Introduction
 
-**G. General 現況**  
-隨著穿戴裝置與 AI 教練普及，數位健身市場快速成長，相關技術在運動記錄與簡單建議上已有顯著進展。
+**G. General 現況**
 
-**H. However 挑戰**  
-然而仍存在若干挑戰：多數系統需使用者先填寫表單，缺乏自然對話入口；環境資訊（天氣、路線）、飲食與即時語音人像難以整合；且在免費雲端資源下難以同時滿足延遲、成本與可部署性。
+健身應用與 AI 對話助理已能做運動記錄與簡單建議[2]，大型語言模型也能依工具取得的資料回答問題[1][3]。
 
-**I. In literature**  
-文獻中有關此問題的解決方法可大致分為傳統表單式健身 App、純語音助理、姿勢偵測系統，以及近年的 LLM Agent 與即時語音口型方案，從舊式記錄工具到較複雜的多模態系統。
+**H. However 挑戰**
 
-**J. Judgement**  
-評論各方法優缺點：表單式易於實作但互動生硬；語音助理自然但缺乏視覺臨場感與環境工具；完整數位人系統成本高且整合困難。本方案以單一 Agent + 工具迴圈、本機 GPU 與有限公開 Tunnel 取得平衡。
+一般作法仍需使用者分別操作多個功能；天氣、路線、飲食與語音人像整合困難；由語言模型直接給建議時，依據不易檢查。
 
-**K. Keypoint**  
-本文主要目標與貢獻為：(1) 建立以對話為入口的慢跑教練系統；(2) 整合天氣、路線、飲食與數位人像；(3) 以 Cloudflare Tunnel 提供有限公開連線；(4) 實作 ScopeGuard 與用量預算機制。
+**I. In literature**
 
-**L. List the organization**  
-本文結構如下：第 II 節相關研究、第 III 節提出方法、第 IV 節模擬與驗證、第 V 節結論。
+相關方法大致分為：表單式健身記錄、以語言模型與工具呼叫為核心的教練[1][2][3]、食物影像辨識[4][5][6][7]、營養資料分群[8][9]，以及多準則路線決策[10]。
 
----
+**J. Judgement**
+
+表單式記錄可靠但互動少；語言模型教練互動自然，但需要工具與資料約束；影像辨識方便，但類別有限且需讓使用者確認；分群與加權評分容易解釋，但結果受特徵與權重選擇影響。
+
+**K. Keypoint**
+
+本專案的目標與貢獻：(1) 對話式慢跑教練網站，整合天氣、路線與飲食；(2) 本機食物影像分類，含「不認得」判斷；(3) 以營養分群輔助菜單推薦；(4) 可解釋的路線加權評分；(5) 可重現的實驗與自動驗收程式。
+
+**L. List the organization**
+
+第 II 節相關研究，第 III 節方法，第 IV 節實驗，第 V 節結論，最後是參考文獻。
 
 ## II. Related Work
 
-**M. Methods**  
-文獻中有關此問題的解決方法，大分類從舊到新、簡單到複雜：傳統健身記錄 App → 語音助理型 → 姿勢／感測分析 → LLM Agent + 工具呼叫 → 即時語音與唇型同步數位人。
+**M. Methods**
 
-**N. New proposed**  
-近年新趨勢包含 LLM 工具迴圈（function calling）、MCP 協議、低延遲 STT/TTS，以及可嵌入的數位人像口型技術。本方案的 novelty 在於將上述能力整合成「對話入口 + 嚴格範圍控制 + 免費雲端可部署」的完整慢跑教練流程。
+| 文獻 | 內容 | 與本專案的關係 |
+| --- | --- | --- |
+| Yao 等，ReAct[1] | 讓語言模型交錯產生推理與行動，透過外部工具降低幻覺 | 教練以工具取得天氣與路線資料 |
+| Jörke 等，GPTCoach[2] | 以語言模型做身體活動教練，做法包含動機式晤談；實驗室研究 16 人 | 同類應用；本專案未做使用者研究 |
+| Hou 等，MCP 研究[3] | 分析 Model Context Protocol 的架構、生命週期與安全威脅 | 營養模組提供 MCP 工具 |
+| Howard 等，MobileNetV3[4] | 為低資源裝置設計的影像網路 | 作為固定的特徵擷取器 |
+| Bossard 等，Food-101[5] | 食物影像資料集 | 分類的訓練與測試資料 |
+| Cortes 與 Vapnik[6]；Cover 與 Hart[7] | 支援向量機；最近鄰分類 | 本專案比較的兩個分類器 |
+| Lloyd[8]；Rousseeuw[9] | K-means 的量化演算法；輪廓係數 | 營養分群與選 K |
+| Saaty[10] | 層級結構中以兩兩比較決定優先權 | 路線權重草案與一致性檢查 |
 
-**O. Organize**  
-基於 Judgement 評述，依優缺點歸納比較（可進一步製成表格）：互動自然度、環境感知能力、飲食整合、部署成本、數位人像臨場感、用量可控性。
+**N. New proposed**
 
----
+本專案不提出新的演算法，而是把上述成熟方法接進同一個慢跑教練流程：分類結果用來查營養表、分群結果調整菜單順序、評分結果附上理由，並讓使用者能修正。
+
+**O. Organize**
+
+| 方法 | 優點 | 限制 | 本專案的取捨 |
+| --- | --- | --- | --- |
+| 表單式記錄 | 簡單可靠 | 輸入多 | 保留修正與確認步驟 |
+| 語言模型＋工具 | 互動自然 | 需約束資料來源 | 數值由程式計算與查詢 |
+| 預訓練特徵＋傳統分類器 | 一般硬體可訓練 | 類別固定 | 15 類，加上拒絕判斷 |
+| K-means | 快速、可解釋 | 受特徵與 K 影響 | 只調整順序，不取代限制條件 |
+| 加權評分 | 可說明理由 | 權重主觀 | 做敏感度分析 |
 
 ## III. Proposed Scheme (From PA to PM)
 
-**PA. Aim = Statement 目標**  
-開發可公開連線的 AI 慢跑教練網站，使用者能以文字或語音詢問「今天怎麼跑」，系統結合實際工具資料提出可採用計畫，並支援飲食分析與紀錄查詢。
+**PA. Aim = Statement 目標**
 
-**PB. Based on 背景／基礎**  
-基於 CyborAgent 的聊天／語音／Agent 能力與 CyborAssistant 的人像／口型佇列，整併至主倉 `ai-fitness-coach`，並擴充慢跑業務邏輯（計畫、紀錄、飲食）。
+讓使用者在同一個網站查天氣與路線、記錄飲食、取得菜單建議，且每個建議都能追溯到資料與計算。
 
-**PC. Cure / Cause 解法與原因**  
-採用單一 FitnessCoachAgent + 非 LLM 意圖篩選（ScopeGuard）+ 有型別工具迴圈，原因是避免多 Agent 框架複雜度與成本失控；後端先驗證再呼叫模型，無關請求不啟動 LLM／TTS／口型。
+**PB. Based on 背景／基礎**
 
-**PD. Design 架構**  
-- 前端：HTML / CSS / Vanilla JavaScript ES modules  
-- 後端：Python FastAPI（本機主機常駐，Cloudflare Tunnel 對外）
-- 資料：本機開發與測試使用 SQLite；本機驗收後目標使用 Cloudflare D1（不使用 PostgreSQL）
-- 即時：WebSocket 傳送對話與語音事件  
-- 模型：LLM / STT / TTS / Vision 各設 provider adapter  
-- 口型：獨立服務，與主站分離 GPU 依賴  
+沿用 CyborAgent（語音對話）與 CyborAssistant（數位人像）的程式並併入單一儲存庫。語音與人像需另備模型，本次未在本機測試。
 
-**PE. Paper element 重要元素**  
-關鍵元素包含：教練對話與 Agent、天氣定位路線、食物熱量辨識、營養菜單 MCP、AI 人像與語音、運動紀錄與個人設定。
+**PC. Cure / Cause 解法與原因**
 
-**PF. Formulation / Foundation**  
-包含距離／配速計算規則、營養換算與 snapshot 保存、用量預算原子更新、冪等鍵與狀態機設計，確保資料一致性與可重現性。
+數值類的判斷交給可量測的程式，而非語言模型：原因是需要能重現、能比較、能說明。
 
-**PG. Graph 架構圖說明**  
-系統由主前端、主後端、Coach Agent、工具層（天氣、路線、飲食、MCP）與獨立口型服務組成，對話與語音事件經 WebSocket 統一處理。
+**PD. Design 架構**
 
-**PH. How**  
-使用者輸入 → ScopeGuard 判斷範圍 → 產生 TaskSpec → Agent 呼叫允許工具 → 後端驗證結果與 schema → 產生文字／卡片／TTS → 口型同步播放。
+- 前端：HTML、CSS、Vanilla JavaScript ES modules
+- 後端：Python FastAPI，本機主機執行，經 Cloudflare Tunnel 對外
+- 資料：本機 SQLite
+- 模型：MobileNetV3 特徵＋SVM、K-means；語言與語音模型為選用服務
 
-**PI. Implementation / Interaction among elements**  
-REST 負責業務資料保存（計畫、運動、飲食），WebSocket 負責即時對話與語音事件。所有模型呼叫共用預算，工具結果帶 source 與有效時間。
+**PE. Paper element 重要元素**
 
-**PJ. Jump to an example**  
-範例：「今天想跑 30 分鐘」→ 取得天氣與路線 → 產生計畫草案 → 使用者確認「採用並開始慢跑」→ 建立 active run → 完成後手動輸入距離並保存。
+戶外模組（天氣、路線、設施、評分）、食物模組（照片分析、熱量紀錄）、營養模組（菜單推薦、MCP）、對話與人像介面。
 
-**PK. Key points contribution**  
-主要貢獻為對話入口整合、嚴格範圍與用量控制、Cloudflare D1／本機 GPU 搭配有限公開 Tunnel，以及模組化整併策略。
+**PF. Formulation / Foundation**
 
-**PL. Later how to do simulation**  
-第一階段以手動距離與展示帳號驗證完整流程；第二階段再擴充持續 GPS 與感測。
+- 分類：Macro-F1 為各類 F1 的平均，F1 = 2PR/(P+R)。SVM 使用 RBF 核 K(u,v) = exp(−γ‖u−v‖²)；KNN 的 cosine 距離為 1 − (u·v)/(‖u‖‖v‖)。
+- 分群：特徵先標準化 z = (x−μ)/σ；K-means 使 Σ_k Σ_{x∈C_k} ‖x−μ_k‖² 最小；輪廓係數 s = (b−a)/max(a,b)。
+- 路線：總分 S = Σ w_i x_i，Σ w_i = 1；一致性比率 CR = CI/RI，CI = (λmax−n)/(n−1)。
 
-**PM. Math proof**  
-（如適用）配速 = 有效運動秒數 ÷ 公里數；營養依標準基準量換算並保存 snapshot，避免資料庫更新影響歷史紀錄。
+**PG. Graph 架構圖說明**
 
----
+![系統架構](algorithm/figures/architecture.png)
+
+① 網頁介面收集輸入與顯示結果；② 主應用組裝各模組並做存取控制；③ 戶外模組查天氣、路線、設施並評分；④ 食物模組分析照片與保存紀錄；⑤ 營養模組推薦菜單；⑥ 語音與人像服務（本機未測試）；⑦ 影像分類模型；⑧ 營養分群結果。
+
+**PH. How**
+
+![演算法流程](algorithm/figures/flowchart.png)
+
+演算法 1：食物影像分類
+
+```text
+01: 對每張圖片 x：f(x) ← MobileNetV3(前處理(x))
+02: 從官方訓練集每類分出 150 張當驗證集（random_state=42）
+03: for KNN 參數 (K, 距離) in {1,3,5,7,11,15} × {euclidean, cosine}
+04:     在訓練集建立模型，記錄驗證集 Macro-F1
+05: for SVM 參數 in linear × C{0.1,1,10}，以及 RBF × C × gamma{scale, 0.001}
+06:     在訓練集建立模型，記錄驗證集 Macro-F1
+07: 各取驗證 Macro-F1 最高的參數
+08: 用訓練＋驗證集重新訓練，在測試集評估一次
+09: 上線模型 ← 驗證 Macro-F1 較高者
+10: 以驗證集 AUROC 選「不認得」分數
+11: 門檻 ← 已知類別驗證分數的第 10 百分位
+```
+
+演算法 2：營養分群
+
+```text
+01: X ← 每 100 g 的 (蛋白質, 脂肪, 碳水)，標準化
+02: for K = 2..10
+03:     K-means(K, n_init=10, random_state=42)，記錄 inertia 與輪廓係數
+04: 依手肘圖與輪廓係數選 K
+05: 看各群中心與代表食物後命名
+06: 商品營養值換算成每 100 g，預測所屬群
+07: 推薦時：含該時段偏好群的組合，排序分數減 0.1
+```
+
+演算法 3：路線加權評分
+
+```text
+01: C ← 最多 5 條候選路線（總時限 25 秒）
+02: 缺海拔者以同批中位數代替；全部缺則用 0.5
+03: for c in C
+04:     x_距離 ← min(1, 距離誤差% / 25)
+05:     x_爬升 ← min(1, 每公里爬升公尺 / 100)
+06:     x_坡度 ← min(1, 最大坡度% / (12/0.7))
+07:     x_公廁、x_商店 ← 沿線有則 0，否則 1
+08:     S(c) ← Σ 權重_i × x_i
+09: 依 S 由小到大排序，說明第一、二名的差異
+```
+
+**PI. Implementation / Interaction among elements**
+
+拍照：上傳 → 分類 → 查營養表 → 使用者修正 → 保存。菜單：依過敏原、飲食類型、預算篩選 → 計算目標差距 → 偏好群加分。路線：產生候選 → 查海拔與設施 → 評分 → 回傳分數與理由。路線 API 的 `preference` 欄位可選 `balanced`、`easy`、`supply`。
+
+**PJ. Jump to an example**
+
+使用者指定出發點與 5 公里，系統產生候選路線並排序：
+
+![範例路線](algorithm/figures/routeExample.png)
+
+**PK. Key points contribution**
+
+三個演算法接入實際功能、結果可重現、限制如實列出。
+
+**PL. Later how to do simulation**
+
+以固定亂數種子重跑 `scripts/ml/` 的程式，再用 `verifyAll.py` 檢查文件數字與結果檔一致。
+
+**PM. Math proof**
+
+在海拔資料齊全時，`balanced` 的新分數 = (原公式分數 + 6)/63。由於加常數與除以正數不改變大小順序，排序與原公式相同；測試另以 2000 組隨機候選確認。
 
 ## IV. Simulation
 
-**Q. Quality and Quantity**  
-指標包含：一般頁面查詢 P95 < 2 秒、文字至首段有效回覆 P95 < 8 秒、語音至可聽回覆 P95 < 12 秒、停止播放 < 300 ms。功能 smoke test 至少 10 回合。
+**Q. Quality and Quantity**
 
-**R. Related method to compare**  
-與純表單式健身 App、無口型語音助理、以及本地部署方案比較互動體驗、部署便利性與成本。
+指標：Accuracy、Macro-F1、單張推論時間、AUROC、正確拒絕率、誤拒率、inertia、輪廓係數、一致性比率、第一名不變比率。
 
-**S. Simulation Setup**  
-預建展示帳號與資料隔離；展示區域路線人工核對；M0 驗證模型供應者免費額度、中文 STT/TTS 與端到端延遲。
+**R. Related method to compare**
 
-**T. Tuning what parameters**  
-調整工具迭代上限、單回合 token 預算、音訊長度限制、口型逾時門檻與每日模型配額。
+SVM 對 KNN 對隨機猜；五種拒絕分數；K=2 到 10；三種路線偏好。
 
-**U. Useful results**  
-展示完整腳本：登入 → 查詢計畫與天氣路線 → 人像解說與插話 → 採用並開始慢跑 → 飲食上傳與修正 → 紀錄查回。
+**S. Simulation Setup**
 
-**V. Verify the effectiveness**  
-透過單元／整合測試、模組契約測試、範圍與成本測試（含拒絕無關請求）、真機瀏覽器測試與外部服務 smoke test 驗證有效性。
+Windows 11、GTX 1650、Python 3.11。Food-101 取 15 類，沿用官方切分；另取 10 類做拒絕實驗。營養資料 1974 種食物（食藥署資料[11]）。路線 8 組真實查詢、20 組模擬。`random_state=42`。測試集只用於最後評估。
 
----
+**T. Tuning what parameters**
+
+KNN 的 K 與距離；SVM 的核、C、gamma；Logistic Regression 的 C；拒絕門檻；K-means 的 K；路線權重。全部只依訓練集與驗證集決定。
+
+**U. Useful results**
+
+分類模型比較：
+
+<!-- results:models -->
+| 模型 | 最佳參數 | 驗證 Macro-F1 | 測試 Accuracy | 測試 Macro-F1 | 分類毫秒／張 | 模型 MB |
+|---|---|---|---|---|---|---|
+| SVM | kernel=rbf，C=10，gamma=0.001 | 0.8429 | 0.8861 | 0.8867 | 6.1761 | 31.8447 |
+| KNN | k=11，metric=cosine | 0.8145 | 0.8560 | 0.8574 | 36.6087 | 37.9507 |
+| 隨機猜 | — | — | 0.0667 | — | — | — |
+<!-- /results -->
+
+![混淆矩陣](algorithm/figures/confusionMatrix.png)
+
+最常搞混的類別：
+
+<!-- results:confusions -->
+| 實際 | 被判成 | 張數 |
+|---|---|---|
+| 牛排 | 烤鮭魚 | 24 |
+| 烤鮭魚 | 牛排 | 15 |
+| 總匯三明治 | 薯條 | 11 |
+<!-- /results -->
+
+不認得食物的判斷：
+
+<!-- results:rejection -->
+| 選用分數 | 門檻 | 測試 AUROC | 正確拒絕率 | 誤拒率 |
+|---|---|---|---|---|
+| logreg_probability | 0.4877 | 0.8731 | 0.4840 | 0.0776 |
+<!-- /results -->
+
+營養分群：
+
+<!-- results:clusters -->
+| 群 | 名稱 | 數量 | 熱量 kcal | 蛋白質 g | 脂肪 g | 碳水 g | 代表食物 |
+|---|---|---|---|---|---|---|---|
+| 0 | 低熱量高水分（蔬果為主） | 914 | 54.6565 | 2.2329 | 0.9412 | 10.0244 | 蘿蔔乾、長辣椒(紅皮)、豆花(花生) |
+| 1 | 高蛋白（魚肉為主） | 550 | 144.5200 | 18.1860 | 6.7015 | 2.4498 | 刺鯧(含皮)(2025年取樣)、鱅、杜氏刺尾鯛 |
+| 2 | 高碳水低脂（穀物為主） | 315 | 349.2571 | 8.5924 | 5.7705 | 66.2543 | 包餡甜麻糬(紅豆)、黑秈糯糙米、雙胞胎麵包 |
+| 3 | 高脂（堅果與加工食品為主） | 137 | 475.5693 | 18.0781 | 38.6022 | 16.2051 | 雞肉香腸(小)、亞麻仁籽、鯖魚(炒) |
+| 4 | 濃縮高蛋白（乾製品為主） | 58 | 349.7931 | 39.5810 | 9.5879 | 29.1328 | 牡蠣干、片狀肉乾(牛肉,辣味)、條狀肉乾(豬肉) |
+<!-- /results -->
+
+![分群 PCA](algorithm/figures/clusterPca.png)
+
+菜單加入分群前後：
+
+<!-- results:menu -->
+| 時段 | 公里 | 前 5 含偏好群（前→後） | 碳水差距 g（前→後） | 蛋白質差距 g（前→後） | 脂肪 g（跑前為超量；前→後） |
+|---|---|---|---|---|---|
+| 跑前 | 3 | 3→4 | 1.5420→1.3320 | 1.2600→1.4600 | 超量 0.0000→0.0000；總量 6.6960→6.9640 |
+| 跑前 | 10 | 3→5 | 3.1020→3.1740 | 0.3220→0.4980 | 超量 0.0000→0.0000；總量 4.9040→4.4100 |
+| 跑前 | 21 | 1→3 | 1.2020→2.4220 | 0.3040→0.2320 | 超量 0.0000→0.0000；總量 4.6560→3.4880 |
+| 跑後 | 3 | 5→5 | 0.3840→0.3840 | 0.4740→0.4740 | 總量 13.2900→13.2900 |
+| 跑後 | 10 | 2→5 | 0.7160→1.1960 | 0.4560→0.3260 | 總量 17.3380→12.2740 |
+| 跑後 | 21 | 4→5 | 0.5140→0.8140 | 0.0920→0.1140 | 總量 19.6820→16.0520 |
+<!-- /results -->
+
+路線權重：
+
+<!-- results:weights -->
+| 準則 | 均衡 | 新手 | 長跑補給 | AHP 草案 |
+|---|---|---|---|---|
+| 距離誤差 | 0.3968 | 0.3000 | 0.3200 | 0.3989 |
+| 平均爬升 | 0.3175 | 0.3800 | 0.2400 | 0.2772 |
+| 最大坡度 | 0.1905 | 0.2400 | 0.1400 | 0.1857 |
+| 公廁 | 0.0476 | 0.0400 | 0.1500 | 0.0691 |
+| 便利商店 | 0.0476 | 0.0400 | 0.1500 | 0.0691 |
+<!-- /results -->
+
+權重敏感度：
+
+<!-- results:sensitivity -->
+| 均衡權重中調整的準則 | -50% | -20% | +20% | +50% |
+|---|---|---|---|---|
+| 距離誤差 | 0.5714 | 0.8929 | 1.0000 | 0.9643 |
+| 平均爬升 | 0.8929 | 1.0000 | 1.0000 | 0.9643 |
+| 最大坡度 | 1.0000 | 1.0000 | 1.0000 | 0.8571 |
+| 公廁 | 1.0000 | 1.0000 | 0.9643 | 0.8929 |
+| 便利商店 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+<!-- /results -->
+
+三種偏好比較：
+
+<!-- results:preferences -->
+| 偏好 | 與均衡同一第一名 | 每公里爬升 m | 最大坡度 % | 有公廁比率 | 有商店比率 | 距離誤差 % |
+|---|---|---|---|---|---|---|
+| 均衡 | 1.0000 | 17.0905 | 8.9321 | 0.5652 | 0.8696 | 2.7100 |
+| 新手 | 0.8214 | 15.6319 | 8.2821 | 0.6087 | 0.8696 | 3.7729 |
+| 長跑補給 | 0.7143 | 17.4317 | 8.0222 | 0.9130 | 0.9130 | 4.5743 |
+<!-- /results -->
+
+**V. Verify the effectiveness**
+
+端到端驗收：15 類各一張經上傳到讀取結果，猜對 14 張；3 張不認得的照片有 1 張標為低信心。核心測試 104 項中 103 項通過（另 1 項在修改前就因 Windows 上的 bash 行為失敗）；營養測試 6 項全通過；網頁測試 185 項中 182 項通過（3 項需語音後端環境，未測試）。未做使用者研究。
 
 ## V. Conclusion
 
-**W. What proposed**  
-回顧研究意義與動機：提出以對話為入口、整合環境感知與數位人像的 AI 慢跑教練系統，解決現有應用互動不足的問題。
+**W. What proposed**
 
-**X. eXcel**  
-強調方法與解決方案優勢：單一 Agent + ScopeGuard 降低複雜度與成本，Cloudflare D1／本機 GPU 搭配有限公開 Tunnel 提供受控展示方式，模組化整併便於維護。
+一個對話式慢跑教練網站，並以影像分類、營養分群與路線評分支援飲食與路線決定。
 
-**Y. Yields**  
-實驗與結果簡述：第一階段可完成端到端主要流程並公開展示，用量控制機制有效避免超額。
+**X. eXcel**
 
-**Z. Zen**  
-未來工作：第二階段擴充手機瀏覽器持續 GPS 追蹤、計步與姿態感測；優化口型雲端成本；探索長期個人化記憶。
+方法簡單、可解釋、一般 GPU 即可訓練；分類與分群在沒有付費 API 的情況下可執行。
+
+**Y. Yields**
+
+SVM 測試 Accuracy 0.8861、Macro-F1 0.8867，分類 6.1761 ms（另取特徵 17.2149 ms）。分群輪廓係數 0.5765。路線 `balanced` 權重單一調整 ±50% 時，第一名不變比率最低 0.5714。限制：只認得 15 類；超過一半的未知食物未被擋下；熟飯麵被分到低熱量群；分群未使菜單整體變好；AHP 矩陣尚未經組員確認。
+
+**Z. Zen**
+
+未來工作（設計中）：六項跑步預測（消耗熱量、完成時間、路線難度、補水量、最佳出發時段、熱量收支）、跑步紀錄與歷史統計、增加台灣常見食物與多食物辨識、比較 Logistic Regression 分類器（驗證 Macro-F1 0.8690）、雲端資料庫。
+
+## References
+
+1. S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan, Y. Cao. ReAct: Synergizing Reasoning and Acting in Language Models. 2022. <https://arxiv.org/abs/2210.03629>
+2. M. Jörke, S. Sapkota, L. Warkenthien, N. Vainio, P. Schmiedmayer, E. Brunskill, J. A. Landay. GPTCoach: Towards LLM-Based Physical Activity Coaching. 2024. <https://arxiv.org/abs/2405.06061>
+3. X. Hou, Y. Zhao, S. Wang, H. Wang. Model Context Protocol (MCP): Landscape, Security Threats, and Future Research Directions. 2025. <https://arxiv.org/abs/2503.23278>
+4. A. Howard 等. Searching for MobileNetV3. ICCV, 2019. <https://arxiv.org/abs/1905.02244>
+5. L. Bossard, M. Guillaumin, L. Van Gool. Food-101 – Mining Discriminative Components with Random Forests. 2014. <https://doi.org/10.1007/978-3-319-10599-4_29>
+6. C. Cortes, V. Vapnik. Support-vector networks. Machine Learning, 1995. <https://doi.org/10.1007/BF00994018>
+7. T. Cover, P. Hart. Nearest neighbor pattern classification. IEEE Trans. Information Theory, 1967. <https://doi.org/10.1109/TIT.1967.1053964>
+8. S. Lloyd. Least squares quantization in PCM. IEEE Trans. Information Theory, 1982. <https://doi.org/10.1109/TIT.1982.1056489>
+9. P. Rousseeuw. Silhouettes: A graphical aid to the interpretation and validation of cluster analysis. J. Computational and Applied Mathematics, 1987. <https://doi.org/10.1016/0377-0427(87)90125-7>
+10. T. L. Saaty. A scaling method for priorities in hierarchical structures. J. Mathematical Psychology, 1977. <https://doi.org/10.1016/0022-2496(77)90033-5>
+11. 衛生福利部食品藥物管理署. 食品營養成分資料集. <https://data.gov.tw/dataset/8543>

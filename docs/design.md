@@ -1,33 +1,313 @@
 # AI Fitness Coach — 慢跑教練系統設計
 
-> **目前部署方向（2026-12-21）：** 以單一 `cyb.hackmad.net` Cloudflare Tunnel 直連本機 FastAPI；不使用 Pages、Cloudflare Access email PIN 或 D1。本文其餘舊 Access／Pages／D1 架構為歷史規劃，不是本次執行目標；現行流程以 `docs/plan.md` §5 為準。
+> **現行部署：** 單一 `cyb.hackmad.net` Cloudflare Tunnel 直連部署主機的 FastAPI。推送程式到 GitHub 不會自動更新網站。
+>
+> **閱讀方式：** 第 1–12 章描述目前程式與實測結果。第 13 章與附錄是尚未實作或未驗收的設計，不代表已完成。標示：**已完成**（程式存在且有本機測試或實驗）、**本機未測試**、**設計中**。
 
-> **現況與順序：** 目前 food、nutrition、weather 仍是獨立應用。food 本機 SQLite 由 `config/.env.food.example` 的 `FOOD_DATABASE_PATH` 與 `DATA_DIR` 設定；nutrition 預設 `NUTRITION_DB=sqlite`，路徑由 `NUTRITION_SQLITE_PATH` 設定；weather 不需要資料庫。先完成本機 SQLite 開發、測試並通過本機驗收，之後才開始 Cloudflare D1 遷移／部署；不使用 PostgreSQL。以下整合架構、Gateway、目錄及部署步驟均為未來目標，不代表已實作。nutrition 獨立版現有 D1 REST 支援，不是此未來 Gateway；本機測試不使用 Gateway。
+## 1. Problem（問題）
 
-## 1. 專案概述
+想慢跑的人每次出門前要分別查天氣、找路線、記飲食、想該吃什麼。本系統把這些集中在一個對話式網站。其中三個決定原本只靠固定規則或人工輸入，本專案以可說明、可量測的方法處理：
 
-AI Fitness Coach 是以對話為入口的慢跑教練網站，整合個人偏好、天氣、路線、運動紀錄與飲食資料，提供可採用的慢跑計畫及營養建議。使用者進入首頁即可與教練互動，不必先填寫多頁表單。
+1. 拍下的照片是什麼食物？
+2. 跑步前後適合吃哪一類食物？
+3. 幾條可跑的路線中，哪一條比較適合我？
 
-### 1.1 設計基準
+## 2. Requirements（需求）
 
-- 前端使用 HTML、CSS 與 Vanilla JavaScript ES modules，靜態資產目標部署於 Cloudflare Pages；Python／FastAPI API 與 WSS 留在本機 GPU 主機，透過 Cloudflare Tunnel 的獨立 API hostname 對外。本機媒體與 GPU 服務不公開；驗收後的權威資料庫目標為 Cloudflare D1（SQLite 相容）。
-- 將 CyborAgent 的聊天／語音／Agent 與 CyborAssistant 的人像／口型所需程式併入主倉，改為主專案內部模組；整合版只使用一套回答與語音管線。
-- 第一階段完成計步與使用者動作感測以外的功能；第二階段再加入手機瀏覽器持續 GPS 與感測擴充。
-- 正式展示由 Cloudflare Pages 提供靜態前端、由本機主機提供 API 與 GPU 推理；主機需保持開機及網路連線。Cloudflare Tunnel 不會代替主機或 GPU 運算。部署與有限開放要求見第 4.4 節。
-
-### 1.2 來源專案與整合責任
-
-| 專案 | 沿用內容 | 本專案需新增或調整 |
+| 編號 | 需求 | 狀態 |
 | --- | --- | --- |
-| AI Fitness Coach | README 的模組分工與技術方向 | 主網站、登入、業務 API、資料保存、工具契約與整合驗收 |
-| CyborAgent | 聊天輸入、Markdown 消毒、VAD、STT、LLM、TTS、插話 | 慢跑教練角色、工具迴圈、可嵌入元件與統一事件 adapter |
-| CyborAssistant | AvatarView、待機／口型佇列、取消與音訊備援 | 可嵌入人像元件、無框素材、背景合成與口型核心依賴 |
+| R1 | 依地點查天氣、規劃步行路線、列出沿線公廁與商店 | 已完成 |
+| R2 | 依偏好對多條路線評分並說明理由 | 已完成 |
+| R3 | 上傳照片得到食物與熱量估計，可修正後保存 | 已完成（本機分類限 15 類；Gemini 本機未測試） |
+| R4 | 依時段、距離、過敏原與預算推薦超商菜單 | 已完成 |
+| R5 | 以文字、語音與數位人對話 | 本機未測試 |
+| R6 | 辨識不到時不亂猜，讓使用者確認 | 部分達成（見第 11 章） |
+| R7 | 跑步紀錄與歷史統計 | 設計中 |
+| R8 | 個人資料 API 沒有有效身分時拒絕 | 已完成 |
 
-整合後以 ai-fitness-coach 為唯一產品原始碼與發布倉庫，後續修改直接在主倉維護。CyborAgent 與 CyborAssistant 作為來源參考，不再要求同步取得或部署兩個原專案。此決策取代 README 原有的三倉分開維護規則；開始搬移時同步更新 README 的倉庫與協作說明。
+非功能需求：服務只綁 loopback，由 Tunnel 對外；金鑰、資料庫、照片、資料集不進 Git；外部服務失敗時如實顯示，不補造資料。
 
-## 2. 交付範圍與邊界
+## 3. Architecture（系統架構）
 
-### 2.1 第一階段交付目標
+```mermaid
+flowchart LR
+  U[使用者瀏覽器] --> W["① 網頁介面"]
+  W --> A["② 主應用 FastAPI :8001"]
+  A --> R["③ 戶外模組"]
+  A --> F["④ 食物模組"]
+  A --> N["⑤ 營養模組"]
+  A -.-> V["⑥ 語音與人像服務"]
+  F --> M["⑦ 影像分類模型"]
+  N --> K["⑧ 營養分群"]
+  F --> D[(SQLite)]
+  N --> D
+  R --> E[Open-Meteo、CWA、Valhalla、Overpass]
+```
+
+- **① 網頁介面**（`app/webUI/`）：原生 HTML／JavaScript。首頁人像與對話、資料視窗、地圖頁、飲食頁。
+- **② 主應用**（`app/backend/main.py`）：組裝各模組的 API，檢查 Origin、流量限制、人像權限與個人資料身分。
+- **③ 戶外模組**（`app/backend/openStreet/`）：天氣、路線規劃、設施查詢、路線加權評分。
+- **④ 食物模組**（`app/backend/foodCaleries/`）：照片上傳、非同步分析、熱量換算、飲食紀錄。
+- **⑤ 營養模組**（`app/backend/nutrtion/`）：超商商品、菜單推薦、REST 與 MCP。
+- **⑥ 語音與人像服務**（`app/backend/icon/`）：獨立的 GPU 服務，需另行準備模型。本機未測試。
+- **⑦ 影像分類模型**（`foodClassifier.py`）：MobileNetV3-Large 取特徵，SVM 分類。
+- **⑧ 營養分群**（`seeds/foodClusters.json`）：離線以 K-means 分群，菜單服務只讀結果檔。
+
+食物與營養模組也能各自獨立啟動（8002、8000）；戶外工具可另以 8003 啟動。啟動方式見第 10 章。
+
+## 4. Components（元件與資料流）
+
+| 流程 | 步驟 |
+| --- | --- |
+| 拍照記錄飲食 | ① 上傳 → ④ 建立分析工作、移除 EXIF → ⑦ 分類 → 查營養參考表 → 使用者修正份量 → 保存 |
+| 菜單推薦 | ① 送出時段與距離 → ⑤ 依過敏原、飲食類型、預算篩選 → 計算營養目標差距 → ⑧ 偏好群加分 → 回傳前幾組 |
+| 路線規劃 | ① 起點與距離 → ③ 產生最多 5 條候選 → 查海拔與設施 → 加權評分 → 推薦並說明 |
+
+存取控制（現行做法）：沒有登入頁。輸入的 email 只比對人像白名單，通過後給短效的人像權限 cookie，這不是身分驗證。食物與營養的個人資料 API 在沒有有效身分時回 401；展示模式使用共用的展示資料。
+
+## 5. Data（資料）
+
+| 資料 | 內容與用途 | 位置 | 授權 |
+| --- | --- | --- | --- |
+| Food-101（15 類） | 訓練 9000、驗證 2250、測試 3750 張 | `app/data/ml/`（不進 Git） | 圖片版權屬原拍攝者，僅供學術用途 |
+| 食藥署食品營養成分資料集 | 2213 種食物，清理後 1974 種用於分群 | 下載到 `app/data/ml/` | 政府資料開放授權條款第 1 版 |
+| 食物營養參考表 | 熱量換算；部分類別沒有熱量值（`NULL`） | `foodCaleries/seeds/food_reference.sql` | 來源同上 |
+| 超商商品 | 33 項，多為未查核的估計值 | `nutrtion/seeds/products.csv` | 見[營養模組說明](nutrtion/readme.md) |
+| 路線候選 | 8 組真實服務查詢、20 組程式模擬 | `tests/data/routeCandidates.json` | © OpenStreetMap contributors |
+| 使用者資料 | 飲食紀錄、菜單 | 本機 SQLite（`app/data/`，不進 Git） | — |
+
+營養資料前處理：長表依「整合編號」轉成一種食物一列；排除油脂類 43 筆、調味料及香辛料類 151 筆、糖類 12 筆；蛋白質或脂肪缺值的 33 筆刪除，不補 0。
+
+## 6. AI/Analytics（AI 與資料分析）
+
+| 項目 | 類型 | 是否由我們訓練 |
+| --- | --- | --- |
+| MobileNetV3-Large 特徵 | 預訓練深度網路（ImageNet） | 否，只取 960 維特徵 |
+| SVM、KNN | 監督式分類 | 是 |
+| Logistic Regression | 判斷「不認得」的分數 | 是 |
+| K-means | 非監督式分群 | 是 |
+| 路線加權評分 | 多準則決策（不是機器學習） | 不適用；權重由設計決定 |
+| LLM、STT、TTS、Gemini | 外部或本機模型服務 | 否 |
+
+## 7. Domain Knowledge（領域知識）
+
+- **運動前後飲食**：系統的目標值假設跑前以碳水為主、少脂肪，跑後補蛋白質。計算方式在營養模組；這是一般性建議，不是醫療或營養處方。
+- **三大營養素**：熱量大致可由蛋白質、脂肪、碳水推得，所以分群特徵不含熱量，避免重複計算。
+- **跑步路線**：距離與目標的誤差、爬升與坡度影響負荷；公廁與便利商店影響能否中途補給。
+- **AHP（層級分析法）**：由兩兩比較矩陣推權重，並以一致性比率 CR 檢查矛盾；CR 小於 0.1 通常視為可接受。本專案的矩陣是草案，需組員確認。
+
+## 8. Algorithm（演算法設計）
+
+### 8.1 食物影像分類
+
+方法：影像 x 經 MobileNetV3-Large（移除分類層）得到 960 維向量 f(x)。SVM 使用 RBF 核 K(u,v)=exp(−γ‖u−v‖²)，多類以一對一組合。KNN 取距離最近的 K 張訓練圖投票，cosine 距離為 1 − (u·v)/(‖u‖‖v‖)。評估以 Macro-F1（各類 F1 的平均，F1=2PR/(P+R)）。
+
+```text
+01: 對每張圖片 x：f(x) ← MobileNetV3(前處理(x))
+02: 從官方訓練集每類分出 150 張當驗證集（random_state=42）
+03: for KNN 參數 (K, 距離) in {1,3,5,7,11,15} × {euclidean, cosine}
+04:     在訓練集建立模型，記錄驗證集 Macro-F1
+05: for SVM 參數 in linear × C{0.1,1,10}，以及 RBF × C{0.1,1,10} × gamma{scale, 0.001}
+06:     在訓練集建立模型，記錄驗證集 Macro-F1
+07: 各取驗證 Macro-F1 最高的參數
+08: 用訓練＋驗證集重新訓練，在測試集評估一次
+09: 上線模型 ← 驗證 Macro-F1 較高者
+10: 判斷「不認得」：用訓練集建立多種分數，以驗證集 AUROC 選分數
+11:     門檻 ← 已知類別驗證分數的第 10 百分位
+```
+
+### 8.2 K-means 營養分群
+
+方法：特徵為每 100 g 的蛋白質、脂肪、碳水，先標準化 z=(x−μ)/σ。K-means 使群內平方和 Σ_k Σ_{x∈C_k} ‖x−μ_k‖² 最小。輪廓係數 s=(b−a)/max(a,b)，a 是與同群點的平均距離，b 是與最近他群的平均距離。
+
+```text
+01: X ← 每 100 g 的 (蛋白質, 脂肪, 碳水)，用 StandardScaler 標準化
+02: for K = 2..10
+03:     K-means(K, n_init=10, random_state=42)，記錄 inertia 與輪廓係數
+04: 依手肘圖與輪廓係數選 K
+05: 看各群中心與代表食物後命名
+06: 商品營養值 ÷ 份量 × 100，用同一個 scaler 與模型預測所屬群
+07: 推薦時：組合含有該時段偏好群的商品，排序分數減 0.1
+```
+
+過敏原、飲食類型、預算等限制在分群之前就先篩掉，分群只改變順序。
+
+### 8.3 路線加權評分
+
+方法：每個準則換算成 0–1 的缺點值 x_i（越小越好），總分 S=Σ w_i x_i，Σ w_i=1。AHP 權重取比較矩陣的主特徵向量，CI=(λmax−n)/(n−1)，CR=CI/RI。敏感度分析把單一權重乘上 (1±比例) 後重新正規化，統計第一名不變的比率。
+
+```text
+01: C ← 最多 5 條候選路線（相鄰查詢間隔 ≥ 1 秒，總時限 25 秒）
+02: 缺海拔的候選：爬升、坡度換算值 ← 同批有資料者的中位數；全部缺則用 0.5
+03: for c in C
+04:     x_距離 ← min(1, 距離誤差% / 25)
+05:     x_爬升 ← min(1, 每公里爬升公尺 / 100)
+06:     x_坡度 ← min(1, 最大坡度% / (12/0.7))
+07:     x_公廁、x_商店 ← 沿線有則 0，沒有或未知則 1
+08:     S(c) ← Σ 權重_i × x_i
+09: 依 S 由小到大排序，說明第一名和第二名的主要差異
+```
+
+## 9. Implementation（實作對照表）
+
+| 功能 | 檔案 | 主要函式／端點 |
+| --- | --- | --- |
+| 主應用組裝與存取控制 | `app/backend/main.py` | `AuthGate`、`_food_nutrition_owner` |
+| 天氣 | `openStreet/api/outdoors.py`、`services/dynamic.py` | `/api/v1/weather`、`current_weather`、`forecast_weather` |
+| 路線規劃 | `openStreet/services/dynamic.py` | `plan_pedestrian_route`、`plan_destination_route` |
+| 海拔與設施 | `openStreet/services/routeProfile.py` | `terrain`、`facilities`、`enrich_candidates` |
+| 路線評分與說明 | 同上 | `score_breakdown`、`rank_candidates`、`explain` |
+| 教練路線策略 | `coach/planner.py` | `choose_strategy`、`plan_run` |
+| 照片辨識 | `foodCaleries/integrations/foodVision.py` | `active_vision_provider`、`_run_local_vision` |
+| 本機分類與拒絕 | `foodCaleries/integrations/foodClassifier.py` | `classify`、`extract_one`、`rejection_score` |
+| 分析工作 | `foodCaleries/workers/foodJobs.py`、`api/food.py` | `/api/v1/food/analyses` |
+| 菜單推薦 | `nutrtion/nutritionCore/service.py` | `eligible_products`、`recommend`、`cluster_bonus` |
+| 分群訓練 | `scripts/ml/clusterFoods.py` | `main`、`name_clusters` |
+| 特徵與分類訓練 | `scripts/ml/extractFeatures.py`、`trainClassifier.py`、`evaluateClassifier.py` | `main`、`search` |
+| 路線實驗 | `scripts/ml/routeExperiment.py` | `ahp`、`collect_real`、`simulate` |
+| 驗收 | `scripts/ml/verifyAll.py`、`tests/testRouteScoring.py`、`tests/testFoodAlgorithms.py` | |
+
+上表省略開頭的 `app/backend/`（`scripts/`、`tests/` 除外）。
+
+## 10. How to Run（執行方式）
+
+安裝與啟動指令見[根目錄 README](../README.md#安裝)，重現實驗見[演算法報告第 8 節](algorithm/report.md#8-重現步驟)。主要設定：
+
+| 設定 | 用途 |
+| --- | --- |
+| `FOOD_VISION_PROVIDER` | `mock`（預設）、`local`（本機分類）、`gemini` |
+| `GEMINI_API_KEY` | 只在使用 Gemini 時需要 |
+| `VALHALLA_BASE_URL`、`CWA_API_KEY`、`GEOAPIFY_API_KEY` | 戶外服務，後兩者選填 |
+| `FOOD_DATABASE_PATH`、`NUTRITION_SQLITE_PATH` | SQLite 路徑 |
+| `config/whiteList.txt` | 人像白名單，不進 Git |
+
+範本在 `config/.env.example`、`config/.env.food.example`、`config/config.yaml.example`。
+
+## 11. Results（實驗結果）
+
+資料與指標：分類使用 Food-101 的 15 類，指標為 Accuracy 與 Macro-F1；拒絕使用另外 10 類（5 類選門檻、5 類測試），指標為 AUROC、正確拒絕率、誤拒率；分群使用 inertia 與輪廓係數；路線使用 AHP 一致性比率與第一名不變比率。完整說明見[演算法報告](algorithm/report.md)。
+
+### 11.1 分類
+
+<!-- results:models -->
+| 模型 | 最佳參數 | 驗證 Macro-F1 | 測試 Accuracy | 測試 Macro-F1 | 分類毫秒／張 | 模型 MB |
+|---|---|---|---|---|---|---|
+| SVM | kernel=rbf，C=10，gamma=0.001 | 0.8429 | 0.8861 | 0.8867 | 6.1761 | 31.8447 |
+| KNN | k=11，metric=cosine | 0.8145 | 0.8560 | 0.8574 | 36.6087 | 37.9507 |
+| 隨機猜 | — | — | 0.0667 | — | — | — |
+<!-- /results -->
+
+![混淆矩陣](algorithm/figures/confusionMatrix.png)
+
+最常搞混：
+
+<!-- results:confusions -->
+| 實際 | 被判成 | 張數 |
+|---|---|---|
+| 牛排 | 烤鮭魚 | 24 |
+| 烤鮭魚 | 牛排 | 15 |
+| 總匯三明治 | 薯條 | 11 |
+<!-- /results -->
+
+### 11.2 不認得的食物
+
+<!-- results:rejection -->
+| 選用分數 | 門檻 | 測試 AUROC | 正確拒絕率 | 誤拒率 |
+|---|---|---|---|---|
+| logreg_probability | 0.4877 | 0.8731 | 0.4840 | 0.0776 |
+<!-- /results -->
+
+超過一半的未知食物不會被擋下，所以結果一律需要使用者確認。
+
+### 11.3 分群
+
+<!-- results:clusters -->
+| 群 | 名稱 | 數量 | 熱量 kcal | 蛋白質 g | 脂肪 g | 碳水 g | 代表食物 |
+|---|---|---|---|---|---|---|---|
+| 0 | 低熱量高水分（蔬果為主） | 914 | 54.6565 | 2.2329 | 0.9412 | 10.0244 | 蘿蔔乾、長辣椒(紅皮)、豆花(花生) |
+| 1 | 高蛋白（魚肉為主） | 550 | 144.5200 | 18.1860 | 6.7015 | 2.4498 | 刺鯧(含皮)(2025年取樣)、鱅、杜氏刺尾鯛 |
+| 2 | 高碳水低脂（穀物為主） | 315 | 349.2571 | 8.5924 | 5.7705 | 66.2543 | 包餡甜麻糬(紅豆)、黑秈糯糙米、雙胞胎麵包 |
+| 3 | 高脂（堅果與加工食品為主） | 137 | 475.5693 | 18.0781 | 38.6022 | 16.2051 | 雞肉香腸(小)、亞麻仁籽、鯖魚(炒) |
+| 4 | 濃縮高蛋白（乾製品為主） | 58 | 349.7931 | 39.5810 | 9.5879 | 29.1328 | 牡蠣干、片狀肉乾(牛肉,辣味)、條狀肉乾(豬肉) |
+<!-- /results -->
+
+![PCA](algorithm/figures/clusterPca.png)
+
+菜單加入分群前後：
+
+<!-- results:menu -->
+| 時段 | 公里 | 前 5 含偏好群（前→後） | 碳水差距 g（前→後） | 蛋白質差距 g（前→後） | 脂肪 g（跑前為超量；前→後） |
+|---|---|---|---|---|---|
+| 跑前 | 3 | 3→4 | 1.5420→1.3320 | 1.2600→1.4600 | 超量 0.0000→0.0000；總量 6.6960→6.9640 |
+| 跑前 | 10 | 3→5 | 3.1020→3.1740 | 0.3220→0.4980 | 超量 0.0000→0.0000；總量 4.9040→4.4100 |
+| 跑前 | 21 | 1→3 | 1.2020→2.4220 | 0.3040→0.2320 | 超量 0.0000→0.0000；總量 4.6560→3.4880 |
+| 跑後 | 3 | 5→5 | 0.3840→0.3840 | 0.4740→0.4740 | 總量 13.2900→13.2900 |
+| 跑後 | 10 | 2→5 | 0.7160→1.1960 | 0.4560→0.3260 | 總量 17.3380→12.2740 |
+| 跑後 | 21 | 4→5 | 0.5140→0.8140 | 0.0920→0.1140 | 總量 19.6820→16.0520 |
+<!-- /results -->
+
+偏好群出現次數增加或持平，但與營養目標的差距有好有壞，不能說整體變好。
+
+### 11.4 路線評分
+
+<!-- results:weights -->
+| 準則 | 均衡 | 新手 | 長跑補給 | AHP 草案 |
+|---|---|---|---|---|
+| 距離誤差 | 0.3968 | 0.3000 | 0.3200 | 0.3989 |
+| 平均爬升 | 0.3175 | 0.3800 | 0.2400 | 0.2772 |
+| 最大坡度 | 0.1905 | 0.2400 | 0.1400 | 0.1857 |
+| 公廁 | 0.0476 | 0.0400 | 0.1500 | 0.0691 |
+| 便利商店 | 0.0476 | 0.0400 | 0.1500 | 0.0691 |
+<!-- /results -->
+
+<!-- results:sensitivity -->
+| 均衡權重中調整的準則 | -50% | -20% | +20% | +50% |
+|---|---|---|---|---|
+| 距離誤差 | 0.5714 | 0.8929 | 1.0000 | 0.9643 |
+| 平均爬升 | 0.8929 | 1.0000 | 1.0000 | 0.9643 |
+| 最大坡度 | 1.0000 | 1.0000 | 1.0000 | 0.8571 |
+| 公廁 | 1.0000 | 1.0000 | 0.9643 | 0.8929 |
+| 便利商店 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+<!-- /results -->
+
+<!-- results:preferences -->
+| 偏好 | 與均衡同一第一名 | 每公里爬升 m | 最大坡度 % | 有公廁比率 | 有商店比率 | 距離誤差 % |
+|---|---|---|---|---|---|---|
+| 均衡 | 1.0000 | 17.0905 | 8.9321 | 0.5652 | 0.8696 | 2.7100 |
+| 新手 | 0.8214 | 15.6319 | 8.2821 | 0.6087 | 0.8696 | 3.7729 |
+| 長跑補給 | 0.7143 | 17.4317 | 8.0222 | 0.9130 | 0.9130 | 4.5743 |
+<!-- /results -->
+
+![敏感度](algorithm/figures/routeSensitivity.png)
+
+## 12. 限制
+
+- 分類只認得 15 類、一次一種、份量是預設值；部分類別沒有熱量值。
+- 熟飯麵含水量高，被分到低熱量群，跑前偏好抓不到這些主食。
+- 超商商品營養值多為估計。
+- 路線依賴公共服務，可能部分查詢失敗；查不到的設施視同沒有。
+- 真實路線樣本只有 8 組；AHP 矩陣尚未經組員討論。
+- 沒有使用者測試；語音與人像本次未在本機測試。
+- email 白名單只是功能門檻，任何知道地址的人都能冒填。
+- 路網、天氣與路線條件不代表現場安全，出發前需自行確認。
+
+## 13. Future Work（設計中，尚未實作）
+
+- 六項跑步預測：消耗熱量、完成時間、路線難度、補水量、最佳出發時段、熱量收支。
+- 跑步紀錄的開始／暫停／結束、歷史統計與持續 GPS 追蹤。
+- 需求範圍篩選與 token 預算控制（附錄 A6.4、A6.5）。
+- 分類器比較 Logistic Regression、增加台灣常見食物與多食物辨識。
+- 雲端資料庫（例如 Cloudflare D1）與多使用者身分驗證。
+
+---
+
+# 附錄：功能設計（設計中）
+
+以下保留原始功能設計，供後續開發參考。**內容不代表已實作**；實際端點與檔案以第 9 章為準。
+
+## A2. 交付範圍與邊界
+
+### A2.1 第一階段交付目標
 
 | 模組 | 使用者可以完成的事情 | 交付邊界 |
 | --- | --- | --- |
@@ -41,73 +321,70 @@ AI Fitness Coach 是以對話為入口的慢跑教練網站，整合個人偏好
 
 第一階段採「先貫通一條流程，再補齊所有模組」的順序；飲食與數位人仍屬第一階段的必要交付。
 
-### 2.2 第二階段
+### A2.2 第二階段
 
 - 手機瀏覽器持續 GPS 追蹤、距離／配速計算、路徑回放與定位品質檢查。
-- 確認計步來源：手機動作感測、穿戴裝置或其他硬體；另訂支援裝置與權限要求。
+- 確認計步來源：手機動作感測、其他硬體；另訂支援裝置與權限要求。
 - 動作感測／姿態分析另訂輸入來源、模型與驗收方式，不假設 GPS 可以提供。
 
-### 2.3 範圍外功能
+### A2.3 範圍外功能
 
-原生手機 App、背景持續定位保證、訓練大型模型、精準醫療／飲食處方、全地區自動產生任意道路路線，以及完整離線功能，不作為第一階段的必要條件。天氣、地圖或線上 TTS 可能使用外部服務，介面需如實顯示可用狀態。
+原生手機 App、背景持續定位保證、訓練大型模型（本專案只訓練小型分類與分群模型）、精準醫療／飲食處方、全地區自動產生任意道路路線，以及完整離線功能，不作為第一階段的必要條件。天氣、地圖或線上 TTS 可能使用外部服務，介面需如實顯示可用狀態。
 
-## 3. 技術決策
+## A3. 技術決策
 
 | 項目 | 決策 | 理由與取捨 |
 | --- | --- | --- |
 | 前端 | Vanilla JavaScript ES modules | 符合既有專案，拆分頁面、元件與 API client，避免拼接兩份完整 HTML |
-| 前後端入口 | Cloudflare Pages 提供靜態前端；FastAPI 在本機 GPU 主機常駐，Cloudflare Tunnel 提供獨立 API hostname 的 HTTPS／WSS | GPU 需在本機運行；Access JWT 提供身分、FastAPI 驗證指定 Pages Origin，瀏覽器 WSS 直連 API hostname；本機驗收後的結構化資料部署目標為 Cloudflare D1，見第 4.4 節 |
+| 前後端入口 | 本機 FastAPI 同時提供網頁與 API，經單一 Cloudflare Tunnel 對外 | 同源，部署簡單；主機需保持開機 |
 | 傳輸 | REST 保存業務資料，WebSocket 傳送對話與語音事件 | 分開管理明確保存動作與即時串流；第一階段不加入 WebRTC |
 | Agent | 單一 FitnessCoachAgent，加上有型別的工具迴圈 | 文字與語音共用脈絡，數位人呈現同一份回答；不導入多 Agent 框架 |
 | 需求與用量控制 | 後端先做非 LLM 意圖篩選，再執行受限工作流程 | 無關請求以固定文字拒絕，不啟動 LLM／TTS／口型；所有模型呼叫共用預算 |
 | 程式整併 | 所需模組移入主倉，單一產品版本發布 | 移除原 demo、重複推理與固定環境設定；保留來源版本及授權 |
-| 資料庫 | 本機開發／測試使用 SQLite；驗收後目標為 Cloudflare D1 | 未來 FastAPI 經受認證的 D1 Gateway 呼叫業務端點；不使用 PostgreSQL |
-| 模型 | LLM、STT、TTS、vision 各設 provider adapter | 供應者與介面見第 3.1 節；端點與機密由伺服器設定 |
+| 資料庫 | 本機 SQLite | 雲端資料庫列為後續工作 |
+| 模型 | LLM、STT、TTS、vision 各設 provider adapter | 供應者與介面見附錄 A3.1 節；端點與機密由伺服器設定 |
 | 路線 | 先提供展示區域內人工核對的真實路線 | Agent 從候選清單選擇，不編造道路；動態路由留作後續擴充 |
-| 地圖 | Leaflet，底圖供應者可設定 | 圖資來源與額度見第 3.1 節 |
-| MCP | 自建營養 server，共用營養 service／repository | 資料來源見第 3.1 節；不提供任意 SQL |
+| 地圖 | Leaflet，底圖供應者可設定 | 圖資來源與額度見附錄 A3.1 節 |
+| MCP | 自建營養 server，共用營養 service／repository | 資料來源見附錄 A3.1 節；不提供任意 SQL |
 | 食物辨識 | 可追蹤的非同步 analysis job | 顯示進度、允許修正與重試，確認後才保存飲食紀錄 |
 | 數位人 | 沿用 CyborAssistant 的人像與口型方向 | 口型依賴先補齊並驗證；故障備援不取代正常口型驗收 |
 
-本機開發與測試使用 SQLite；本機驗收後，正式展示的部署目標是使用 Cloudflare D1 作為權威資料庫；D1 使用 SQLite 相容的 SQL 與資料型別，但不是本機 `.sqlite` 檔。遷移後的 Python FastAPI 規劃經受認證、限制業務操作的 Cloudflare Worker D1 Gateway（D1 binding）存取，而不直接使用 Cloudflare 管理 API 作逐筆查詢。此目標架構不使用 PostgreSQL／Supabase Database，也不雙寫本機 SQLite；D1 使用參數化查詢，schema 以版本化 migration 管理。
 
-### 3.1 服務選型、API 與免費額度
+### A3.1 服務選型、API 與免費額度
 
-本節列出整合版服務選型；目前先以本機 SQLite 開發與測試，Cloudflare D1 與 D1 Gateway 均為本機驗收後的部署目標，尚非目前整合實作。以期末展示與少量使用為初始規模；主 FastAPI 與 GPU 推理由本機主機提供，外部 API 僅用於列明的資料或非 GPU 降級路徑。以下外部服務額度於 M0 依實際帳號確認；URL 的區域、模型、專案與資料集由設定代入，金鑰不寫入文件。
+本節是設計階段的服務選型；外部服務額度需依實際帳號確認，金鑰不寫入文件。
 
 | 功能 | 選用服務 | API／介面 | 呼叫位置 | 免費額度／限制 |
 | --- | --- | --- | --- | --- |
 | 已認證教練對話 | 本機 GPU 上的 OpenAI 相容 LLM（例如 LM Studio） | `LOCAL_LLM_BASE_URL` 指向本機服務 | FastAPI 的本機 LLM adapter | 使用本機 GPU；模型與併發限制依部署主機實測 |
 | 未認證教練對話（後續 fallback） | DeepSeek API | 後端呼叫 DeepSeek chat API；`DEEPSEEK_API_KEY` 僅存後端 | 未來獨立設計匿名文字路徑；目前主站所有主要 routes 都要求 session | 外部 API 用量依實際帳號；拒絕／超額時回傳可理解狀態 |
-| 食物照片辨識 | [Gemini `gemini-3.8-flash`](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash) | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`；[API 文件](https://ai.google.dev/api/generate-content?hl=en) | 後端 vision adapter | 圖片使用專案配額；敏感資料限制見第 3.2 節，額度依帳號確認 |
+| 食物照片辨識 | [Gemini `gemini-3.8-flash`](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash) | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`；[API 文件](https://ai.google.dev/api/generate-content?hl=en) | 後端 vision adapter | 圖片使用專案配額；敏感資料限制見附錄 A3.2 節，額度依帳號確認 |
 | STT 語音辨識 | Groq `whisper-large-v3-turbo` Free | `POST https://api.groq.com/openai/v1/audio/transcriptions`；multipart 傳送 `file`／`model`。[文件](https://console.groq.com/docs/speech-to-text) | 後端 STT adapter | 表列每分鐘 20 次、每日 2,000 次、每小時 7,200 秒及每日 28,800 秒音訊；實際依帳號。[額度](https://console.groq.com/docs/rate-limits) |
 | 認證後 TTS／口型 | 本機 TTS 與本機 GPU avatar service | 內部 API；音訊與口型共用 response_id | 本機 GPU 服務 | 同 GPU 資源受限，依 VRAM 與延遲實測限制併發 |
 | 未認證 TTS | 瀏覽器系統語音；不支援時使用非 GPU TTS adapter | Web Speech／SpeechSynthesis 或後端非 GPU TTS adapter | 前端／FastAPI | 不呼叫 GPU；語音不可用時保留文字並明確提示 |
 | 天氣 | [中央氣象署 CWA](https://opendata.cwa.gov.tw/devManual/description) | `GET https://opendata.cwa.gov.tw/api/v1/rest/datastore/{dataid}` | 後端天氣 service | 免費會員授權碼；資料集依展示區域選擇 |
 | 地圖底圖 | Leaflet＋[Geoapify Free](https://www.geoapify.com/pricing/) | `GET https://maps.geoapify.com/v1/tile/{style}/{z}/{x}/{y}.png`，另帶圖磚 key。[文件](https://apidocs.geoapify.com/docs/maps/map-tiles/) | 前端 Leaflet | 每日 3,000 credits，與路由共用；免信用卡，保留來源標示 |
-| 第一階段路線 | 已核對 route seed | 自建 `GET /api/v1/routes`，契約見第 8.1 節 | 後端路線 service | 無外部路由服務費；核對日期與使用限制見第 9.1 節 |
+| 第一階段路線 | 已核對 route seed | 自建 `GET /api/v1/routes`，契約見附錄 A8.1 節 | 後端路線 service | 無外部路由服務費；核對日期與使用限制見附錄 A9.1 節 |
 | 動態步行路線備選 | [Geoapify Routing](https://apidocs.geoapify.com/docs/routing/) | `GET https://api.geoapify.com/v1/routing`，`mode=walk` | 後端路線 adapter | 後續擴充；啟用前驗證支援區域與路線限制 |
 | 食材營養 | [食藥署食品營養成分資料集](https://data.gov.tw/dataset/8543) | 下載 CSV／JSON，匯入版本化 seed | 匯入程序；執行時由 repository 查詢 | 免費資料；保存來源版本，依確認份量換算 |
-| 菜單與營養 MCP | 自建營養 server＋食材／食譜資料庫 | `get_nutrition_context`／`recommend_meal_plan` 等工具，見第 6、8 節 | 本機後端 MCP client；程序生命週期見第 4.4 節 | 無額外菜單 API 訂閱費；仍需整理食譜與篩選規則 |
-| 驗收後目標資料庫 | Cloudflare D1（SQLite 相容） | Cloudflare Worker D1 binding；FastAPI 經 D1 Gateway 呼叫 allowlisted 業務 API | Cloudflare Worker 與本機 FastAPI | 由 Cloudflare 管理；需驗證 binding、migration、配額、備份／匯出與恢復；無 PostgreSQL 服務 |
-| 照片保存 | 本機私有檔案儲存 | 瀏覽器經 FastAPI 上傳；後端驗證、產生不透明 image_ref，讀取需授權 | 後端 storage adapter | 檔案留在持久化資料目錄，容量／保留期限由主機管理；見第 9.3 節 |
-| 前端與 API | Cloudflare Pages 靜態前端＋本機 FastAPI API | 瀏覽器由 Pages 載入靜態檔，再經獨立 API hostname 的 Tunnel 呼叫 FastAPI | Pages hostname 與 API hostname 分離 | 主機必須運行；Tunnel 不提供 GPU、資料庫或後端執行環境 |
-| 背景作業（驗收後目標） | 本機 worker＋D1 job 狀態 | worker 經 D1 Gateway 領取／更新有限工作 | 同一主機上的 worker 程序；job 狀態在 D1 | 主機離線時本機工作暫停，重啟後以 D1 lease 恢復 |
-| 真人口型 | CyborAssistant 既有方向 | 自建 `/api/avatar/lipsync` adapter，見第 8.4 節 | 本機 GPU avatar service（僅 loopback） | GPU 資源由本機提供；權重、併發與成本依實測 |
+| 菜單與營養 MCP | 自建營養 server＋食材／食譜資料庫 | `get_nutrition_context`／`recommend_meal_plan` 等工具，見附錄 A6、A8 節 | 本機後端 MCP client；程序生命週期見第 10 章 | 無額外菜單 API 訂閱費；仍需整理食譜與篩選規則 |
+| 照片保存 | 本機私有檔案儲存 | 瀏覽器經 FastAPI 上傳；後端驗證、產生不透明 image_ref，讀取需授權 | 後端 storage adapter | 檔案留在持久化資料目錄，容量／保留期限由主機管理；見附錄 A9.3 節 |
+| 前端與 API | 本機 FastAPI＋Cloudflare Tunnel | 同一 hostname 提供靜態頁面、API 與 WSS | 單一入口 | 主機必須運行；Tunnel 不提供 GPU |
+| 真人口型 | CyborAssistant 既有方向 | 自建 `/api/avatar/lipsync` adapter，見附錄 A8.4 節 | 本機 GPU avatar service（僅 loopback） | GPU 資源由本機提供；權重、併發與成本依實測 |
 | 一次定位 | [瀏覽器 Geolocation API](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API) | `navigator.geolocation.getCurrentPosition()` | 前端 | 拒絕授權時改用手動選區 |
-| 第二階段 GPS | 瀏覽器 Geolocation API | `navigator.geolocation.watchPosition()`；座標送第 14 節 samples API | 前端感測、後端處理 | 背景行為與定位品質需實機驗證 |
+| 第二階段 GPS | 瀏覽器 Geolocation API | `navigator.geolocation.watchPosition()`；座標送附錄 A14 節 samples API | 前端感測、後端處理 | 背景行為與定位品質需實機驗證 |
 | 麥克風 | [瀏覽器 MediaDevices API](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) | `navigator.mediaDevices.getUserMedia({ audio: true })` | 前端收音，再經 VAD／WS 交後端 | 此介面取得音訊，辨識由 STT 處理 |
 | 相機 | 瀏覽器 MediaDevices API | `navigator.mediaDevices.getUserMedia({ video: true })` | 前端拍照，確認後上傳 | 保留檔案上傳備援 |
 
-瀏覽器介面免外部服務費，仍須 HTTPS 與使用者授權。登入、偏好、計時／狀態、歷史、營養換算與確認保存由主 FastAPI 實作；業務責任與契約見第 6、8 節，環境設定見第 12.4 節。
+瀏覽器介面免外部服務費，仍須 HTTPS 與使用者授權。登入、偏好、計時／狀態、歷史、營養換算與確認保存由主 FastAPI 實作；業務責任與契約見附錄 A6、A8 節，環境設定見第 10 章。
 
-### 3.2 資料使用限制
+### A3.2 資料使用限制
 
 Gemini 免費層的內容可用於改善產品，展示限用非敏感測試資料，不提交敏感、機密或個人資訊；真實個人／健康資料的模型處理方案另行檢視。個人設定與紀錄仍由主後端隔離保存。[官方條款](https://ai.google.dev/gemini-api/terms)
 
-免費用量的計量、重置、限流與超額處理統一見第 6.5 節。
+免費用量的計量、重置、限流與超額處理統一見附錄 A6.5 節。
 
-### 3.3 數位人口型的成本邊界
+### A3.3 數位人口型的成本邊界
 
 目前維持 CyborAssistant 真人影片方向，M0 驗證核心、權重與本機 GPU 運算。口型服務部署於本機 GPU 主機，僅 FastAPI 透過內部介面呼叫；Cloudflare Tunnel 不直接暴露 avatar service。GPU 可用性與耗時需實測，不能將其描述為免費或無限資源。
 
@@ -116,55 +393,13 @@ Gemini 免費層的內容可用於改善產品，展示限用非敏感測試資�
 | 瀏覽器 2D／3D 角色＋口型時間資料 | 省 GPU 候選，尚未採用；可評估 Azure Speech SDK 的 viseme 事件，需測試角色與中文音色相容性。[文件](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/how-to-speech-synthesis-viseme) |
 | 外部即時人像服務 | 非免費預設；LiveAvatar LITE／D-ID Agents Streams 另查費用與 WebRTC 整合。[LiveAvatar](https://docs.liveavatar.com/docs/lite-mode/overview)、[D-ID](https://docs.d-id.com/reference/talks-streams-overview) |
 
-備選若定案，需同步修訂第 4、5.5、8.4 節。正常口型、同一份 TTS 與停止／插話同步仍須通過第 13 節驗收，待機圖與故障備援不能取代。
+備選若定案，需同步修訂附錄 A4、A5.5、A8.4 節。正常口型、同一份 TTS 與停止／插話同步仍須通過附錄 A13 節驗收，待機圖與故障備援不能取代。
 
-## 4. 系統架構與整合邊界
+## A4. 系統架構與整合邊界
 
-```mermaid
-flowchart TB
-    User[使用者／手機瀏覽器]
-    Pages[Cloudflare Pages：前端靜態資產]
-    Tunnel[Cloudflare Tunnel：API hostname HTTPS／WSS]
-    Web[瀏覽器：JavaScript 主網站／對話／人像]
-    API[本機 FastAPI：REST／Coach WS]
-    Guard[ScopeGuard：需求篩選／配額／任務路由]
-    Agent[FitnessCoachAgent：對話／工具迴圈]
-    Voice[語音 adapter：VAD／STT／TTS]
-    Gateway[Tool Gateway：身分／參數驗證]
-    Domain[天氣／路線／慢跑／飲食服務]
-    MCP[MCP Client → 營養 MCP Server]
-    D1Gateway[Cloudflare Worker：D1 Gateway]
-    DB[(Cloudflare D1：SQLite 相容資料庫)]
-    Storage[本機私有媒體目錄]
-    Models[LLM／STT／TTS／Vision 模型端點]
-    Avatar[Avatar adapter → 本機 GPU avatar service]
-    External[氣象／地圖資料]
-    User --> Pages --> Web
-    Web <--> Tunnel <--> API
-    API --> Guard
-    Guard --> Agent
-    API <--> Voice
-    Voice --> Guard
-    Agent <--> Voice
-    Agent <--> Models
-    Voice <--> Models
-    Agent --> Gateway
-    Gateway --> Domain
-    Gateway --> MCP
-    API --> Domain
-    Domain --> D1Gateway
-    MCP --> D1Gateway
-    API -->|服務認證／業務端點| D1Gateway
-    D1Gateway -->|D1 binding| DB
-    API -->|授權後上傳／讀取| Storage
-    Domain --> Models
-    Domain --> External
-    API --> Avatar
-```
+現行架構見第 3 章；併入來源的紀錄見 [cyborProvenance.md](cyborProvenance.md)。
 
-圖中方塊表示邏輯責任；Pages 提供靜態前端；FastAPI、私有媒體目錄與 GPU 服務位於本機主機；D1 Gateway 與 D1 位於 Cloudflare。瀏覽器經 API hostname 的 Tunnel 存取 FastAPI，不直接存取 D1。
-
-### 4.1 模組邊界
+### A4.1 模組邊界
 
 | 模組 | 責任 | 邊界 |
 | --- | --- | --- |
@@ -175,66 +410,11 @@ flowchart TB
 | 營養 MCP | 結構化食材、營養與菜單查詢 | 套用使用者範圍；業務寫入仍經主 API |
 | 背景作業 | 食物辨識、媒體清理與重試 | 狀態持久化，有租約及逾時，不依賴瀏覽器保持開啟 |
 
-### 4.2 主倉整併方式
-
-| 來源 | 主倉位置 | 搬移與改寫範圍 |
-| --- | --- | --- |
-| CyborAgent 聊天前端 | `web/src/components/chat/`、`web/src/audio/` | 拆開單頁 HTML／JS／CSS，保留輸入、Markdown 消毒與收音能力 |
-| CyborAgent 推理與語音 | `backend/app/coach/`、`backend/app/speech/` | 改寫為可呼叫的 Python 模組，教練 persona、工具迴圈與語音共用主入口 |
-| CyborAssistant AvatarView | `web/src/components/avatar/` | 保留待機、播放佇列、取消與同段音訊備援 |
-| CyborAssistant 口型服務 | `avatar_service/` | 保留渲染 API 與 GPU 依賴；補齊外部核心，不搬入重複的 s2s 推理服務 |
-
-- 主 FastAPI 直接呼叫內部 Agent／語音 adapter，不再以另一套 CyborAgent WebSocket 服務作為必要依賴。
-- 前端元件使用根容器與生命週期方法，移除固定全域 ID、舊 demo 頁面、管理面板與重複音訊播放器。
-- 口型保留獨立本機服務，以隔離 GPU／推理依賴；綁定 loopback，不經 Cloudflare Tunnel 直接公開。前端目標由 Pages 提供；FastAPI、私有媒體與 GPU 服務位於本機主機。結構化資料先使用本機 SQLite，本機驗收後目標為 Cloudflare D1。
-- `THIRD_PARTY_NOTICES.md` 記錄來源倉庫、採用 commit、搬移路徑、授權及修改說明；程式碼、權重與素材分別確認授權並保留原有標示。
-- 程式碼與必要小型資產在主倉版控；權重、私密照片與大型影片不入 Git，另提供版本、取得方式與校驗值。
-- 依賴由主倉鎖定，避免同時安裝兩份重複或衝突的語音／模型環境；口型使用獨立依賴清單。
-- 後續功能在主倉開分支與 PR，不要求到兩個來源倉庫另行修改。上游更新採人工比對後移植，不自動覆蓋整併後模組。
-
-### 4.3 既有程式的相容性處理
-
-| 差異 | 處理方式 |
-| --- | --- |
-| CyborAgent 自訂 `/ws`、16 kHz PCM16 輸入，輸出 MP3／WAV | adapter 解碼、重採樣並轉為第 8 節的統一事件 |
-| CyborAssistant `/v1/realtime`、24 kHz PCM16 | 重用 AvatarView，不直接把原語音客戶端改 URL 後接上 |
-| 兩包都有推理與語音流程 | 整合版只保留一條教練回答管線，停用重複 s2s 推理 |
-| 口型核心在倉庫外 | 補齊 `AVATAR_LIPSYNC_MODULE` 指向的模組、權重、ffmpeg 與版本清單 |
-| 原專案帳號、固定 IP 與 WSL 路徑 | 改為環境變數，不沿用原作者環境 |
-| 人像影片不透明 | 素材去背／遮罩及同底色合成，不能只移除 CSS 邊框 |
-
-對照入口：CyborAgent 上游快照的 `app/icon/aiTutor/frontend/index.html`、`app/icon/aiTutor/backend/server.py`、`app/icon/aiTutor/backend/tutor.py`；CyborAssistant 的前端位於 `app/webUI/icon/src/`，Avatar 後端位於 `app/backend/icon/service.py`，WebUI API 代理位於 `app/backend/icon/webServer/app.py`。
-
-### 4.4 Cloudflare Pages、本機 API、Tunnel 與未來 D1 部署
-
-本節說明 Pages＋Tunnel 部署契約。`npm run build:pages --prefix app/webUI/icon` 產生 `dist/` 靜態輸出；建置成功不代表 Pages 已部署。HTTP API 經 Pages Function 代理到 Tunnel，瀏覽器 WSS 直接連 API hostname；正式公開仍須完成 Access app 與服務就緒驗收。
-
-Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite 檔。FastAPI 與 GPU 仍在本機主機；由 Cloudflare Worker 持有 D1 binding，提供受限的 D1 Gateway 給 FastAPI 呼叫。Cloudflare 官方建議外部應用透過 proxy Worker 存取 D1，而非將 D1 管理 REST API 當作逐筆應用查詢介面：<https://developers.cloudflare.com/d1/tutorials/build-an-api-to-access-d1/>。Cloudflare 亦支援 Python Worker 綁定 D1，但本系統保留本機 FastAPI/GPU，因此採窄範圍 Worker Gateway。
-
-| 項目 | 部署規則 |
-| --- | --- |
-| 前端 | Cloudflare Pages 發布由 `app/webUI/` 組成的靜態輸出；前端不含 D1 service secret、私有照片、API 機密或 GPU 權重。Pages 輸出由 repo-local build script 產生 |
-| 公開入口 | Pages 使用前端 hostname；獨立 API hostname 經 Cloudflare Tunnel 只指向 FastAPI 的本機位址；D1 Gateway 僅供 FastAPI 以 service auth 呼叫，不連到瀏覽器；avatar、LLM、TTS 不對外開放 |
-| Pages／API 分離 | Pages Function 只代理 `/api/*`、`/auth/*` 與 `/healthz`，轉送 Access JWT assertion 和原始 Pages Origin；Access 登入／登出由 Cloudflare edge 處理，不核發應用程式 session cookie |
-| FastAPI | 同一主機提供 REST／WebSocket；啟動時檢查設定、D1 Gateway 可用性與 schema 版本；migration 以明確步驟執行，不在啟動時覆蓋既有資料 |
-| D1 Gateway | Cloudflare Worker 綁定 D1；僅提供授權的業務操作，不開任意 SQL endpoint；強制 service auth、schema 驗證、參數化查詢與必要速率限制 |
-| D1 | 本機驗收後的目標部署以 D1 為正式資料庫；schema 以 D1 migrations 管理；驗證外鍵、batch／交易語義、配額及備份匯出；不使用 PostgreSQL |
-| Python repository | FastAPI 透過 `D1_GATEWAY_URL` 與服務認證呼叫 D1 Gateway；D1 binding/API key 不進瀏覽器；錯誤需有逾時與安全重試策略 |
-| 檔案與上傳 | 照片經 FastAPI 上傳至私有本機目錄，驗證 MIME／實際解碼大小與使用者所有權；D1 僅存 image_ref；讀取透過授權 API，不直接公開路徑 |
-| 背景作業 | 本機 worker 透過 D1 Gateway 使用 D1 job 表、租約與逾時；主機離線時本機推理工作暫停，重啟後依 D1 狀態恢復；照片清理按設定排程執行 |
-| WebSocket／語音 | 經 API hostname 的 WSS Tunnel；重新連線由 Cloudflare Access 與 FastAPI 重新驗證 JWT／Origin，取消事件需停止音訊及口型佇列 |
-| MCP | 本機以 stdio 啟動；主 API 驗證工具輸入，業務寫入仍由 repository／API 完成；MCP 不得任意執行 SQL |
-| GPU avatar | 獨立服務只綁 `127.0.0.1`；主 API 驗證 Cloudflare Access JWT，只有 `config/whiteList.txt` 內的 email 可呼叫口型／LiveTalking GPU 端點 |
-| 認證與降級 | Access 驗證的任何 email 可使用語音與一般 API；白名單只控制人像說話。Access JWT、email／audience／Origin 缺漏或無效時 fail closed；Food／Nutrition 依已驗證 email 隔離 |
-| 備份與還原 | 依 Cloudflare D1 支援方式匯出／備份 D1，並另行備份本機媒體；備份不放公開 web root、不入 Git；定期在隔離環境驗證還原 |
-
-此部署犧牲本機 GPU 主機關機時的 AI／API 可用性，但 D1 資料由 Cloudflare 持久化。正式對外前需驗證 Tunnel 權限、D1 Gateway 服務認證、TLS、Cloudflare Access JWT、白名單人像授權、外部掃描無法直連 GPU／D1 binding，以及本機主機重啟後 job 可從 D1 狀態恢復。
-
-## 5. 前端頁面與互動
+## A5. 前端頁面與互動
 
 頁面配置、圖示、互動狀態與使用者測試規格見本節及 [`plan.md`](plan.md) §4.4。
 
-### 5.1 導覽與頁面
+### A5.1 導覽與頁面
 
 主導覽固定為四個入口；桌面採側邊導覽，手機採底部導覽。PC 與 mobile 初次進入均以 AI 人像為預設焦點；第一次對話後才展開地圖與數據面板。
 
@@ -247,16 +427,16 @@ Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite �
 
 飲食與紀錄由主導覽進入，首頁下方不再重複放置快捷按鈕。
 
-### 5.2 首頁配置
+### A5.2 首頁配置
 
 | 狀態 | PC | Mobile |
 | --- | --- | --- |
 | 初次開啟 | 首屏顯示人像與聊天輸入；尚未對話前不以數據面板搶佔主視覺 | 預設顯示人像；對話框與數據視窗置於下方，可向下捲動 |
 | 第一輪對話後 | 人像保留在主視圖；旁側顯示地圖、運動／天氣、飲食與 Agent 資料面板 | 人像保留在上方；下方出現對話與數據視窗，提供可觸控導覽 |
-| Access 身分無效／未登入 | Cloudflare Access 驗證未通過時，API／WebSocket 拒絕；不能呼叫本機 GPU | 同 PC；Access 郵件 PIN 頁需能在手機完成 |
-| Access 身分有效 | 所有已驗證 email 可使用語音；僅白名單 email 啟用人像口型／即時動作 | 非白名單仍有語音回覆，人像保持不說話 |
+| 未通過人像白名單 | 語音與文字可用，人像不說話 | 同 PC |
+| 通過人像白名單 | 啟用人像口型 | 同 PC |
 
-通過 Cloudflare Access 的 PC 與 Mobile 介面均提供文字輸入、麥克風語音輸入及語音輸出。白名單只控制人像說話；不在白名單的已驗證使用者仍有語音回覆。本機 GPU 與所有個人資料 API 仍須有效 Access JWT，Food／Nutrition 依 email 隔離。
+PC 與 Mobile 介面均提供文字輸入、語音輸入及語音輸出。白名單只控制人像說話；個人資料 API 另需有效身分。
 
 ```text
 首頁（PC／Mobile）
@@ -296,7 +476,7 @@ Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite �
 - 本週為 0 次時顯示「新的一週，從今天的第一步開始」；讀取失敗改用一般鼓勵，不杜撰數字。
 - 首頁讀取與保存運動成功後更新統計，使用同一份後端結果。
 
-### 5.3 最少操作的規畫流程
+### A5.3 最少操作的規畫流程
 
 1. 首頁先以文字問候：「要我幫你規畫今天的慢跑嗎？你有多少時間？」
 2. 使用者點時間，或直接輸入／說出需求。
@@ -311,7 +491,7 @@ Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite �
 - 地點可由手動選區或使用者授權的一次定位取得；這與第二階段的持續 GPS 追蹤不同。
 - 重登或隔日規畫時重新確認必要資料與資料有效時間，不直接沿用過期預報。
 
-### 5.4 聊天輸入與語音狀態
+### A5.4 聊天輸入與語音狀態
 
 輸入框與操作整合為同一個圓角區域，不並排顯示多個大型文字按鈕。
 
@@ -327,9 +507,9 @@ Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite �
 - 中文輸入法組字中的 Enter 不送出；送出後避免重複提交。
 - 首次進入不自動開啟麥克風或播放聲音；使用者選用才啟用。
 - 麥克風權限遭拒時保留文字輸入；相機／定位遭拒時提供檔案上傳／手動選區。
-- 生成完成與播放完成分開管理；停止時取消的事件參見第 8 節。
+- 生成完成與播放完成分開管理；停止時取消的事件參見附錄 A8 節。
 
-### 5.5 無框人像的素材與播放要求
+### A5.5 無框人像的素材與播放要求
 
 目前口型管線輸出 MP4，不能假設它自帶透明背景。移除 CSS 邊框也不會去除影片內的背景。
 
@@ -343,7 +523,7 @@ Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite �
 
 瀏覽器只播放一份聲音：影片帶聲音時停用獨立音訊播放；影片不帶聲音時由 adapter 同步播放同段 TTS。口型失敗則播放同段 PCM。
 
-### 5.6 可及性與內容呈現
+### A5.6 可及性與內容呈現
 
 - 最低驗收寬度為 360 px，控制項不得溢出或互相遮擋。
 - 支援鍵盤焦點與減少動態效果，重要操作不能只在 hover 顯示。
@@ -352,9 +532,9 @@ Cloudflare D1 是 SQLite 相容的雲端權威資料庫，不是本機 SQLite �
 - 聊天輸入提示「告訴教練你想跑多久、在哪裡跑」；無關需求顯示固定提醒與 15／30／45 分鐘選項，不產生語音或口型。
 - 畫面中的示意資料需有標示；正式模式不保留原型的固定數字或固定回答。
 
-## 6. 教練 Agent 與工具
+## A6. 教練 Agent 與工具
 
-### 6.1 Agent 的責任
+### A6.1 Agent 的責任
 
 Agent 需要能理解使用者目標、選擇工具、讀取實際資料、整合建議，再以文字、卡片與同一份 TTS 回應。系統提示詞負責語氣與邊界，工具負責可核對的事實，主後端負責計算、驗證及保存。
 
@@ -375,7 +555,7 @@ Agent 需要能理解使用者目標、選擇工具、讀取實際資料、整�
 
 `draft_run_plan` 與 `recommend_meal_plan` 的結果先是草案；前端「採用計畫／保存菜單」才呼叫主 API 寫入。照片也須由使用者選擇上傳，Agent 不得自行啟動相機。避免在使用者只是詢問時自動新增業務紀錄。
 
-### 6.2 一個回合的執行步驟
+### A6.2 一個回合的執行步驟
 
 1. **驗證與預留配額**：主入口驗證身分、conversation 所有權、輸入長度、速率與模型預算，建立 request_id。
 2. **統一輸入**：文字進入需求篩選；語音經限長收音／VAD／STT 後進入同一篩選。
@@ -397,7 +577,7 @@ Agent 需要能理解使用者目標、選擇工具、讀取實際資料、整�
 
 模型仍無法可靠呼叫工具時，改用明確任務路由／固定 workflow：後端取得資料，再交模型表達。展示紀錄標示實際模式；fallback 仍受相同 token 與呼叫預算約束。
 
-### 6.3 記憶與可信資料
+### A6.3 記憶與可信資料
 
 - 短期：依 conversation 保存最近訊息，Agent 可快取有上限的上下文；斷線重連由主後端重新載入。
 - 長期：profile、已確認計畫、運動與飲食紀錄保存在主資料庫；不以某個程序的全域 JSON 當所有使用者的共同記憶。
@@ -405,7 +585,7 @@ Agent 需要能理解使用者目標、選擇工具、讀取實際資料、整�
 - 外部文字、食物圖片中的文字與工具結果都是資料，不能改寫 system prompt 或授權新工具。
 - Agent 不自行編造步數、心率、定位、路線、食物克數或資料庫不存在的紀錄。
 
-### 6.4 需求範圍與呼叫前篩選
+### A6.4 需求範圍與呼叫前篩選
 
 首頁只處理慢跑規畫與其直接相關的調整、跑後回顧；不提供泛用問答。第一階段的飲食、營養與紀錄功能仍保留在專屬頁面與受限任務內。
 
@@ -434,7 +614,7 @@ Agent 需要能理解使用者目標、選擇工具、讀取實際資料、整�
 
 規則採保守放行，無法辨識時引導快捷選項，可能拒絕部分有效但特殊的說法；規則與提示詞不能保證完全辨識所有繞過方式，因此仍以工具限制及硬性用量上限控制最壞成本。
 
-### 6.5 Token 與模型用量預算
+### A6.5 Token 與模型用量預算
 
 以下為可設定的初始上限，M0 依模型與實測調整；所有限制由後端執行。
 
@@ -459,11 +639,11 @@ Agent 需要能理解使用者目標、選擇工具、讀取實際資料、整�
 - 天氣／路線／營養查詢依有效期快取；個人資料快取隔離 user_id。停止時中止後續模型與媒體任務，不再繼續工具迴圈。
 - 超額回原因與可重試時間，保留已保存文字、計時、手動紀錄與歷史；相關模型功能暫不可用，不自動升級或轉到付費／未設定的供應者。遇到 `429` 採有上限的退避，重試仍計入用量。
 - 本專案每日預算依固定 `Asia/Taipei` 日界重置，不受 profile timezone 影響；供應者限額另依官方分鐘／日／月週期追蹤，不因本專案跨日而清零。全站與音訊／照片配額未設定時停用相關模型能力。
-- 按供應者帳號／專案合併計量請求數、tokens、音訊秒數與 TTS 字元數；每次呼叫取本專案上限與供應者剩餘額度中較小者。方案限額見第 3.1 節。
+- 按供應者帳號／專案合併計量請求數、tokens、音訊秒數與 TTS 字元數；每次呼叫取本專案上限與供應者剩餘額度中較小者。方案限額見附錄 A3.1 節。
 
-## 7. 使用流程與狀態
+## A7. 使用流程與狀態
 
-### 7.1 跑前詢問與採用計畫
+### A7.1 跑前詢問與採用計畫
 
 ```mermaid
 sequenceDiagram
@@ -490,7 +670,7 @@ sequenceDiagram
     F-->>U: 顯示進行中的慢跑與計時
 ```
 
-### 7.2 第一階段運動紀錄
+### A7.2 第一階段運動紀錄
 
 **確認與開始**
 
@@ -528,7 +708,7 @@ stateDiagram-v2
 - 缺距離不算配速；缺步數為 `null`。手動紀錄不能顯示為 GPS 或感測器實測。
 - Agent 從已保存的資料提供跑後摘要；首頁重新查本週完成次數。
 
-### 7.3 食物辨識與菜單
+### A7.3 食物辨識與菜單
 
 1. 使用者選擇拍照／檔案，經已驗證的 FastAPI 上傳至主機私有媒體目錄；後端回傳不透明 `image_ref`，不提供檔案路徑。
 2. 上傳成功後以 `image_ref` 建立 analysis job，回 `202`；作業執行器確認所有權、實際大小、格式與影像有效性，移除不必要的 EXIF 後才交給 vision adapter。產生食物候選與份量估計，再查營養資料；無可用來源時標示缺值。
@@ -538,19 +718,19 @@ stateDiagram-v2
 
 辨識不能確認食物時呈現候選或要求補充，不強制產生看似確定的熱量。過敏原篩選由資料規則執行，資料不明的食材不可標成「保證不含」。
 
-## 8. API 與事件契約
+## A8. API 與事件契約
 
 REST 由 FastAPI／Pydantic 產生 OpenAPI；WebSocket 與工具事件使用 JSON Schema，契約版本為 `schema_version = 1`。
 
-### 8.1 瀏覽器 REST API
+### A8.1 瀏覽器 REST API
 
-下列表格省略共同前綴 `/api/v1`；健康檢查、Avatar 與內部作業入口另列完整路徑。瀏覽器身分由 Cloudflare Access 郵件 PIN 驗證；FastAPI 驗證 `Cf-Access-Jwt-Assertion`，Access 登入頁與 logout 由 Cloudflare 在邊緣處理。
+下列表格省略共同前綴 `/api/v1`，為設計中的契約。
 
 **帳號與首頁**
 
 | 方法與路徑 | 用途 |
 | --- | --- |
-| `GET /auth/status` | 回報 Access JWT 身分是否有效，以及該 email 是否可使用人像說話 |
+| `POST /auth/avatar-status` | 回報是否具有人像權限 |
 | `GET /me` | 目前身分 |
 | `GET /profile` | 偏好、過敏原與時區 |
 | `PATCH /profile` | 更新自己的偏好 |
@@ -653,18 +833,18 @@ analysis 狀態採 pending／running／completed／failed。未完成不得修�
 
 provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 
-### 8.2 程序內 Agent 與工具介面
+### A8.2 程序內 Agent 與工具介面
 
 - `ScopeGuard.evaluate(input, task_state, auth_context)` 回傳允許的 TaskSpec、固定拒絕或補充提問；所有文字與 STT 結果都經此入口。
 - `FitnessCoachAgent.run(task_spec, conversation_context, budget)` 作為主後端 Python 模組，輸出統一事件；不另公開原專案 `/ws` 或 `/v1/realtime`。
-- `ToolGateway.execute(tool_name, arguments, auth_context, task_spec)` 驗證工具 allowlist、使用者範圍、schema 與預算；auth_context 由 FastAPI 已驗證的 Access email 建立，不能由模型指定。
+- `ToolGateway.execute(tool_name, arguments, auth_context, task_spec)` 驗證工具 allowlist、使用者範圍、schema 與預算；auth_context 由 FastAPI 已驗證的身分建立，不能由模型指定。
 - 同一程序直接呼叫共用 service，不為 Agent 增設一套公開 internal tools HTTP API。契約在主倉管理，變更由對應模組負責人 review。
 - MCP client 管理初始化、逾時與關閉；營養查詢套用已驗證的使用者範圍，不能卡死整個 WS。
 - 口型若以獨立程序執行，由 avatar adapter 驗證服務身分及存取範圍，不讓瀏覽器直接呼叫內部端點。
 
-### 8.3 WebSocket 事件
+### A8.3 WebSocket 事件
 
-瀏覽器連 `WS /ws/coach?conversation_id=...`，正式網站經 Tunnel 使用 WSS；Cloudflare Access assertion 驗證身份，握手時檢查 Origin 與 conversation 所有權。首次連線交換契約版本與能力；同一 conversation 限制一個活躍回合，由 D1 lease 在 FastAPI／worker 間協調，狀態可跨本機程序重啟保存。
+瀏覽器連 `WS /ws/coach?conversation_id=...`，正式網站經 Tunnel 使用 WSS；握手時檢查 Origin 與 conversation 所有權。首次連線交換契約版本與能力；同一 conversation 限制一個活躍回合，以資料庫租約在 FastAPI／worker 間協調，狀態可跨本機程序重啟保存。
 
 連線可能因網路或主機服務重啟中斷；`session.ready` 提供 session 與連線能力。重連重新驗證並載入已保存狀態，`seq` 重新計數；非預期中斷標記 interrupted，不自動重送輸入、重播音訊或重做保存。
 
@@ -721,7 +901,7 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 
 主入口在確認最終訊息已保存後才轉發 final／completed；若保存失敗，不回報為完整保存成功。中斷訊息可保留部分文字，但必須標為 interrupted，不當作完整計畫。
 
-### 8.4 音訊與口型相容
+### A8.4 音訊與口型相容
 
 - 輸入統一為 mono PCM16 little-endian、16 kHz；瀏覽器實際取樣率可能不同，音訊元件需明確重採樣，不能只改標籤。
 - 輸出統一為 mono PCM16 little-endian、24 kHz；CyborAgent adapter 必須先解碼 MP3／WAV、依來源取樣率重採樣再封裝。
@@ -732,9 +912,9 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 - 初始限制：輸入約 100 ms 一包；單一 JSON frame 上限 256 KiB，單段語音最長 20 秒，待播佇列最多約 10 秒。超限取消該回合並提示重試；數值經實機量測調整。
 - 取消與控制事件優先處理，不因音訊佇列積壓而延遲。首次 `session.ready` 提供編碼、取樣率與能力；版本不相容時拒絕開始收音。
 
-## 9. 資料模型與計算規則
+## A9. 資料模型與計算規則
 
-### 9.1 第一階段實體
+### A9.1 第一階段實體
 
 **帳號與區域**
 
@@ -742,31 +922,8 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 
 | 欄位／資料項目 | 說明 |
 | --- | --- |
-| `user_id` | 後續業務資料的使用者識別；取自已驗證的 Cloudflare Access email |
-| `email` | Cloudflare Access JWT 簽章驗證後的 email；只作身分與資料隔離，不保存郵件密碼 |
-
-#### `auth_codes`（legacy；現行 Access 認證不使用）
-
-| 欄位／資料項目 | 說明 |
-| --- | --- |
-| `email` | 舊版白名單地址欄位；現行 Access 身分不寫入此表 |
-| `code_hash` | 舊版一次性驗證碼 HMAC；現行 Access 認證不使用 |
-| `expires_at`／`attempts` | 到期時間及錯誤嘗試次數 |
-
-#### `auth_sessions`（legacy；現行 Access 認證不使用）
-
-| 欄位／資料項目 | 說明 |
-| --- | --- |
-| `session_hash` | 隨機 session token 的 HMAC，不存明文 token |
-| `email` | 舊版應用程式 session 身分；現行 Access 認證不使用 |
-| `expires_at` | session 到期時間 |
-
-#### `auth_rate_events`（legacy；現行 Access 認證不使用）
-
-| 欄位／資料項目 | 說明 |
-| --- | --- |
-| `bucket` | 舊版驗證碼限流 bucket；現行 Access 認證不使用 |
-| `occurred_at` | 驗證碼要求時間；過期事件在下次請求時清理 |
+| `user_id` | 使用者識別；取自已驗證的身分 |
+| `email` | 僅作身分與資料隔離，不保存郵件密碼 |
 
 #### `profiles`
 
@@ -1022,7 +1179,7 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 | 預算更新 | `usage_budgets` 採原子更新 |
 | 被拒內容 | `request_decisions` 預設不保存被拒的原始內容 |
 
-### 9.2 單位、計算與品質
+### A9.2 單位、計算與品質
 
 | 項目 | 單位／計算／品質規則 |
 | --- | --- |
@@ -1053,14 +1210,14 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 | `model_estimate` | 模型估計來源 |
 | `fixture` | 測試或回放資料來源 |
 | 展示資料標記 | 模擬／回放資料另有 `is_demo = true`，不能呈現為實測 |
-| D1 外鍵 | 依 D1/SQLite 相容設定啟用並驗證 foreign key enforcement |
+| 外鍵 | 啟用並驗證 foreign key enforcement |
 | 資料寫入 | 使用交易 |
 | 運動狀態更新 | 採版本或條件更新防止競態 |
 | 資料遷移 | 遷移有版本 |
 | 初始資料 | seed 有版本 |
 | 既有資料保護 | 不在啟動時任意覆蓋既有資料 |
 
-### 9.3 照片與作業保存
+### A9.3 照片與作業保存
 
 **照片儲存與上傳**
 
@@ -1087,7 +1244,7 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 | job 持久化 | 作業資料需持久化 |
 | 狀態持久化 | 作業狀態需持久化 |
 | 作業執行器 | 由主倉作業執行器處理 |
-| 執行方式 | 同一主機上的本機 worker 經 D1 Gateway 從 D1 job 表領取工作 |
+| 執行方式 | 同一主機上的本機 worker 從資料庫 job 表領取工作 |
 | 執行時限 | 每次有限批次；worker 中斷後依租約與 heartbeat 恢復 |
 | 排程與清理 | 本機排程觸發；不依賴瀏覽器輪詢，並處理到期照片、孤立上傳與媒體清理 |
 | 領取作業 | worker 以交易 claim job |
@@ -1118,9 +1275,9 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 | 素材 | 另作固定資產管理 |
 | 模型權重 | 另作固定資產管理 |
 
-## 10. 可靠性與存取控制
+## A10. 可靠性與存取控制
 
-### 10.1 身分與資料權限
+### A10.1 身分與資料權限
 
 - 主入口使用 HttpOnly、Secure、SameSite cookie；session 在後端可失效。狀態變更 REST 做 CSRF／Origin 檢查，WS 握手驗證允許的 Origin。
 - 一般使用者只看到教練／音色偏好；模型 Base URL、API key、system prompt 編輯屬管理設定。原專案 SOUL／API 面板不能直接當公開設定頁。
@@ -1129,19 +1286,19 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 - 天氣參考 [中央氣象署開放資料](https://opendata.cwa.gov.tw/)；API 金鑰、地圖及 vision provider 設定只在伺服器，圖資顯示所需的公開憑證另限域名與用途。
 - `.env`、DB、照片、音訊、權重、憑證不入 Git；日誌使用 request_id／response_id 關聯，遮罩金鑰、精確位置與照片內容。
 
-### 10.2 斷線與依賴故障
+### A10.2 斷線與依賴故障
 
 - 斷線重連只恢復已保存的對話與業務狀態，不自動重播舊音訊或重送保存動作；明確標記被中斷的回合。
 - 天氣失敗可回傳帶時間的快取；沒有有效資料就提示缺資料。營養／vision 失敗可人工補登；LLM 失敗仍可使用一般業務頁面。
 - Avatar 故障退回待機圖與同段音訊；TTS 故障退回文字。這是故障行為，不能取代正常環境的數位人口型驗收。
 
-### 10.3 重送、衝突與資源限制
+### A10.3 重送、衝突與資源限制
 
-- 第 8.1 節列出的新增／狀態動作以冪等鍵防重；相同 user／operation／key 且內容相同回原結果，內容不同回 `409`。更新以 version 防衝突，刪除採可重試語意；登入不套用業務保存的冪等紀錄。
+- 附錄 A8.1 節列出的新增／狀態動作以冪等鍵防重；相同 user／operation／key 且內容相同回原結果，內容不同回 `409`。更新以 version 防衝突，刪除採可重試語意；登入不套用業務保存的冪等紀錄。
 - 冪等紀錄初始至少保存 7 天，資源另有唯一性約束；過期後客戶端仍須查已保存狀態，不能假設重送安全。模型工具失敗不無限制重試。
 - 語音與模型推理均設可配置的併發上限及逾時；初始以單活躍語音會話驗證。忙碌時提示等待或使用一般業務頁面，文字推理仍受資源上限約束。
 
-## 11. 風險與取捨
+## A11. 風險與取捨
 
 | 風險／取捨 | 應對方式與驗證點 |
 | --- | --- |
@@ -1158,155 +1315,18 @@ provider 原始錯誤、金鑰與內部路徑不直接回傳瀏覽器。
 | 無關輸入／提示詞繞過浪費 tokens | 本地保守篩選、TaskSpec、工具範圍與硬預算；測試關鍵字夾帶、混合要求及直接 API 繞過 |
 | 保守規則誤拒正常需求 | 支援待答脈絡與快捷選項；用有效需求測試集調整，不把不明確輸入全送 LLM |
 | 原程式／模型／圖片來源分散 | 保留來源與授權標示，交付可重現依賴清單；不假設程式碼授權同時涵蓋模型與人像素材 |
-| 外部 API 額度不足或本機主機離線 | 用量控制見第 6.5 節；主機／Tunnel 健康檢查與重啟恢復見第 4.4 節 |
-| 本機 GPU 資源不足或口型耗時 | 依第 3.3 節量測 GPU／VRAM 與併發；超限時靜止人像並提供文字／非 GPU 語音降級 |
-| 免費模型資料使用條款 | 可送模型的資料與正式處理方案依第 3.2 節確認 |
+| 外部 API 額度不足或本機主機離線 | 用量控制見附錄 A6.5 節；主機／Tunnel 健康檢查與重啟恢復見第 10 章 |
+| 本機 GPU 資源不足或口型耗時 | 依附錄 A3.3 節量測 GPU／VRAM 與併發；超限時靜止人像並提供文字／非 GPU 語音降級 |
+| 免費模型資料使用條款 | 可送模型的資料與正式處理方案依附錄 A3.2 節確認 |
 
-## 12. 專案目錄與開發計畫
+## A13. 測試與期末驗收
 
-### 12.1 專案目錄
-
-目前 Phase 1 的實際結構如下；CyborAssistant WebUI 已掛到主 FastAPI 首頁，PC／mobile 資料面板已通過本機瀏覽器版面測試。LLM/S2S/Avatar runtime 未設定，動態口型尚未驗證；CyborAgent tutor runtime 尚未接入健身教練。下文其他里程碑與整合架構仍為目標。
-
-```text
-ai-fitness-coach/
-├── docs/readme.md
-├── install.py
-├── .gitignore
-├── app/
-│   ├── app.py, foodApp.py, .venv/
-│   ├── backend/, contracts/, data/, migrations/, seeds/, web/
-│   ├── nutrition/
-│   └── integrations/{cyborAgent,cyborAssistant}/  # 來源快照
-├── config/                        # 環境範本與 requirements
-├── docs/                          # design、plan、proposal 與指南
-├── scripts/windows/               # 三個本機啟動檔
-└── tests/
-```
-
-### 12.2 第一階段里程碑
-
-**M0｜先確認可整合**
-
-- 交付：必要模組搬移、來源／授權清單、README 同步、統一契約、ScopeGuard／預算控制、免費服務帳號／額度驗證、模型能力與口型核心驗證。
-- 證據：只取得主倉即可載入 chat／avatar；第 3.1 節的模型／語音 API 實際呼叫成功，帳號配額可核對；已知音訊能產生嘴型；無關文字不呼叫模型；合法任務與預算上限可驗證。
-
-**M1｜文字規畫與保存**
-
-- 交付：登入、profile、DB、對話保存、天氣／路線工具、計畫與首頁統計。
-- 證據：真實天氣及已核對路線產生草案；同頁確認後可開始／重整讀回。
-
-**M2｜語音與數位人**
-
-- 交付：STT／TTS、取樣率 adapter、嘴型、插話、手機播放與停止狀態。
-- 證據：同一回合文字與聲音一致；停止後舊音訊／影片不播放；人像無外框且切換不跳動。
-
-**M3｜運動、飲食與 MCP**
-
-- 交付：計時與補登、food job、份量修正、營養資料、MCP 菜單、歷史與刪除。
-- 證據：跑前至跑後、飲食至菜單都可保存、查回與授權刪除。
-
-**M4｜期末整合驗收**
-
-- 交付：完整流程、故障降級、資料隔離、乾淨環境部署、展示資料與操作文件。
-- 證據：第 13 節全通過；記錄主倉版本、來源清單、模型、硬體、用量與量測結果。
-
-M1 是最早可展示切片；M2–M4 完成後才算第一階段交付。模組可依既有分工開發，整合依相依順序驗證；實際日期與工時由團隊另排。
-
-### 12.3 分工對照
-
-| 模組 | README 既有負責人 | 本設計對應交付 |
-| --- | --- | --- |
-| 天氣、定位、地圖路線 | 怡禎 | weather／route services、地圖頁、已核對路線 seed、資料來源與錯誤狀態 |
-| 拍照、Agent、食物熱量 | 允柔 | food vision／熱量流程、教練工具規畫；與 Shaun 協作 Agent runtime 契約 |
-| 營養菜單、資料庫／MCP | 順陞 | migrations／repository、營養資料、MCP server／tools、菜單流程 |
-| AI 人像、即時說話、動作、對話框 | Shaun | 主倉聊天／人像元件、語音、口型、coach event adapter；此處「人像動作」與使用者動作感測不同 |
-| 慢跑計畫／計時業務、主入口與端到端整合 | 尚待指定 | 協調共用契約、run state、登入、主頁面、版本鎖定與整合驗收 |
-| 計步、使用者動作感測 | README 尚未指定；第二階段 | GPS／其他感測輸入、裝置支援與品質驗證 |
-
-Agent 工具與語音 runtime 的共用契約由允柔與 Shaun 共同 review。
-
-### 12.4 環境與可重現啟動
-
-主倉維護 `config/.env.example`，設定鍵集中如下，每項只列一次。供應者與模型預設依第 3.1 節，用量數值依第 6.5 節；金鑰留空，各模組只取得必要機密。
-
-| 群組 | 設定鍵 | 用途 |
-| --- | --- | --- |
-| 資料與登入 | `D1_GATEWAY_URL` | Cloudflare Worker D1 Gateway 服務端 URL |
-| 資料與登入 | `D1_GATEWAY_SECRET` | FastAPI 到 D1 Gateway 的服務認證；只存後端，不注入前端 |
-| 資料與登入 | `DATA_DIR` | 本機私有照片與暫存目錄；不包含正式資料庫，不能是公開 web root |
-| 背景作業 | `JOBS_TRIGGER_SECRET` | 僅有外部受信排程入口時使用；本機 worker 不需要公開此機密 |
-| 資料與登入 | `SESSION_SECRET` | 未來若新增應用程式業務 session 才使用；目前 Access 身分由 JWT 驗證，不核發本機 session |
-| LLM | `LLM_PROVIDER` | 依第 3.1 節選定的供應者 |
-| LLM | `LLM_MODEL` | 依第 3.1 節選定的模型 |
-| LLM | `GEMINI_API_KEY` | 後端 LLM／vision 共用的 key |
-| STT | `STT_PROVIDER` | 語音辨識供應者 |
-| STT | `STT_MODEL` | 語音辨識模型 |
-| STT | `GROQ_API_KEY` | 後端語音辨識 key |
-| TTS | `TTS_PROVIDER` | 語音合成供應者 |
-| TTS | `AZURE_SPEECH_KEY` | Speech 資源 key |
-| TTS | `AZURE_SPEECH_REGION` | 與 Speech 資源相同的區域 |
-| TTS | `TTS_VOICE` | 支援 zh-TW 的音色，M0 實測後固定 |
-| 食物視覺 | `FOOD_VISION_PROVIDER` | 照片辨識供應者 |
-| 食物視覺 | `FOOD_VISION_MODEL` | 照片辨識模型；初始與 LLM_MODEL 相同 |
-| 食物視覺 | `FOOD_VISION_BASE_URL` | 由 vision adapter 使用的端點 |
-| 食物視覺 | `FOOD_VISION_API_KEY` | 可引用 GEMINI_API_KEY，不要求建立第二套 key |
-| 口型 | `AVATAR_SERVICE_URL` | 獨立口型服務位址 |
-| 口型 | `AVATAR_SERVICE_SECRET` | 口型服務認證機密 |
-| 用量控制 | `COACH_MAX_INPUT_CHARS` | 單則文字長度上限 |
-| 用量控制 | `LLM_MAX_INPUT_TOKENS` | 單次 LLM 輸入上限 |
-| 用量控制 | `LLM_MAX_OUTPUT_TOKENS` | 單次 LLM 輸出上限 |
-| 用量控制 | `LLM_MAX_CALLS_PER_TURN` | 每回合模型呼叫次數上限 |
-| 用量控制 | `LLM_TURN_TOKEN_BUDGET` | 每回合 token 預算 |
-| 用量控制 | `LLM_DAILY_TOKEN_BUDGET` | 每帳號每日 token 預算 |
-| 用量控制 | `LLM_GLOBAL_DAILY_TOKEN_BUDGET` | 全站每日 token 預算 |
-| 用量控制 | `COACH_MAX_TURNS_PER_MINUTE` | 每帳號每分鐘新回合上限 |
-| 外部資料 | `CWA_API_KEY` | 後端氣象查詢授權碼 |
-| 外部資料 | `MAP_TILE_URL` | 含限域名／用途圖磚 key 的底圖 URL |
-| 外部資料 | `GEOAPIFY_API_KEY` | 後端動態路由備選 key |
-| 營養 MCP | `NUTRITION_MCP_COMMAND` | 啟動營養 MCP server 的命令 |
-| 儲存 | `STORAGE_BACKEND` | 固定為本機私有檔案儲存 |
-| 儲存 | `LOCAL_STORAGE_DIR` | 主機持久化資料目錄下的私有媒體路徑 |
-| 儲存 | `IMAGE_RETENTION_DAYS` | 照片保存期限 |
-| 認證 | `CF_ACCESS_TEAM_DOMAIN` | Cloudflare Access team issuer 與公鑰來源；私有部署設定 |
-| 認證 | `CF_ACCESS_AUDIENCES` | 允許的 Access application audience tag；逗號分隔，私有部署設定 |
-| 認證 | `AUTH_PUBLIC_ORIGIN` | TLS 於反向代理終止時，用於 CSRF／WebSocket Origin 比對的 Pages 公開 origin |
-| 認證 | `config/whiteList.txt` | 精確比對的人像說話／口型白名單；不限制已驗證使用者的語音回覆 |
-| 認證 | `PUBLIC_REALTIME_URL` | 瀏覽器直連的 WSS hostname；上游 S2S 位址不公開 |
-| 模型 | `DEEPSEEK_API_KEY` | 後續未認證文字 fallback；目前主站需先登入 |
-| 本機模型 | `LOCAL_LLM_BASE_URL` | 認證後本機 LLM 的內部端點 |
-| 本機模型 | `AVATAR_SERVICE_URL` | 本機 avatar GPU 服務，預設 loopback |
-| 展示 | `DEMO_MODE` | 展示模式開關 |
-
-avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定；本機語音模型僅列開發備選。供應者限額的設定鍵與實際值於 M0 補齊。
-
-**啟動流程**
-
-1. 取得主倉指定版本，依來源清單確認素材、權重及授權。
-2. 建立 venv，安裝鎖定的 Python／前端依賴。
-3. 部署 D1 Gateway 並設定 D1 binding 與服務 secret；確認正式 D1 migration 已套用，FastAPI 設定正確的 `D1_GATEWAY_URL`。
-4. 確認 `DATA_DIR` 位於持久化本機磁碟且權限限於服務帳號；照片不在公開靜態目錄或 Git，正式 DB 不落成本機檔案。
-5. 開發使用 `config/.env`；伺服器機密不得注入前端產物或記錄到日誌；本機 SQLite 驗收後，D1 遷移驗證可使用 Wrangler local mode。
-6. 用 D1 migration 工具更新 schema；正式 migration 前先備份／匯出 D1，不在 FastAPI 啟動時任意改 schema。
-7. 啟動 FastAPI、本機 worker 與 loopback avatar service，驗證 health、D1 Gateway 讀寫、MCP 初始化及認證狀態。
-8. 設定 Cloudflare Tunnel 只指向 FastAPI；驗證 Access JWT／Origin、任意已驗證 email 的語音與 WSS、白名單才可呼叫人像口型，以及主機重啟後從 D1 恢復。
-
-啟動、停止、預熱、健康檢查與清理命令一併維護於 README。
-
-對外展示使用 HTTPS／WSS；權重與依賴先備妥。fixture 回放有明確標示，只做備援，不作真實服務串接通過的證據。
-
-### 12.5 版本、發布與回復
-
-發布前備份正式資料庫與依賴清單，schema 優先採可向後相容的增加。部署失敗先回復上個相容的主倉版本與依賴清單；若新 migration 與舊程式不相容，在維護期間回復部署前 DB 備份，並確認其後新增資料的保留方式，不能直接用舊資料覆蓋仍有寫入的系統。
-
-## 13. 測試與期末驗收
-
-### 13.1 第一階段必須通過
+### A13.1 第一階段必須通過
 
 | 情境 | 通過條件 |
 | --- | --- |
 | 首頁與聊天操作 | PC 初始顯示人像、首輪對話後顯示數據面板；Mobile 初始顯示人像；空白不能送出，中文組字不誤送 |
-| Access 身分無效或未登入 | Access 阻擋進入；origin API／WebSocket 無有效 JWT 時拒絕，不能呼叫本機 GPU |
+| 無有效身分 | 個人資料 API 回 401；未通過白名單不能呼叫人像端點 |
 | 最少操作與恢復 | 已有資料時選時間、確認開始即可；開始失敗可重試，重整可恢復既有 active／paused run |
 | 文字詢問今天如何跑 | 有可追蹤的天氣／路線等工具呼叫、來源、時間、可採用計畫，不只泛用聊天 |
 | 地點與路線 | 允許定位或手動選區；支援範圍內顯示真實已核對路線，範圍外明確提示 |
@@ -1324,12 +1344,11 @@ avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定
 | 失敗恢復 | 拒絕麥克風／定位、天氣失效、無效工具 JSON、MCP 中斷、avatar 失敗時有可操作的替代流程 |
 | Tunnel 交付（本機驗收後） | 公開 HTTPS 網站可完成授權流程；服務主機保持開機；停止主機時服務應不可用，重新啟動後依文件恢復 |
 | 外部 API 額度與成本控制 | 模擬 DeepSeek／vision／STT provider 限流、額度耗盡與並行請求；不自動升級或轉付費 |
-| 本機 SQLite 部署與回歸 | 驗證本機部署、服務重啟後資料與 job 持久化及回歸測試；通過並完成人工驗收後才開始 D1 遷移 |
-| D1 持久化（本機驗收後） | 驗證本機服務重啟後仍可讀取 D1 資料與 job；驗證 D1 匯出／備份可還原；D1 binding 不對外暴露 |
+| 本機 SQLite 部署與回歸 | 驗證本機部署、服務重啟後資料與 job 持久化及回歸測試 |
 | WS 中斷與恢復 | 驗證網路／主機重啟造成的中斷；重連可讀回已保存資料，不重播音訊或重做保存 |
 | 照片與非同步作業 | 驗證 10 MB 上限、越權／偽造格式、孤立檔案清理；關閉瀏覽器後本機 worker 仍可執行，worker 中斷後可依租約恢復 |
 
-### 13.2 測試與量測
+### A13.2 測試與量測
 
 - 主後端：狀態轉移、冪等、所有權、營養換算、時區切日、來源缺值的單元／整合測試。
 - 模組契約：REST schema、WS 必要欄位、音訊格式、取消、MCP tool schema 與來源元件相容性。
@@ -1349,7 +1368,7 @@ avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定
 
 效能目標依硬體與模型量測調整。功能 smoke test 至少 10 回合；P95 量測至少 30 回合，記錄樣本數、失敗次數、冷／暖啟動與測試環境。口型超過逾時門檻即降級。
 
-### 13.3 建議展示腳本
+### A13.3 建議展示腳本
 
 1. 登入展示帳號，首頁顯示本週實際完成次數與教練人像。
 2. 使用已知地區，或補選區域／授權一次定位。
@@ -1361,31 +1380,8 @@ avatar 模組另維護口型核心、權重、ffmpeg、GPU 與人物素材設定
 8. 從飲食頁上傳餐點，修正份量並保存，再展示 MCP 菜單建議。
 9. 從紀錄頁查回運動、飲食、菜單及對話，展示刪除與資料隔離。
 
-## 14. 第二階段：GPS 與感測擴充
+## A14. 第二階段：GPS 與感測擴充
 
 第一階段先保留 run_id、metrics source 與品質欄位；第二階段新增 `POST /api/v1/runs/{id}/samples` 批次接收 GPS 點及專用 `run_samples` 表。每筆包含 sample_id、captured_at、lat、lon、accuracy_m、可選 speed_mps，批次有冪等與序號，斷線後可補送。
 
 由後端依時間順序、定位精度與跳點規則重算距離／配速；保存 raw／processed 的關係以便重現。先驗證頁面前景、螢幕鎖定、網路中斷及省電行為，不能承諾所有瀏覽器背景追蹤。GPS 追蹤通過不代表計步或姿態感測通過；後兩者需另外訂感測來源與驗收。
-
-## 15. 待確認事項
-
-| 項目 | 定案條件 |
-| --- | --- |
-| 展示區域與路線 | 建立 seed 前確定校園／區域、核對路線，並驗證 Geoapify 底圖、標示與實際額度 |
-| 模型與中文語音 | M0 驗證 Gemini 工具／照片能力、Groq 中文 STT、Azure F0 中文 TTS、用量計量及端到端延遲 |
-| 免費帳號與額度 | M0 記錄各供應者的實際方案、專案共用額度與重置週期，完成額度耗盡及禁止自動付費驗證 |
-| 模型資料使用 | 依第 3.2 節確認正式個人／健康資料處理方案 |
-| 需求規則與預算 | M0 以正常／拒絕測試集確認意圖規則、每日配額、圖像／音訊成本上限與可接受誤拒率 |
-| 口型核心、素材與資源 | M0 補齊核心與權重並量測本機 GPU／VRAM；M2 固定角色與音色 |
-| 整合與慢跑業務負責人 | M0 前指定主入口、共用契約及 run 模組 owner |
-| 期末日期與工時 | 依截止日與組員工時安排 M0–M4 |
-| 照片保存期限 | M3 前確認期限與刪除規則，初始建議 7 天 |
-| D1 與本機部署驗證 | 本機驗收後驗證 D1 Gateway/binding、schema migration、備份還原、Tunnel、WSS、本機 worker、Access JWT／白名單人像授權與 GPU 私有綁定 |
-| 第二階段感測來源 | GPS 作位置來源；步數與姿態另選感測方式及驗收條件 |
-
-本機主站使用 Cloudflare Access 郵件 PIN 驗證身分；在 owner-only 私有部署檔設定 `CF_ACCESS_TEAM_DOMAIN`、`CF_ACCESS_AUDIENCES`、`AUTH_PUBLIC_ORIGIN=https://demo.hackmad.net` 與 `PUBLIC_REALTIME_URL=wss://cyb.hackmad.net/v1/realtime`，實際 audience／team 值不得提交至 Git。Access JWT email 用於 API 身分與資料隔離；`config/whiteList.txt` 僅控制人像說話與口型，非白名單的已驗證使用者仍可使用語音回覆。無需 Gmail SMTP 或 Gmail 應用程式密碼；舊 auth SQLite migration 保留但現行流程不使用。
-
-
-### 私有設定
-
-安裝程式僅在 `config/config.yaml` 不存在時複製 `config/config.yaml.example`；請在私有設定中填入 Cloudflare Access team domain／audiences、對外 origin／WSS URL 及必要的 DeepSeek 金鑰，不得提交實際值。YAML 設定優先於環境變數；`install.py --check` 不會建立或修改檔案。語音辨識預設為中文（zh）。Edge TTS 預設關閉，啟用後會將文字傳送至 Microsoft 線上服務。ICON LIVE GPU 的端點與認證契約尚未提供，因此設定目前不會接線或呼叫。S2S 啟動腳本可用最後的命令列參數覆寫預設值，`WHISPER_COMPUTE` 可覆寫運算精度。

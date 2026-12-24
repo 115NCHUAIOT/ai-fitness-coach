@@ -329,3 +329,17 @@ HTTP API/WSS 已逐路由設定；現行單一 hostname 公開一般非個人化
 - 網頁集中至 `app/webUI/icon/`、`openStreet/`、`foodCaleries/` 和 `dataWindow/`；主站仍由 `app/app.py` 提供，食物和營養服務保留既有入口。地圖與食物介面提供返回主站的導覽。
 - 驗證：核心 59 項、營養 6 項、WebUI 伺服器 26 項和口型 17 項通過；WebUI 測試中 57 項原先通過，另外兩項修正測試資源路徑後，WebRTC／WebSocket 測試重跑通過。實際 Chrome 驗證登入、人像切換、興大附近設施、手動飲食記錄、本機模擬照片辨識與確認保存，以及營養 MCP 查詢。
 - 使用隔離 WebUI 和口型服務，連接既有本機 S2S 與模型：男女角色各完成一次文字輸入，收到音訊及 HTTP 200 的 Wav2Lip 影片，瀏覽器觸發影片播放。這不代表以人耳確認聲線，亦不涵蓋實體麥克風、真實 GPS 或手機驗收。服務測試使用暫存資料庫；原有 S2S 程序未停止。
+
+---
+
+## 演算法加入紀錄（2026-12-24，分支 `feat/algorithms`）
+
+- [x] 食物影像分類：MobileNetV3 特徵＋SVM／KNN，含「不認得」判斷；`FOOD_VISION_PROVIDER=local`。
+- [x] 食物營養分群：K-means（K=5），菜單推薦依時段加分。
+- [x] 路線加權評分：三種偏好、最多 5 條候選、海拔缺值修正、敏感度分析。
+- [x] 自動驗收 `scripts/ml/verifyAll.py`；文件與[提案](proposal.md)更新。
+- [ ] AHP 比較矩陣由組員討論確認。
+- [ ] 語音與人像未在本次環境測試。
+- [ ] 部署主機更新並安裝 `config/requirements-ml.txt`、重建模型檔後，才能在網站使用本機分類。
+
+數字與限制見[演算法報告](algorithm/report.md)。
