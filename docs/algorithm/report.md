@@ -463,7 +463,20 @@ AHP 一致性比率 CR=0.0119（小於 0.1）。**AHP 矩陣是草案，需由�
 
 ## 8. 重現步驟
 
-在專案根目錄（Windows PowerShell）：
+訓練好的模型可以直接下載：[foodClassifier.joblib](https://github.com/115NCHUAIOT/ai-fitness-coach/releases/download/model-v1/foodClassifier.joblib)（約 26.7 MB，[release 說明](https://github.com/115NCHUAIOT/ai-fitness-coach/releases/tag/model-v1)）。
+
+- 放置路徑：`app/backend/foodCaleries/ml/foodClassifier.joblib`
+- SHA-256：`6eeacb1d183e0691c2507a21c103b79ad19d1fd795e236ffff5997f9048cd6d5`
+- 套件版本需和 `config/requirements-ml.txt` 一致。joblib 檔載入時可以執行程式，只載入本專案提供的檔案。
+
+PowerShell 下載與核對（在專案根目錄）：
+
+```powershell
+curl.exe -L -o app\backend\foodCaleries\ml\foodClassifier.joblib https://github.com/115NCHUAIOT/ai-fitness-coach/releases/download/model-v1/foodClassifier.joblib
+(Get-FileHash app\backend\foodCaleries\ml\foodClassifier.joblib -Algorithm SHA256).Hash
+```
+
+若要自己重新訓練（會覆蓋下載的模型檔），在專案根目錄（Windows PowerShell）：
 
 ```powershell
 py -3.11 install.py

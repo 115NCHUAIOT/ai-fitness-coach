@@ -74,7 +74,13 @@ cd ..\..\..
 
 私有設定從 `config/config.yaml.example`、`config/.env.example`、`config/.env.food.example` 複製；實際設定檔不進 Git。
 
-本機食物分類另需 `config/requirements-ml.txt` 與模型檔，步驟見[演算法報告第 8 節](docs/algorithm/report.md#8-重現步驟)，再於 `config/.env.food` 設定 `FOOD_VISION_PROVIDER=local`。
+本機食物分類另需 `config/requirements-ml.txt` 與模型檔，可下載現成模型或依[演算法報告第 8 節](docs/algorithm/report.md#8-重現步驟)重新訓練，再於 `config/.env.food` 設定 `FOOD_VISION_PROVIDER=local`。
+
+訓練好的模型可以直接下載：[foodClassifier.joblib](https://github.com/115NCHUAIOT/ai-fitness-coach/releases/download/model-v1/foodClassifier.joblib)（約 26.7 MB，[release 說明](https://github.com/115NCHUAIOT/ai-fitness-coach/releases/tag/model-v1)）。
+
+- 放置路徑：`app/backend/foodCaleries/ml/foodClassifier.joblib`
+- SHA-256：`6eeacb1d183e0691c2507a21c103b79ad19d1fd795e236ffff5997f9048cd6d5`
+- 套件版本需和 `config/requirements-ml.txt` 一致。joblib 檔載入時可以執行程式，只載入本專案提供的檔案。
 
 ## 執行
 
@@ -109,7 +115,7 @@ npm test
 | --- | --- | --- |
 | 核心 | 134 項中 133 項通過 | `test_shell_exports_quote_values` 依賴 bash 行為，修改前在 Windows 就失敗 |
 | 營養 | 7 項全部通過 | |
-| 網頁 | 197 項中 194 項通過 | 3 項需要語音後端的 Python 環境，本機未測試 |
+| 網頁 | 199 項中 196 項通過 | 3 項需要語音後端的 Python 環境，本機未測試 |
 
 ## 重現實驗
 
