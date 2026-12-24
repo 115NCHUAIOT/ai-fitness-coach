@@ -1,0 +1,17 @@
+[
+  {"class": "dumplings", "name_zh": "豬肉水餃", "default_grams": 220},
+  {"class": "fried_rice", "name_zh": "炒飯", "default_grams": 300},
+  {"class": "ramen", "name_zh": "拉麵", "default_grams": 450},
+  {"class": "sushi", "name_zh": "壽司", "default_grams": 200},
+  {"class": "miso_soup", "name_zh": "味噌湯", "default_grams": 250},
+  {"class": "edamame", "name_zh": "毛豆", "default_grams": 100},
+  {"class": "omelette", "name_zh": "歐姆蛋", "default_grams": 120},
+  {"class": "grilled_salmon", "name_zh": "烤鮭魚", "default_grams": 120},
+  {"class": "steak", "name_zh": "牛排", "default_grams": 150},
+  {"class": "chicken_curry", "name_zh": "咖哩雞", "default_grams": 250},
+  {"class": "hamburger", "name_zh": "漢堡", "default_grams": 200},
+  {"class": "french_fries", "name_zh": "薯條", "default_grams": 100},
+  {"class": "pizza", "name_zh": "披薩", "default_grams": 200},
+  {"class": "club_sandwich", "name_zh": "總匯三明治", "default_grams": 200},
+  {"class": "ice_cream", "name_zh": "冰淇淋", "default_grams": 100}
+]

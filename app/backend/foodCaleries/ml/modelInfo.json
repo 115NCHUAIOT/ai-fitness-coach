@@ -1,0 +1,6 @@
+{
+  "model_version": "mobilenetv3-large+svm-food15-v1",
+  "classifier": "SVM",
+  "backbone": "mobilenet_v3_large(IMAGENET1K_V2)",
+  "size_mb": 26.7236
+}

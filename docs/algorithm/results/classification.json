@@ -1,0 +1,927 @@
+{
+  "generated_at": "2026-12-24T09:23:29+08:00",
+  "environment": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "python": "3.11.4",
+    "packages": {
+      "torch": "2.14.1+cu126",
+      "torchvision": "0.29.1+cu126",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "scikit-learn": "1.9.1",
+      "pandas": "3.1.2",
+      "matplotlib": "3.11.2",
+      "joblib": "1.6.0"
+    },
+    "gpu": "NVIDIA GeForce GTX 1650",
+    "device_used": "cuda"
+  },
+  "parameters": {
+    "random_state": 42,
+    "backbone": "mobilenet_v3_large(IMAGENET1K_V2)",
+    "feature_dim": 960,
+    "batch_size": 32,
+    "dtype": "float32"
+  },
+  "dataset": {
+    "name": "Food-101",
+    "classes": [
+      "dumplings",
+      "fried_rice",
+      "ramen",
+      "sushi",
+      "miso_soup",
+      "edamame",
+      "omelette",
+      "grilled_salmon",
+      "steak",
+      "chicken_curry",
+      "hamburger",
+      "french_fries",
+      "pizza",
+      "club_sandwich",
+      "ice_cream"
+    ],
+    "train": 9000,
+    "val": 2250,
+    "test": 3750,
+    "per_class": {
+      "train": 600,
+      "val": 150,
+      "test": 250
+    },
+    "official_split": true,
+    "unknown_val_classes": [
+      "beef_carpaccio",
+      "carrot_cake",
+      "escargots",
+      "foie_gras",
+      "tacos"
+    ],
+    "unknown_test_classes": [
+      "caesar_salad",
+      "caprese_salad",
+      "cheesecake",
+      "deviled_eggs",
+      "ravioli"
+    ]
+  },
+  "search": {
+    "knn": [
+      {
+        "params": {
+          "k": 1,
+          "metric": "euclidean"
+        },
+        "val_macro_f1": 0.6987
+      },
+      {
+        "params": {
+          "k": 3,
+          "metric": "euclidean"
+        },
+        "val_macro_f1": 0.721
+      },
+      {
+        "params": {
+          "k": 5,
+          "metric": "euclidean"
+        },
+        "val_macro_f1": 0.7341
+      },
+      {
+        "params": {
+          "k": 7,
+          "metric": "euclidean"
+        },
+        "val_macro_f1": 0.7348
+      },
+      {
+        "params": {
+          "k": 11,
+          "metric": "euclidean"
+        },
+        "val_macro_f1": 0.7359
+      },
+      {
+        "params": {
+          "k": 15,
+          "metric": "euclidean"
+        },
+        "val_macro_f1": 0.7242
+      },
+      {
+        "params": {
+          "k": 1,
+          "metric": "cosine"
+        },
+        "val_macro_f1": 0.7721
+      },
+      {
+        "params": {
+          "k": 3,
+          "metric": "cosine"
+        },
+        "val_macro_f1": 0.7869
+      },
+      {
+        "params": {
+          "k": 5,
+          "metric": "cosine"
+        },
+        "val_macro_f1": 0.8083
+      },
+      {
+        "params": {
+          "k": 7,
+          "metric": "cosine"
+        },
+        "val_macro_f1": 0.8085
+      },
+      {
+        "params": {
+          "k": 11,
+          "metric": "cosine"
+        },
+        "val_macro_f1": 0.8145
+      },
+      {
+        "params": {
+          "k": 15,
+          "metric": "cosine"
+        },
+        "val_macro_f1": 0.8124
+      }
+    ],
+    "svm": [
+      {
+        "params": {
+          "kernel": "linear",
+          "C": 0.1
+        },
+        "val_macro_f1": 0.8385
+      },
+      {
+        "params": {
+          "kernel": "linear",
+          "C": 1
+        },
+        "val_macro_f1": 0.8385
+      },
+      {
+        "params": {
+          "kernel": "linear",
+          "C": 10
+        },
+        "val_macro_f1": 0.8385
+      },
+      {
+        "params": {
+          "kernel": "rbf",
+          "C": 0.1,
+          "gamma": "scale"
+        },
+        "val_macro_f1": 0.7558
+      },
+      {
+        "params": {
+          "kernel": "rbf",
+          "C": 0.1,
+          "gamma": 0.001
+        },
+        "val_macro_f1": 0.7584
+      },
+      {
+        "params": {
+          "kernel": "rbf",
+          "C": 1,
+          "gamma": "scale"
+        },
+        "val_macro_f1": 0.8357
+      },
+      {
+        "params": {
+          "kernel": "rbf",
+          "C": 1,
+          "gamma": 0.001
+        },
+        "val_macro_f1": 0.8364
+      },
+      {
+        "params": {
+          "kernel": "rbf",
+          "C": 10,
+          "gamma": "scale"
+        },
+        "val_macro_f1": 0.8417
+      },
+      {
+        "params": {
+          "kernel": "rbf",
+          "C": 10,
+          "gamma": 0.001
+        },
+        "val_macro_f1": 0.8429
+      }
+    ],
+    "logreg": [
+      {
+        "params": {
+          "C": 0.01
+        },
+        "val_macro_f1": 0.869
+      },
+      {
+        "params": {
+          "C": 0.1
+        },
+        "val_macro_f1": 0.8488
+      },
+      {
+        "params": {
+          "C": 1
+        },
+        "val_macro_f1": 0.8356
+      }
+    ]
+  },
+  "models": [
+    {
+      "name": "SVM",
+      "best_params": {
+        "kernel": "rbf",
+        "C": 10,
+        "gamma": 0.001
+      },
+      "val_macro_f1": 0.8429,
+      "test_accuracy": 0.8861,
+      "test_macro_f1": 0.8867,
+      "ms_per_image": 6.1761,
+      "size_mb": 31.8447,
+      "fit_seconds": 36.4293,
+      "per_class": [
+        {
+          "class": "dumplings",
+          "name_zh": "豬肉水餃",
+          "precision": 0.9662,
+          "recall": 0.916,
+          "f1": 0.9405,
+          "support": 250
+        },
+        {
+          "class": "fried_rice",
+          "name_zh": "炒飯",
+          "precision": 0.8929,
+          "recall": 0.9,
+          "f1": 0.8964,
+          "support": 250
+        },
+        {
+          "class": "ramen",
+          "name_zh": "拉麵",
+          "precision": 0.9036,
+          "recall": 0.9,
+          "f1": 0.9018,
+          "support": 250
+        },
+        {
+          "class": "sushi",
+          "name_zh": "壽司",
+          "precision": 0.8755,
+          "recall": 0.872,
+          "f1": 0.8737,
+          "support": 250
+        },
+        {
+          "class": "miso_soup",
+          "name_zh": "味噌湯",
+          "precision": 0.9661,
+          "recall": 0.912,
+          "f1": 0.9383,
+          "support": 250
+        },
+        {
+          "class": "edamame",
+          "name_zh": "毛豆",
+          "precision": 0.9959,
+          "recall": 0.972,
+          "f1": 0.9838,
+          "support": 250
+        },
+        {
+          "class": "omelette",
+          "name_zh": "歐姆蛋",
+          "precision": 0.796,
+          "recall": 0.796,
+          "f1": 0.796,
+          "support": 250
+        },
+        {
+          "class": "grilled_salmon",
+          "name_zh": "烤鮭魚",
+          "precision": 0.7695,
+          "recall": 0.788,
+          "f1": 0.7787,
+          "support": 250
+        },
+        {
+          "class": "steak",
+          "name_zh": "牛排",
+          "precision": 0.8386,
+          "recall": 0.852,
+          "f1": 0.8452,
+          "support": 250
+        },
+        {
+          "class": "chicken_curry",
+          "name_zh": "咖哩雞",
+          "precision": 0.8519,
+          "recall": 0.828,
+          "f1": 0.8398,
+          "support": 250
+        },
+        {
+          "class": "hamburger",
+          "name_zh": "漢堡",
+          "precision": 0.9386,
+          "recall": 0.856,
+          "f1": 0.8954,
+          "support": 250
+        },
+        {
+          "class": "french_fries",
+          "name_zh": "薯條",
+          "precision": 0.9098,
+          "recall": 0.928,
+          "f1": 0.9188,
+          "support": 250
+        },
+        {
+          "class": "pizza",
+          "name_zh": "披薩",
+          "precision": 0.9412,
+          "recall": 0.96,
+          "f1": 0.9505,
+          "support": 250
+        },
+        {
+          "class": "club_sandwich",
+          "name_zh": "總匯三明治",
+          "precision": 0.9118,
+          "recall": 0.868,
+          "f1": 0.8893,
+          "support": 250
+        },
+        {
+          "class": "ice_cream",
+          "name_zh": "冰淇淋",
+          "precision": 0.7763,
+          "recall": 0.944,
+          "f1": 0.852,
+          "support": 250
+        }
+      ]
+    },
+    {
+      "name": "KNN",
+      "best_params": {
+        "k": 11,
+        "metric": "cosine"
+      },
+      "val_macro_f1": 0.8145,
+      "test_accuracy": 0.856,
+      "test_macro_f1": 0.8574,
+      "ms_per_image": 36.6087,
+      "size_mb": 37.9507,
+      "fit_seconds": 0.0435,
+      "per_class": [
+        {
+          "class": "dumplings",
+          "name_zh": "豬肉水餃",
+          "precision": 0.9574,
+          "recall": 0.9,
+          "f1": 0.9278,
+          "support": 250
+        },
+        {
+          "class": "fried_rice",
+          "name_zh": "炒飯",
+          "precision": 0.8246,
+          "recall": 0.94,
+          "f1": 0.8785,
+          "support": 250
+        },
+        {
+          "class": "ramen",
+          "name_zh": "拉麵",
+          "precision": 0.7627,
+          "recall": 0.9,
+          "f1": 0.8257,
+          "support": 250
+        },
+        {
+          "class": "sushi",
+          "name_zh": "壽司",
+          "precision": 0.8831,
+          "recall": 0.816,
+          "f1": 0.8482,
+          "support": 250
+        },
+        {
+          "class": "miso_soup",
+          "name_zh": "味噌湯",
+          "precision": 0.9692,
+          "recall": 0.88,
+          "f1": 0.9224,
+          "support": 250
+        },
+        {
+          "class": "edamame",
+          "name_zh": "毛豆",
+          "precision": 0.996,
+          "recall": 0.992,
+          "f1": 0.994,
+          "support": 250
+        },
+        {
+          "class": "omelette",
+          "name_zh": "歐姆蛋",
+          "precision": 0.6851,
+          "recall": 0.792,
+          "f1": 0.7347,
+          "support": 250
+        },
+        {
+          "class": "grilled_salmon",
+          "name_zh": "烤鮭魚",
+          "precision": 0.6764,
+          "recall": 0.744,
+          "f1": 0.7086,
+          "support": 250
+        },
+        {
+          "class": "steak",
+          "name_zh": "牛排",
+          "precision": 0.7764,
+          "recall": 0.764,
+          "f1": 0.7702,
+          "support": 250
+        },
+        {
+          "class": "chicken_curry",
+          "name_zh": "咖哩雞",
+          "precision": 0.8626,
+          "recall": 0.728,
+          "f1": 0.7896,
+          "support": 250
+        },
+        {
+          "class": "hamburger",
+          "name_zh": "漢堡",
+          "precision": 0.9563,
+          "recall": 0.788,
+          "f1": 0.864,
+          "support": 250
+        },
+        {
+          "class": "french_fries",
+          "name_zh": "薯條",
+          "precision": 0.891,
+          "recall": 0.948,
+          "f1": 0.9186,
+          "support": 250
+        },
+        {
+          "class": "pizza",
+          "name_zh": "披薩",
+          "precision": 0.9393,
+          "recall": 0.928,
+          "f1": 0.9336,
+          "support": 250
+        },
+        {
+          "class": "club_sandwich",
+          "name_zh": "總匯三明治",
+          "precision": 0.8,
+          "recall": 0.848,
+          "f1": 0.8233,
+          "support": 250
+        },
+        {
+          "class": "ice_cream",
+          "name_zh": "冰淇淋",
+          "precision": 0.9776,
+          "recall": 0.872,
+          "f1": 0.9218,
+          "support": 250
+        }
+      ]
+    }
+  ],
+  "feature_ms_per_image": 17.2149,
+  "random_baseline": 0.0667,
+  "selected": "SVM",
+  "selection_rule": "以驗證集 Macro-F1 選擇",
+  "confusion_matrix": {
+    "labels": [
+      "dumplings",
+      "fried_rice",
+      "ramen",
+      "sushi",
+      "miso_soup",
+      "edamame",
+      "omelette",
+      "grilled_salmon",
+      "steak",
+      "chicken_curry",
+      "hamburger",
+      "french_fries",
+      "pizza",
+      "club_sandwich",
+      "ice_cream"
+    ],
+    "matrix": [
+      [
+        229,
+        0,
+        1,
+        3,
+        0,
+        0,
+        3,
+        3,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        8
+      ],
+      [
+        0,
+        225,
+        0,
+        2,
+        1,
+        0,
+        7,
+        4,
+        2,
+        3,
+        0,
+        0,
+        0,
+        0,
+        6
+      ],
+      [
+        0,
+        3,
+        225,
+        3,
+        4,
+        1,
+        1,
+        0,
+        1,
+        8,
+        0,
+        0,
+        2,
+        1,
+        1
+      ],
+      [
+        0,
+        0,
+        2,
+        218,
+        0,
+        0,
+        6,
+        9,
+        2,
+        2,
+        0,
+        0,
+        0,
+        0,
+        11
+      ],
+      [
+        1,
+        2,
+        6,
+        0,
+        228,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0,
+        8
+      ],
+      [
+        1,
+        0,
+        0,
+        2,
+        0,
+        243,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4
+      ],
+      [
+        1,
+        5,
+        2,
+        3,
+        0,
+        0,
+        199,
+        8,
+        4,
+        5,
+        3,
+        1,
+        9,
+        7,
+        3
+      ],
+      [
+        1,
+        7,
+        1,
+        8,
+        0,
+        0,
+        11,
+        197,
+        15,
+        6,
+        1,
+        1,
+        0,
+        1,
+        1
+      ],
+      [
+        0,
+        1,
+        1,
+        2,
+        0,
+        0,
+        1,
+        24,
+        213,
+        1,
+        0,
+        2,
+        0,
+        1,
+        4
+      ],
+      [
+        1,
+        6,
+        10,
+        3,
+        2,
+        0,
+        7,
+        7,
+        2,
+        207,
+        0,
+        0,
+        3,
+        0,
+        2
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        1,
+        11,
+        1,
+        214,
+        7,
+        0,
+        7,
+        7
+      ],
+      [
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        2,
+        1,
+        1,
+        2,
+        232,
+        0,
+        2,
+        7
+      ],
+      [
+        0,
+        3,
+        0,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0,
+        1,
+        0,
+        0,
+        240,
+        1,
+        2
+      ],
+      [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        9,
+        1,
+        0,
+        0,
+        6,
+        11,
+        0,
+        217,
+        4
+      ],
+      [
+        2,
+        0,
+        0,
+        2,
+        1,
+        0,
+        1,
+        0,
+        3,
+        2,
+        2,
+        0,
+        1,
+        0,
+        236
+      ]
+    ]
+  },
+  "top_confusions": [
+    {
+      "true": "steak",
+      "predicted": "grilled_salmon",
+      "count": 24
+    },
+    {
+      "true": "grilled_salmon",
+      "predicted": "steak",
+      "count": 15
+    },
+    {
+      "true": "club_sandwich",
+      "predicted": "french_fries",
+      "count": 11
+    }
+  ],
+  "unknown_rejection": {
+    "scores_compared": [
+      {
+        "name": "svm_probability",
+        "val_auroc": 0.5736
+      },
+      {
+        "name": "svm_decision_max",
+        "val_auroc": 0.8065
+      },
+      {
+        "name": "svm_decision_margin",
+        "val_auroc": 0.6379
+      },
+      {
+        "name": "knn_distance",
+        "val_auroc": 0.7268
+      },
+      {
+        "name": "logreg_probability",
+        "val_auroc": 0.8305
+      }
+    ],
+    "selected": "logreg_probability",
+    "threshold": 0.4877,
+    "target_false_reject_rate": 0.1,
+    "val_false_reject_rate": 0.1,
+    "val_correct_reject_rate": 0.4213,
+    "test_auroc": 0.8731,
+    "correct_reject_rate": 0.484,
+    "false_reject_rate": 0.0776,
+    "scorer_trained_on": "train（不含驗證集），讓驗證集選出的門檻可直接使用"
+  },
+  "bundle": {
+    "path": "app/backend/foodCaleries/ml/foodClassifier.joblib",
+    "size_mb": 26.7236,
+    "committed": false
+  },
+  "examples": {
+    "correct": [
+      {
+        "path": "app/data/ml/food101/food-101/images/chicken_curry/84451.jpg",
+        "true": "chicken_curry",
+        "predicted": "chicken_curry",
+        "score": 0.9623,
+        "confidence": "high"
+      },
+      {
+        "path": "app/data/ml/food101/food-101/images/fried_rice/1972338.jpg",
+        "true": "fried_rice",
+        "predicted": "fried_rice",
+        "score": 0.8708,
+        "confidence": "medium"
+      },
+      {
+        "path": "app/data/ml/food101/food-101/images/french_fries/3681905.jpg",
+        "true": "french_fries",
+        "predicted": "french_fries",
+        "score": 0.9924,
+        "confidence": "high"
+      }
+    ],
+    "wrong": [
+      {
+        "path": "app/data/ml/food101/food-101/images/fried_rice/2879261.jpg",
+        "true": "fried_rice",
+        "predicted": "sushi",
+        "score": 0.3539,
+        "confidence": "low"
+      },
+      {
+        "path": "app/data/ml/food101/food-101/images/chicken_curry/305227.jpg",
+        "true": "chicken_curry",
+        "predicted": "omelette",
+        "score": 0.4046,
+        "confidence": "low"
+      },
+      {
+        "path": "app/data/ml/food101/food-101/images/french_fries/391321.jpg",
+        "true": "french_fries",
+        "predicted": "chicken_curry",
+        "score": 0.4528,
+        "confidence": "low"
+      }
+    ],
+    "unknown": [
+      {
+        "path": "app/data/ml/food101/food-101/images/cheesecake/3156270.jpg",
+        "true": "cheesecake",
+        "predicted": "ice_cream",
+        "score": 0.412,
+        "confidence": "low"
+      },
+      {
+        "path": "app/data/ml/food101/food-101/images/ravioli/616979.jpg",
+        "true": "ravioli",
+        "predicted": "omelette",
+        "score": 0.6047,
+        "confidence": "medium"
+      },
+      {
+        "path": "app/data/ml/food101/food-101/images/deviled_eggs/3411375.jpg",
+        "true": "deviled_eggs",
+        "predicted": "dumplings",
+        "score": 0.4124,
+        "confidence": "low"
+      }
+    ]
+  }
+}

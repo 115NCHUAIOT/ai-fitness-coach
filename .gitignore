@@ -49,3 +49,6 @@ whiteList.txt
 go
 dp.md
 .gitignore
+
+# 食物分類模型超過 20 MB，不進 Git；重建方式見 docs/algorithm/report.md
+/app/backend/foodCaleries/ml/*.joblib
