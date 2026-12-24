@@ -136,7 +136,7 @@ SVM 測試 Macro-F1 為 0.8867，高於 KNN 的 0.8574。「不認得食物」�
 07: 各取驗證 Macro-F1 最高的參數
 08: 用訓練＋驗證集重新訓練，在測試集評估一次
 09: 上線模型 ← 驗證 Macro-F1 較高者
-10: 以驗證集 AUROC 選「不認得」分數
+10: 以驗證集 AUC（ROC 曲線下面積）選「不認得」分數
 11: 門檻 ← 已知類別驗證分數的第 10 百分位
 ```
 
@@ -228,7 +228,7 @@ SVM 測試 Macro-F1 為 0.8867，高於 KNN 的 0.8574。「不認得食物」�
 
 **Q. Quality and Quantity**
 
-指標：Accuracy、Macro-F1、單張推論時間、AUROC、正確拒絕率、誤拒率、inertia、輪廓係數、一致性比率、第一名不變比率。
+指標：Accuracy、Macro-F1、單張推論時間、AUC、正確拒絕率、誤拒率、inertia、輪廓係數、一致性比率、第一名不變比率。
 
 **R. Related method to compare**
 
@@ -256,6 +256,14 @@ KNN 的 K 與距離；SVM 的核、C、gamma；Logistic Regression 的 C；拒�
 
 ![混淆矩陣](algorithm/figures/confusionMatrix.png)
 
+![SVM 與 KNN 混淆矩陣](algorithm/figures/confusionMatrixSvmKnn.png)
+
+上圖（測試集）並排比較兩個模型：牛排判成烤鮭魚的張數，SVM 是 24、KNN 是 38。
+
+![學習曲線](algorithm/figures/learningCurve.png)
+
+學習曲線（驗證集，沿用已選參數）：每類 25 張時 KNN 較高，每類 100 張以上 SVM 較高；到每類 600 張時 SVM 為 0.8429、KNN 為 0.8145，兩者仍在上升。
+
 最常搞混的類別：
 
 <!-- results:confusions -->
@@ -269,7 +277,7 @@ KNN 的 K 與距離；SVM 的核、C、gamma；Logistic Regression 的 C；拒�
 不認得食物的判斷：
 
 <!-- results:rejection -->
-| 選用分數 | 門檻 | 測試 AUROC | 正確拒絕率 | 誤拒率 |
+| 選用分數 | 門檻 | 測試 AUC | 正確拒絕率 | 誤拒率 |
 |---|---|---|---|---|
 | logreg_probability | 0.4877 | 0.8731 | 0.4840 | 0.0776 |
 <!-- /results -->

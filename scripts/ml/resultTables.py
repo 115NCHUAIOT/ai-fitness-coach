@@ -48,10 +48,10 @@ def blocks() -> dict[str, str]:
                              for r in selected["per_class"]])
     out["confusions"] = table(["實際", "被判成", "張數"],
                               [[zh[r["true"]], zh[r["predicted"]], r["count"]] for r in cls["top_confusions"]])
-    out["rejectionScores"] = table(["分數", "驗證 AUROC"],
+    out["rejectionScores"] = table(["分數", "驗證 AUC"],
                                    [[r["name"], r["val_auroc"]] for r in rejection["scores_compared"]])
     out["rejection"] = table(
-        ["選用分數", "門檻", "測試 AUROC", "正確拒絕率", "誤拒率"],
+        ["選用分數", "門檻", "測試 AUC", "正確拒絕率", "誤拒率"],
         [[rejection["selected"], rejection["threshold"], rejection["test_auroc"],
           rejection["correct_reject_rate"], rejection["false_reject_rate"]]])
     out["clusterK"] = table(["K", "inertia", "輪廓係數"],
