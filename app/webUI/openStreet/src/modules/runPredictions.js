@@ -41,7 +41,7 @@ const paceText = pace => {
 
 export function createRunPredictions({root, weight, pace, weightError, paceError, departure,
   document: doc = globalThis.document, fetch: request = (...args) => globalThis.fetch(...args),
-  onResult = () => {}, delay = 400}) {
+  onResult = () => {}, delay = 400, jump = null}) {
   let route = null, routeKey = null, controller = null, timer = null, serial = 0;
 
   function node(tag, text, className, parent) {
@@ -60,7 +60,11 @@ export function createRunPredictions({root, weight, pace, weightError, paceError
     return element;
   }
 
+  // 「看跑步預測」只在有預測結果時出現。
+  const offerJump = shown => { if (jump) jump.hidden = !shown; };
+
   function message(text, retry = false) {
+    offerJump(false);
     root.replaceChildren();
     root.hidden = false;
     node("h2", "跑步預測", "", root);
@@ -82,6 +86,7 @@ export function createRunPredictions({root, weight, pace, weightError, paceError
   function clear() {
     cancel();
     route = routeKey = null;
+    offerJump(false);
     root.replaceChildren();
     root.hidden = true;
   }
@@ -170,6 +175,7 @@ export function createRunPredictions({root, weight, pace, weightError, paceError
     ]);
 
     bestStartCard(data);
+    offerJump(true);
   }
 
   async function compute() {

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
 import { createRunPredictions, parsePace, parseWeight, pickHours } from '../../openStreet/src/modules/runPredictions.js';
 
 function element(tag = 'div') {
@@ -131,4 +133,64 @@ test('failure offers retry without throwing; invalid input is not sent', async (
   assert.match(ui.weightError.textContent, /30 到 200/);
   ui.predictions.clear();
   assert.equal(ui.root.hidden, true);
+});
+
+// 用 outdoors.js 實際的「接收主頁路線」與「規劃按鈕」兩段程式，接上真的預測模組。
+async function planningPage() {
+  const source = await readFile(new URL('../../openStreet/src/pages/outdoors.js', import.meta.url), 'utf8');
+  const jump = element('button');
+  const nodes = { root: element(), weight: element(), pace: element(), weightError: element(), paceError: element() };
+  const calls = [], plans = [];
+  const predictions = createRunPredictions({
+    ...nodes, jump, departure: () => '', delay: 1, document: { createElement: element },
+    fetch: async (url) => { calls.push(url); return reply(data()); },
+  });
+  const controls = {};
+  const $ = (id) => controls[id] ??= { textContent: '', value: '', valueAsNumber: 3, disabled: false, checkValidity: () => true };
+  const window = { location: { origin: 'https://coach.test' }, parent: { postMessage() {} },
+    addEventListener(type, handler) { this.receive = handler; } };
+  const context = vm.createContext({ $, predictions, window, AbortController, Date, Number, JSON, Array, Math,
+    tileURL: 'tiles', originPoint: [24.12, 120.67], locationSource: 'map_pin', locationTime: null, selected: null,
+    tracker: { tracking: false }, time: { value: '' }, publishContext() {}, drawMap() {}, showRouteFacilities() {},
+    planRoute: (body, { signal }) => new Promise((resolve, reject) => {
+      plans.push(reject);
+      signal.addEventListener('abort', () => reject(new Error('aborted')));
+    }),
+  });
+  vm.runInContext(source.slice(source.indexOf('let planRequest = null;'), source.indexOf('function showError')), context);
+  vm.runInContext(source.slice(source.indexOf('// Only the same-origin coach frame')), context);
+  window.receive({ origin: window.location.origin, source: window.parent, data: { type: 'fitness-run-route', routeKey: 'home-1',
+    route: { ...route(), geojson: { type: 'LineString', coordinates: route().geojson.coordinates } } } });
+  await new Promise((resolve) => setImmediate(resolve));
+  const unchanged = () => {
+    assert.equal(nodes.root.hidden, false);
+    assert.equal(jump.hidden, false);
+    assert.match(textOf(nodes.root), /約 136 大卡/);
+    assert.equal(calls.length, 1);
+  };
+  return { $, plans, jump, predictions, unchanged };
+}
+
+test('cancelling a plan in progress keeps the route sent by the coach and its prediction', async () => {
+  for (const change of ['plan-km', 'plan-preference']) {
+    const page = await planningPage();
+    page.unchanged();
+    const pending = page.$('plan-run').onclick();
+    page.unchanged();
+    const control = page.$(change);
+    (control.oninput ?? control.onchange)();
+    await pending;
+    page.unchanged();
+  }
+});
+
+test('a failed plan keeps the old prediction; clearing removes the jump button', async () => {
+  const page = await planningPage();
+  const pending = page.$('plan-run').onclick();
+  page.plans[0](new Error('規劃失敗。'));
+  await pending;
+  assert.match(page.$('plan-status').textContent, /規劃失敗/);
+  page.unchanged();
+  page.predictions.clear();
+  assert.equal(page.jump.hidden, true);
 });

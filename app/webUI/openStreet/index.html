@@ -9,9 +9,9 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/map-assets/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/map-assets/src/modules/runningMap.css?v=modules1">
-  <link rel="stylesheet" href="/map-assets/src/styles/outdoors.css?v=predictions-v1">
+  <link rel="stylesheet" href="/map-assets/src/styles/outdoors.css?v=predictions-v2">
   <script defer src="/map-assets/vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="/map-assets/src/pages/outdoors.js?v=predictions-v1"></script>
+  <script type="module" src="/map-assets/src/pages/outdoors.js?v=predictions-v2"></script>
 </head>
 <body>
   <header>
@@ -91,7 +91,8 @@
           <textarea aria-label="可手動複製的路線資訊" readonly id="manual-copy" hidden></textarea>
           <p role="status" id="copy-status"></p>
         </div>
-        <section id="run-predictions" aria-label="跑步預測" aria-live="polite" hidden></section>
+        <button id="show-predictions" type="button" hidden>看跑步預測</button>
+        <section id="run-predictions" aria-label="跑步預測" aria-live="polite" tabindex="-1" hidden></section>
       </section>
 
       <section class="map-card" aria-label="路線地圖與使用條件">

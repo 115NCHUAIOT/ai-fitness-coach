@@ -293,10 +293,16 @@ and the no-cookie policy are unchanged. No live provider calls are used in tests
 | 提醒 | 氣溫 32°C 以上或體感 40°C 以上標高溫；降雨機率 50% 以上標可能下雨 |
 | 活動係數（不含這次跑步） | 久坐 1.2；偶爾走動 1.375；經常走動 1.55 |
 
+ACSM 跑步公式經由下列兩篇同儕審查論文引用（不是直接引自 ACSM 原書）：
+
+- Koutlianos N, Dimitros E, Metaxas T, Cansiz M, Deligiannis AS, Kouidi E. Indirect estimation of VO2max in athletes by ACSM's equation: valid or not? Hippokratia, 2013, 17(2):136-140. <https://pmc.ncbi.nlm.nih.gov/articles/PMC3743617/>
+- Jang WY, Kang DO, Park Y, Lee J, Kim W, Choi JY, Roh SY, Jang Y, Park SH, Kim WS, Na JO, Choi CU, Rha SW, Park CG, Seo HS, Kim EJ. Validation of FRIEND and ACSM Equations for Cardiorespiratory Fitness: Comparison to Direct Measurement in CAD Patients. J Clin Med, 2020, 9(6):1889. <https://doi.org/10.3390/jcm9061889>
+
 限制：
 
 - 只計上坡，不計下坡。
 - ACSM 是跑步公式，配速很慢（接近走路）時會高估。
+- Koutlianos 等人發現用這個公式推估運動員的最大攝氧量時，平均高估 14.6%。那是最大攝氧量的推估誤差，不是本系統熱量估算的誤差，兩者不要混為一談。
 - 跑步熱量包含安靜時的消耗，加到每日消耗時會稍微重複計算。
 - Mifflin-St Jeor 的原始研究對象是 19 到 78 歲的健康成人；本系統接受 18 到 100 歲，範圍外更不可靠。
 - 沒有用真人資料驗證任何一項預測的準確度。

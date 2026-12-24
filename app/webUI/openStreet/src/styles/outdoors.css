@@ -219,3 +219,6 @@ footer { margin: 24px 0 calc(24px + env(safe-area-inset-bottom)); text-align: ce
 .prediction-track { display:flex; align-items:flex-end; width:60%; height:48px; background:var(--mint); border-radius:4px; overflow:hidden }
 .prediction-track i { display:block; width:100%; background:#007a57 }
 .prediction-warning { font-weight:650 }
+#show-predictions { width:100%; margin-top:12px; color:var(--green) }
+#run-predictions:focus-visible { outline:3px solid #d57926; outline-offset:3px }
+.workspace > #run-predictions { margin:0; padding:16px; min-width:0; border:1px solid var(--line); background:var(--card); border-radius:var(--radius) }

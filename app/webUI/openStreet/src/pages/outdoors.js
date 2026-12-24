@@ -2,7 +2,7 @@ import { areaAt, locate, query, planRoute, weatherAtPosition, supportsLocalPosit
   from "../modules/outdoors.js?v=gps-follow2";
 import { clearPin, drawMap, initializeMap, showDevice, showRouteFacilities, drawGpsTrack, showRunningDestination } from "./map.js?v=gps-follow2";
 import { setupGpsDistance } from "./gpsDistance.js?v=gps-follow2";
-import { createRunPredictions } from "../modules/runPredictions.js?v=predictions-v1";
+import { createRunPredictions } from "../modules/runPredictions.js?v=predictions-v2";
 
 const $ = id => document.getElementById(id);
 const area = $("area"), time = $("time");
@@ -22,11 +22,24 @@ let locationSource = "manual_area", locationArea = null, locationTime = null;
 const predictions = createRunPredictions({
   root: $("run-predictions"), weight: $("run-weight"), pace: $("run-pace"),
   weightError: $("run-weight-error"), paceError: $("run-pace-error"), departure: () => time.value,
+  jump: $("show-predictions"),
   onResult({kcal, distance_km}) {
     if (window.parent !== window) window.parent.postMessage({type: "fitness-run-prediction", kcal, distance_km}, window.location.origin);
   },
 });
 $("run-weight").oninput = $("run-pace").oninput = () => predictions.refresh();
+$("show-predictions").onclick = () => {
+  $("run-predictions").scrollIntoView({block: "start"});
+  $("run-predictions").focus({preventScroll: true});
+};
+
+// 單欄版面時地圖要在預測前面。搬同一個節點（不用 CSS 調順序），鍵盤與報讀順序才會和畫面一致。
+const singleColumn = window.matchMedia("(max-width: 760px)");
+function placePredictions() {
+  (singleColumn.matches ? $("workspace") : document.querySelector(".planner")).append($("run-predictions"));
+}
+singleColumn.addEventListener("change", placePredictions);
+placePredictions();
 
 function publishContext() {
   document.dispatchEvent(new CustomEvent("pace:outdoor-context", {detail: {
@@ -195,7 +208,6 @@ $("plan-run").onclick = async () => {
   const controller = planRequest = new AbortController();
   $("plan-run").disabled = true;
   $("plan-status").textContent = "正在比較多條路線，約需 10 到 15 秒…";
-  predictions.clear();
   try {
     const p = await planRoute({latitude:lat, longitude:lon, distanceKm:km, departureAt:time.value || null,
       preference:$("plan-preference").value || null},
@@ -214,7 +226,6 @@ $("plan-run").onclick = async () => {
   } catch (error) {
     if (!controller.signal.aborted) {
       $("plan-status").textContent = error.message + " 地圖保留上一次預覽。";
-      if (selected) void predictions.show(selected);
     }
   } finally {
     if (planRequest === controller) {
