@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T10:13:48+08:00",
+  "generated_at": "2026-12-24T10:56:04+08:00",
   "environment": {
     "os": "Windows-10-10.0.26300-SP0",
     "python": "3.11.4",
@@ -122,14 +122,14 @@
     "real_with_terrain": 8,
     "real_with_facilities": 3,
     "real_elapsed_s": [
-      15.7,
-      15.7,
-      18.1,
-      16.5,
-      16.2,
-      15.7,
-      15.7,
-      15.7
+      15.4,
+      8.3,
+      13.3,
+      9.1,
+      9.3,
+      9.0,
+      9.2,
+      8.4
     ]
   },
   "sensitivity": [
@@ -137,73 +137,73 @@
       "preference": "balanced",
       "criterion": "distance",
       "change_pct": -50,
-      "top1_unchanged_rate": 0.5714
+      "top1_unchanged_rate": 0.6071
     },
     {
       "preference": "balanced",
       "criterion": "distance",
       "change_pct": -20,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "balanced",
+      "criterion": "distance",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "distance",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "balanced",
+      "criterion": "ascent",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "balanced",
+      "criterion": "ascent",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "ascent",
+      "change_pct": 20,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "balanced",
+      "criterion": "ascent",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "balanced",
+      "criterion": "grade",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "balanced",
+      "criterion": "grade",
+      "change_pct": -20,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "balanced",
+      "criterion": "grade",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "grade",
+      "change_pct": 50,
       "top1_unchanged_rate": 0.8929
-    },
-    {
-      "preference": "balanced",
-      "criterion": "distance",
-      "change_pct": 20,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "balanced",
-      "criterion": "distance",
-      "change_pct": 50,
-      "top1_unchanged_rate": 0.9643
-    },
-    {
-      "preference": "balanced",
-      "criterion": "ascent",
-      "change_pct": -50,
-      "top1_unchanged_rate": 0.9286
-    },
-    {
-      "preference": "balanced",
-      "criterion": "ascent",
-      "change_pct": -20,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "balanced",
-      "criterion": "ascent",
-      "change_pct": 20,
-      "top1_unchanged_rate": 0.9643
-    },
-    {
-      "preference": "balanced",
-      "criterion": "ascent",
-      "change_pct": 50,
-      "top1_unchanged_rate": 0.9286
-    },
-    {
-      "preference": "balanced",
-      "criterion": "grade",
-      "change_pct": -50,
-      "top1_unchanged_rate": 0.9643
-    },
-    {
-      "preference": "balanced",
-      "criterion": "grade",
-      "change_pct": -20,
-      "top1_unchanged_rate": 0.9643
-    },
-    {
-      "preference": "balanced",
-      "criterion": "grade",
-      "change_pct": 20,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "balanced",
-      "criterion": "grade",
-      "change_pct": 50,
-      "top1_unchanged_rate": 0.8571
     },
     {
       "preference": "balanced",
@@ -275,7 +275,7 @@
       "preference": "easy",
       "criterion": "distance",
       "change_pct": 50,
-      "top1_unchanged_rate": 0.8571
+      "top1_unchanged_rate": 0.8929
     },
     {
       "preference": "easy",
@@ -305,7 +305,7 @@
       "preference": "easy",
       "criterion": "grade",
       "change_pct": -50,
-      "top1_unchanged_rate": 0.8571
+      "top1_unchanged_rate": 0.8929
     },
     {
       "preference": "easy",
@@ -377,7 +377,7 @@
       "preference": "supply",
       "criterion": "distance",
       "change_pct": -50,
-      "top1_unchanged_rate": 0.7143
+      "top1_unchanged_rate": 0.75
     },
     {
       "preference": "supply",
@@ -443,7 +443,7 @@
       "preference": "supply",
       "criterion": "grade",
       "change_pct": 50,
-      "top1_unchanged_rate": 0.9286
+      "top1_unchanged_rate": 0.9643
     },
     {
       "preference": "supply",
@@ -499,13 +499,13 @@
       "preference": "balanced",
       "criterion": "distance",
       "change_pct": -50,
-      "top1_unchanged_rate": 0.5
+      "top1_unchanged_rate": 0.625
     },
     {
       "preference": "balanced",
       "criterion": "distance",
       "change_pct": -20,
-      "top1_unchanged_rate": 0.875
+      "top1_unchanged_rate": 1.0
     },
     {
       "preference": "balanced",
@@ -565,7 +565,7 @@
       "preference": "balanced",
       "criterion": "grade",
       "change_pct": 50,
-      "top1_unchanged_rate": 0.75
+      "top1_unchanged_rate": 0.875
     },
     {
       "preference": "balanced",
@@ -637,7 +637,7 @@
       "preference": "easy",
       "criterion": "distance",
       "change_pct": 50,
-      "top1_unchanged_rate": 0.75
+      "top1_unchanged_rate": 0.875
     },
     {
       "preference": "easy",
@@ -666,82 +666,82 @@
     {
       "preference": "easy",
       "criterion": "grade",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.75
+    },
+    {
+      "preference": "easy",
+      "criterion": "grade",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "grade",
+      "change_pct": 20,
+      "top1_unchanged_rate": 0.75
+    },
+    {
+      "preference": "easy",
+      "criterion": "grade",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.75
+    },
+    {
+      "preference": "easy",
+      "criterion": "toilets",
+      "change_pct": -50,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "toilets",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "toilets",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "toilets",
+      "change_pct": 50,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "shops",
+      "change_pct": -50,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "shops",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "shops",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "shops",
+      "change_pct": 50,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "supply",
+      "criterion": "distance",
       "change_pct": -50,
       "top1_unchanged_rate": 0.625
     },
     {
-      "preference": "easy",
-      "criterion": "grade",
-      "change_pct": -20,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "easy",
-      "criterion": "grade",
-      "change_pct": 20,
-      "top1_unchanged_rate": 0.75
-    },
-    {
-      "preference": "easy",
-      "criterion": "grade",
-      "change_pct": 50,
-      "top1_unchanged_rate": 0.75
-    },
-    {
-      "preference": "easy",
-      "criterion": "toilets",
-      "change_pct": -50,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "easy",
-      "criterion": "toilets",
-      "change_pct": -20,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "easy",
-      "criterion": "toilets",
-      "change_pct": 20,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "easy",
-      "criterion": "toilets",
-      "change_pct": 50,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "easy",
-      "criterion": "shops",
-      "change_pct": -50,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "easy",
-      "criterion": "shops",
-      "change_pct": -20,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "easy",
-      "criterion": "shops",
-      "change_pct": 20,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "easy",
-      "criterion": "shops",
-      "change_pct": 50,
-      "top1_unchanged_rate": 1.0
-    },
-    {
-      "preference": "supply",
-      "criterion": "distance",
-      "change_pct": -50,
-      "top1_unchanged_rate": 0.5
-    },
-    {
       "preference": "supply",
       "criterion": "distance",
       "change_pct": -20,
@@ -805,7 +805,7 @@
       "preference": "supply",
       "criterion": "grade",
       "change_pct": 50,
-      "top1_unchanged_rate": 0.75
+      "top1_unchanged_rate": 0.875
     },
     {
       "preference": "supply",
@@ -1219,7 +1219,7 @@
     }
   ],
   "preference_changes_on_real": {
-    "easy": 2,
+    "easy": 1,
     "supply": 0
   },
   "supply_graded_changes": {
@@ -1256,7 +1256,7 @@
         "total": 33.78
       }
     ],
-    "after": [
+    "previous": [
       {
         "origin": "臺北大安森林公園",
         "candidates_n": 5,
@@ -1330,30 +1330,116 @@
         "total": 15.68
       }
     ],
+    "after": [
+      {
+        "origin": "臺北大安森林公園",
+        "candidates_n": 5,
+        "candidates": 5.93,
+        "elevation": 2.71,
+        "facilities": 9.5,
+        "score": 0.0001,
+        "total": 15.44
+      },
+      {
+        "origin": "臺北國父紀念館",
+        "candidates_n": 5,
+        "candidates": 5.65,
+        "elevation": 2.68,
+        "facilities": 0.0,
+        "score": 0.0001,
+        "total": 8.33
+      },
+      {
+        "origin": "臺北象山公園",
+        "candidates_n": 5,
+        "candidates": 8.1,
+        "elevation": 5.2,
+        "facilities": 0.0,
+        "score": 0.0001,
+        "total": 13.3
+      },
+      {
+        "origin": "臺中公園",
+        "candidates_n": 5,
+        "candidates": 5.64,
+        "elevation": 3.46,
+        "facilities": 0.91,
+        "score": 0.0001,
+        "total": 9.09
+      },
+      {
+        "origin": "國立中興大學",
+        "candidates_n": 5,
+        "candidates": 5.66,
+        "elevation": 3.66,
+        "facilities": 0.44,
+        "score": 0.0001,
+        "total": 9.33
+      },
+      {
+        "origin": "臺中都會公園",
+        "candidates_n": 5,
+        "candidates": 5.64,
+        "elevation": 3.32,
+        "facilities": 0.04,
+        "score": 0.0001,
+        "total": 8.96
+      },
+      {
+        "origin": "臺南公園",
+        "candidates_n": 5,
+        "candidates": 5.63,
+        "elevation": 3.59,
+        "facilities": 0.0,
+        "score": 0.0001,
+        "total": 9.22
+      },
+      {
+        "origin": "高雄中央公園",
+        "candidates_n": 5,
+        "candidates": 5.65,
+        "elevation": 2.7,
+        "facilities": 0.0,
+        "score": 0.0001,
+        "total": 8.35
+      }
+    ],
+    "median_previous": 15.73,
     "median_before": 33.78,
-    "median_after": 15.73
+    "median_after": 9.155
+  },
+  "facility_lookup": {
+    "diagnosis": {
+      "main": "overpass-api.de：DNS 正常（2 個 IP），兩個 IP 的 TCP 連線都逾時（ConnectTimeout），加不加身分標頭結果相同",
+      "backup": "overpass.private.coffee：TCP 可連上；第 1 次 ReadTimeout（10 秒），第 2 次 HTTP 504（伺服器過載）"
+    },
+    "sets_with_full_data": 0,
+    "sets_with_partial_data": 3,
+    "sets_without_data": 5,
+    "median_s_with_data": null,
+    "median_s_without_data": 9.155
   },
   "preference_comparison": {
     "balanced": {
       "same_as_balanced_rate": 1.0,
-      "mean_ascent_m_per_km": 17.3964,
-      "mean_max_grade_pct": 8.7143,
+      "mean_ascent_m_per_km": 17.4823,
+      "mean_max_grade_pct": 8.6429,
       "with_toilet_rate": 0.5652,
       "with_shop_rate": 0.9524,
       "mean_distance_error_pct": 2.6814
     },
     "easy": {
-      "same_as_balanced_rate": 0.8571,
-      "mean_ascent_m_per_km": 16.0085,
-      "mean_max_grade_pct": 8.2429,
+      "same_as_balanced_rate": 0.8929,
+      "mean_ascent_m_per_km": 16.2212,
+      "mean_max_grade_pct": 8.3143,
       "with_toilet_rate": 0.6087,
       "with_shop_rate": 0.9524,
-      "mean_distance_error_pct": 3.5243
+      "mean_distance_error_pct": 3.3771
     },
     "supply": {
       "same_as_balanced_rate": 0.8571,
-      "mean_ascent_m_per_km": 18.3623,
-      "mean_max_grade_pct": 8.0929,
+      "mean_ascent_m_per_km": 18.4481,
+      "mean_max_grade_pct": 8.0214,
       "with_toilet_rate": 0.7391,
       "with_shop_rate": 1.0,
       "mean_distance_error_pct": 3.6629

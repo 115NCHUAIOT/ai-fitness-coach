@@ -174,6 +174,20 @@ class ClusterPreferenceTests(TestCase):
                     others |= {products[option["id"]]["store"]} - {"generic"}
                     self.assertLessEqual(len(others), 1, (shops, option))
 
+    def test_substitutes_never_repeat_a_name(self):
+        for occasion in ("before_run", "after_run"):
+            preferences = service.Preferences(occasion=occasion, distance_km=10)
+            for plan in service.recommend(preferences):
+                menu_names = {i["name"] for i in plan["items"]}
+                for options in plan["substitutes"].values():
+                    names = [o["name"] for o in options]
+                    self.assertFalse(menu_names & set(names))
+                    self.assertEqual(len(names), len(set(names)))
+
+    def test_same_name_keeps_only_the_better_score(self):
+        options = [(0.5, 10, "b", "水煮蛋", None), (0.2, 12, "c", "水煮蛋", None), (0.3, 9, "d", "豆干", None)]
+        self.assertEqual([o[2] for o in service.best_per_name(options)], ["c", "d"])
+
     def test_plan_with_substitutes_can_still_be_saved(self):
         preferences = service.Preferences(occasion="after_run", distance_km=10)
         plan = next(p for p in service.recommend(preferences) if p["substitutes"])

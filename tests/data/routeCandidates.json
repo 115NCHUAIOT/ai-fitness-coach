@@ -9,13 +9,13 @@
    "lon": 121.5357,
    "target_km": 5,
    "source": "real",
-   "elapsed_s": 15.7,
+   "elapsed_s": 15.4,
    "timing_s": {
-    "candidates": 5.73,
-    "elevation": 2.69,
-    "facilities": 10.0,
+    "candidates": 5.93,
+    "elevation": 2.71,
+    "facilities": 9.5,
     "score": 0.0001,
-    "total": 15.75
+    "total": 15.44
    },
    "candidates": [
     {
@@ -86,13 +86,13 @@
    "lon": 121.5603,
    "target_km": 5,
    "source": "real",
-   "elapsed_s": 15.7,
+   "elapsed_s": 8.3,
    "timing_s": {
-    "candidates": 5.67,
-    "elevation": 2.73,
-    "facilities": 10.0,
+    "candidates": 5.65,
+    "elevation": 2.68,
+    "facilities": 0.0,
     "score": 0.0001,
-    "total": 15.69
+    "total": 8.33
    },
    "candidates": [
     {
@@ -163,13 +163,13 @@
    "lon": 121.5707,
    "target_km": 5,
    "source": "real",
-   "elapsed_s": 18.1,
+   "elapsed_s": 13.3,
    "timing_s": {
-    "candidates": 8.12,
-    "elevation": 5.19,
-    "facilities": 10.0,
-    "score": 0.0002,
-    "total": 18.13
+    "candidates": 8.1,
+    "elevation": 5.2,
+    "facilities": 0.0,
+    "score": 0.0001,
+    "total": 13.3
    },
    "candidates": [
     {
@@ -240,13 +240,13 @@
    "lon": 120.6841,
    "target_km": 5,
    "source": "real",
-   "elapsed_s": 16.5,
+   "elapsed_s": 9.1,
    "timing_s": {
-    "candidates": 5.63,
-    "elevation": 3.36,
-    "facilities": 10.0,
+    "candidates": 5.64,
+    "elevation": 3.46,
+    "facilities": 0.91,
     "score": 0.0001,
-    "total": 16.52
+    "total": 9.09
    },
    "candidates": [
     {
@@ -337,13 +337,13 @@
    "lon": 120.675,
    "target_km": 5,
    "source": "real",
-   "elapsed_s": 16.2,
+   "elapsed_s": 9.3,
    "timing_s": {
-    "candidates": 5.68,
-    "elevation": 3.74,
-    "facilities": 10.0,
+    "candidates": 5.66,
+    "elevation": 3.66,
+    "facilities": 0.44,
     "score": 0.0001,
-    "total": 16.22
+    "total": 9.33
    },
    "candidates": [
     {
@@ -434,13 +434,13 @@
    "lon": 120.596,
    "target_km": 5,
    "source": "real",
-   "elapsed_s": 15.7,
+   "elapsed_s": 9.0,
    "timing_s": {
-    "candidates": 5.65,
-    "elevation": 3.52,
-    "facilities": 10.0,
+    "candidates": 5.64,
+    "elevation": 3.32,
+    "facilities": 0.04,
     "score": 0.0001,
-    "total": 15.71
+    "total": 8.96
    },
    "candidates": [
     {
@@ -531,36 +531,36 @@
    "lon": 120.2115,
    "target_km": 5,
    "source": "real",
-   "elapsed_s": 15.7,
+   "elapsed_s": 9.2,
    "timing_s": {
-    "candidates": 5.66,
-    "elevation": 2.71,
-    "facilities": 10.0,
+    "candidates": 5.63,
+    "elevation": 3.59,
+    "facilities": 0.0,
     "score": 0.0001,
-    "total": 15.68
+    "total": 9.22
    },
    "candidates": [
     {
      "distance_km": 4.991,
      "terrain": {
-      "min_m": 14.0,
-      "max_m": 33.0,
-      "ascent_m": 56.0,
-      "max_grade_pct": 8.0,
+      "min_m": 15.0,
+      "max_m": 31.0,
+      "ascent_m": 68.0,
+      "max_grade_pct": 6.0,
       "sample_spacing_m": 99.7,
-      "source": "Open-Meteo / Copernicus DEM (90 m)"
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": null
     },
     {
      "distance_km": 5.215,
      "terrain": {
-      "min_m": 7.0,
-      "max_m": 22.0,
-      "ascent_m": 40.0,
-      "max_grade_pct": 4.0,
+      "min_m": 4.0,
+      "max_m": 26.0,
+      "ascent_m": 75.0,
+      "max_grade_pct": 9.0,
       "sample_spacing_m": 100.3,
-      "source": "Open-Meteo / Copernicus DEM (90 m)"
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": null
     },
@@ -568,35 +568,35 @@
      "distance_km": 4.724,
      "terrain": {
       "min_m": 9.0,
-      "max_m": 28.0,
-      "ascent_m": 48.0,
-      "max_grade_pct": 6.0,
+      "max_m": 26.0,
+      "ascent_m": 67.0,
+      "max_grade_pct": 10.0,
       "sample_spacing_m": 100.4,
-      "source": "Open-Meteo / Copernicus DEM (90 m)"
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": null
     },
     {
      "distance_km": 4.71,
      "terrain": {
-      "min_m": 14.0,
-      "max_m": 29.0,
-      "ascent_m": 47.0,
-      "max_grade_pct": 8.0,
+      "min_m": 15.0,
+      "max_m": 36.0,
+      "ascent_m": 83.0,
+      "max_grade_pct": 9.0,
       "sample_spacing_m": 100.2,
-      "source": "Open-Meteo / Copernicus DEM (90 m)"
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": null
     },
     {
      "distance_km": 4.456,
      "terrain": {
-      "min_m": 7.0,
-      "max_m": 22.0,
-      "ascent_m": 42.0,
-      "max_grade_pct": 4.0,
+      "min_m": 5.0,
+      "max_m": 26.0,
+      "ascent_m": 67.0,
+      "max_grade_pct": 9.1,
       "sample_spacing_m": 99.1,
-      "source": "Open-Meteo / Copernicus DEM (90 m)"
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
      },
      "facilities": null
     }
@@ -608,13 +608,13 @@
    "lon": 120.3007,
    "target_km": 5,
    "source": "real",
-   "elapsed_s": 15.7,
+   "elapsed_s": 8.4,
    "timing_s": {
-    "candidates": 5.67,
-    "elevation": 2.69,
-    "facilities": 10.0,
+    "candidates": 5.65,
+    "elevation": 2.7,
+    "facilities": 0.0,
     "score": 0.0001,
-    "total": 15.68
+    "total": 8.35
    },
    "candidates": [
     {
@@ -679,6 +679,5 @@
     }
    ]
   }
- ],
- "note": "公用 Overpass 服務查詢期間連不上。5 條候選的便利商店數由 0 改記為未知（只有部分本機圖資），不影響分數。"
+ ]
 }

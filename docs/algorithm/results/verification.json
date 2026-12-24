@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T10:18:08+08:00",
+  "generated_at": "2026-12-24T10:59:16+08:00",
   "environment": {
     "os": "Windows-10-10.0.26300-SP0",
     "python": "3.11.4",
@@ -43,7 +43,7 @@
     {
       "check": "6. Git 內沒有資料集圖片、金鑰或超過 20 MB 的檔案",
       "status": "PASS",
-      "detail": "檢查 485 個檔案"
+      "detail": "檢查 488 個檔案"
     }
   ],
   "records": {
@@ -199,7 +199,7 @@
       "tables": 37
     },
     "Git 內容": {
-      "files": 485
+      "files": 488
     }
   },
   "not_tested_locally": [

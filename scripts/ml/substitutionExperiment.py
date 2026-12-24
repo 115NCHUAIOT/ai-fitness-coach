@@ -51,19 +51,17 @@ def main() -> None:
                 for plan in plans:
                     goal, items = plan["targets"], plan["items"]
                     base = service.score(plan, goal)
-                    used = {i["id"] for i in items}
                     for item in items:
-                        record = {m: {g: [] for g in GROUPS} for m in methods}
-                        for other in products:
-                            if other["id"] in used or other["role"] != item["role"]:
-                                continue
-                            changed = service.swap(preferences, items, item, other, goal)
-                            if not changed:
-                                continue
-                            delta = service.score(changed, goal) - base
-                            for method, labels in methods.items():
-                                same = labels[other["id"]] == labels[item["id"]]
-                                record[method][GROUPS[0] if same else GROUPS[1]].append(delta)
+                        options = list(service.replacements(preferences, plan, item, products))
+                        record = {}
+                        for method, labels in methods.items():
+                            record[method] = {}
+                            for group in GROUPS:
+                                # 與畫面上的建議用同一條規則：同名只留分數最好的。
+                                bucket = service.best_per_name(
+                                    o for o in options
+                                    if (labels[o[2]] == labels[item["id"]]) == (group == GROUPS[0]))
+                                record[method][group] = [o[0] - base for o in bucket]
                         records.append(record)
 
     groups, paired = [], []
@@ -85,7 +83,7 @@ def main() -> None:
     save_json(RESULTS / "substitution.json", {
         "environment": environment(),
         "definition": "score 增加量 = 換掉一個品項後整組菜單的 score() 減原本的 score()；"
-                      "n 為（菜單品項, 替代商品）組合數；paired 只計兩組都有得換的品項，先對每個品項取平均。",
+                      "名稱與菜單品項相同的不算，同名替代品只留分數最好的；n 為（菜單品項, 替代商品）組合數；paired 只計兩組都有得換的品項，先對每個品項取平均。",
         "menu_items": len(records), "cases": cases, "groups": groups, "paired": paired,
     })
 

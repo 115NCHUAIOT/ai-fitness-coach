@@ -88,7 +88,7 @@ def collect_real() -> list[dict]:
                      "elapsed_s": round(time.perf_counter() - start, 1), "timing_s": result["timing_s"],
                      "candidates": candidates})
         print(name, len(candidates), "條", sets[-1]["elapsed_s"], "秒")
-        time.sleep(2)
+        time.sleep(5)
     CANDIDATES.parent.mkdir(parents=True, exist_ok=True)
     CANDIDATES.write_text(json.dumps(
         {"collected_on": date.today().isoformat(), "services": "Valhalla / 海拔與設施公用服務",
@@ -144,10 +144,35 @@ def graded_changes(sets: list[dict], weights: dict) -> int:
     return sum(winner(s, weights, "supply") != winner(s, weights, "balanced") for s in sets)
 
 
+def facility_lookup(real: list[dict]) -> dict:
+    """依設施資料完整度分組。full：每條候選都有線上圖資的公廁與商店；partial：只有部分本機資料。"""
+    def level(entry) -> str:
+        found = [c["facilities"] for c in entry["candidates"]]
+        if not any(found):
+            return "none"
+        online = all(f and f["shops"] is not None and ("Overpass" in f["source"] or "Geoapify /" in f["source"])
+                     for f in found)
+        return "full" if online else "partial"
+
+    levels = [level(s) for s in real]
+    with_data = [s["timing_s"]["total"] for s, v in zip(real, levels) if v == "full"]
+    without_data = [s["timing_s"]["total"] for s, v in zip(real, levels) if v != "full"]
+    return {
+        "diagnosis": json.loads((RESULTS / "facilityDiagnosis.json").read_text(encoding="utf-8")),
+        "sets_with_full_data": levels.count("full"),
+        "sets_with_partial_data": levels.count("partial"),
+        "sets_without_data": levels.count("none"),
+        "median_s_with_data": statistics.median(with_data) if with_data else None,
+        "median_s_without_data": statistics.median(without_data) if without_data else None,
+    }
+
+
 def timing(real: list[dict]) -> dict:
     before = json.loads(TIMING_BEFORE.read_text(encoding="utf-8"))
     after = [{"origin": s["origin"], "candidates_n": len(s["candidates"]), **s["timing_s"]} for s in real]
-    return {"before": before, "after": after,
+    previous = json.loads((RESULTS / "routeTimingV4.json").read_text(encoding="utf-8"))
+    return {"before": before, "previous": previous, "after": after,
+            "median_previous": statistics.median(r["total"] for r in previous),
             "median_before": statistics.median(r["total"] for r in before),
             "median_after": statistics.median(r["total"] for r in after)}
 
@@ -219,6 +244,7 @@ def main() -> None:
             "simulated": graded_changes(comparable_simulated, weights["supply"]),
         },
         "timing_s": timing(real),
+        "facility_lookup": facility_lookup(real),
         "preference_comparison": preference_comparison,
         "example": {
             "origin": example["origin"], "source": example["source"], "target_km": example["target_km"],

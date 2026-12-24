@@ -48,7 +48,7 @@ class FacilitySourcesTests(TestCase):
         with (
             patch("backend.openStreet.services.facilities.government_toilets", return_value=(government, "官方")),
             patch("backend.openStreet.services.facilities.geoapify_facilities", side_effect=httpx.ConnectError("offline")),
-            patch("backend.openStreet.services.facilities.overpass_facilities", return_value=([shop], False, False)) as fallback,
+            patch("backend.openStreet.services.facilities.overpass_facilities", return_value=([shop], False, False, False)) as fallback,
         ):
             result = nearby_facilities(25.03, 121.55)
             fallback.assert_called_once()

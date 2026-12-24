@@ -167,27 +167,42 @@ def swap(p: Preferences, items, old, new, goal):
     return build_plan(p, combo, goal) if valid_combo(combo) else None
 
 
+def replacements(p: Preferences, plan, item, products):
+    """item 可換成的同角色商品：(換掉後的 score, 價格, id, 名稱, 商品)。
+
+    名稱和菜單裡任何品項（含自己）相同的不列入；換完要仍符合通路、角色組合與預算。
+    """
+    goal, items = plan["targets"], plan["items"]
+    used_ids, used_names = {i["id"] for i in items}, {i["name"] for i in items}
+    for other in products:
+        if other["id"] in used_ids or other["name"] in used_names or other["role"] != item["role"]:
+            continue
+        changed = swap(p, items, item, other, goal)
+        if changed:
+            yield score(changed, goal), changed["price_twd"] or 0, other["id"], other["name"], other
+
+
+def best_per_name(options):
+    """依分數排序；同名的替代品只留分數最好的一個。"""
+    result = {}
+    for option in sorted(options, key=lambda o: o[:3]):
+        result.setdefault(option[3], option)
+    return list(result.values())
+
+
 def substitutes(p: Preferences, plan, products):
     """每個品項最多 MAX_SUBSTITUTES 個同群、同角色的替代品，依換掉後整組菜單的 score() 排序。
 
     products 必須是 eligible_products() 的結果，過敏原、飲食型態與通路限制已經套用。
     """
-    goal, items = plan["targets"], plan["items"]
-    used = {i["id"] for i in items}
     result = {}
-    for item in items:
+    for item in plan["items"]:
         if item.get("cluster_id") is None:
             continue
-        options = []
-        for other in products:
-            if (other["id"] in used or other["role"] != item["role"]
-                    or other.get("cluster_id") != item["cluster_id"]):
-                continue
-            changed = swap(p, items, item, other, goal)
-            if changed:
-                options.append((score(changed, goal), changed["price_twd"] or 0, other["id"], other["name"]))
+        options = best_per_name(o for o in replacements(p, plan, item, products)
+                                if o[4].get("cluster_id") == item["cluster_id"])
         if options:
-            result[item["id"]] = [{"id": o[2], "name": o[3]} for o in sorted(options)[:MAX_SUBSTITUTES]]
+            result[item["id"]] = [{"id": o[2], "name": o[3]} for o in options[:MAX_SUBSTITUTES]]
     return result
 
 

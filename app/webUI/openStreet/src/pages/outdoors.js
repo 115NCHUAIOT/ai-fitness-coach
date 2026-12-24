@@ -183,7 +183,7 @@ $("plan-run").onclick = async () => {
   }
   const controller = planRequest = new AbortController();
   $("plan-run").disabled = true;
-  $("plan-status").textContent = "正在比較多條路線，約需 10 到 20 秒…";
+  $("plan-status").textContent = "正在比較多條路線，約需 10 到 15 秒…";
   try {
     const p = await planRoute({latitude:lat, longitude:lon, distanceKm:km, departureAt:time.value || null,
       preference:$("plan-preference").value || null},

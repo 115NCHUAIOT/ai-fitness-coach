@@ -76,7 +76,7 @@ def blocks() -> dict[str, str]:
     out["timing"] = table(
         ["版本", "起點", "候選秒", "海拔秒", "設施秒", "總秒"],
         [[stage, r["origin"], *(f'{r[k]:.2f}' for k in ("candidates", "elevation", "facilities", "total"))]
-         for stage, key in (("修改前", "before"), ("修改後", "after")) for r in route["timing_s"][key]])
+         for stage, key in (("修改前", "before"), ("第 4 版", "previous"), ("第 5 版", "after")) for r in route["timing_s"][key]])
     usda = load("foodReferenceAdded")["items"]
     out["usda"] = table(["品項", "FDC ID", "英文名稱", "kcal", "蛋白質 g", "脂肪 g", "碳水 g"],
                         [[i["name"], str(i["fdc_id"]), i["description"],

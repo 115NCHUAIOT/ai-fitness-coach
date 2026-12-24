@@ -1,0 +1,74 @@
+[
+ {
+  "origin": "臺北大安森林公園",
+  "candidates_n": 5,
+  "candidates": 5.73,
+  "elevation": 2.69,
+  "facilities": 10.0,
+  "score": 0.0001,
+  "total": 15.75
+ },
+ {
+  "origin": "臺北國父紀念館",
+  "candidates_n": 5,
+  "candidates": 5.67,
+  "elevation": 2.73,
+  "facilities": 10.0,
+  "score": 0.0001,
+  "total": 15.69
+ },
+ {
+  "origin": "臺北象山公園",
+  "candidates_n": 5,
+  "candidates": 8.12,
+  "elevation": 5.19,
+  "facilities": 10.0,
+  "score": 0.0002,
+  "total": 18.13
+ },
+ {
+  "origin": "臺中公園",
+  "candidates_n": 5,
+  "candidates": 5.63,
+  "elevation": 3.36,
+  "facilities": 10.0,
+  "score": 0.0001,
+  "total": 16.52
+ },
+ {
+  "origin": "國立中興大學",
+  "candidates_n": 5,
+  "candidates": 5.68,
+  "elevation": 3.74,
+  "facilities": 10.0,
+  "score": 0.0001,
+  "total": 16.22
+ },
+ {
+  "origin": "臺中都會公園",
+  "candidates_n": 5,
+  "candidates": 5.65,
+  "elevation": 3.52,
+  "facilities": 10.0,
+  "score": 0.0001,
+  "total": 15.71
+ },
+ {
+  "origin": "臺南公園",
+  "candidates_n": 5,
+  "candidates": 5.66,
+  "elevation": 2.71,
+  "facilities": 10.0,
+  "score": 0.0001,
+  "total": 15.68
+ },
+ {
+  "origin": "高雄中央公園",
+  "candidates_n": 5,
+  "candidates": 5.67,
+  "elevation": 2.69,
+  "facilities": 10.0,
+  "score": 0.0001,
+  "total": 15.68
+ }
+]

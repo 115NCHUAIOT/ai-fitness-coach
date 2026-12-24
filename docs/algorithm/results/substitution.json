@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T10:11:32+08:00",
+  "generated_at": "2026-12-24T10:56:15+08:00",
   "environment": {
     "os": "Windows-10-10.0.26300-SP0",
     "python": "3.11.4",
@@ -14,7 +14,7 @@
       "joblib": "1.6.0"
     }
   },
-  "definition": "score 增加量 = 換掉一個品項後整組菜單的 score() 減原本的 score()；n 為（菜單品項, 替代商品）組合數；paired 只計兩組都有得換的品項，先對每個品項取平均。",
+  "definition": "score 增加量 = 換掉一個品項後整組菜單的 score() 減原本的 score()；名稱與菜單品項相同的不算，同名替代品只留分數最好的；n 為（菜單品項, 替代商品）組合數；paired 只計兩組都有得換的品項，先對每個品項取平均。",
   "menu_items": 75,
   "cases": [
     {
@@ -178,33 +178,33 @@
     {
       "clustering": "energy_share",
       "group": "same_cluster",
-      "n": 356,
-      "mean_score_increase": 0.3532,
-      "median_score_increase": 0.2328,
+      "n": 340,
+      "mean_score_increase": 0.3573,
+      "median_score_increase": 0.2311,
       "items_with_option_rate": 0.9333
     },
     {
       "clustering": "energy_share",
       "group": "other_cluster",
-      "n": 143,
-      "mean_score_increase": 0.6565,
-      "median_score_increase": 0.5912,
+      "n": 136,
+      "mean_score_increase": 0.6584,
+      "median_score_increase": 0.5954,
       "items_with_option_rate": 0.4
     },
     {
       "clustering": "per_100g",
       "group": "same_cluster",
-      "n": 285,
-      "mean_score_increase": 0.3318,
-      "median_score_increase": 0.185,
+      "n": 278,
+      "mean_score_increase": 0.3377,
+      "median_score_increase": 0.1935,
       "items_with_option_rate": 0.8933
     },
     {
       "clustering": "per_100g",
       "group": "other_cluster",
-      "n": 214,
-      "mean_score_increase": 0.5843,
-      "median_score_increase": 0.4947,
+      "n": 198,
+      "mean_score_increase": 0.5916,
+      "median_score_increase": 0.5078,
       "items_with_option_rate": 0.6
     }
   ],
@@ -212,14 +212,14 @@
     {
       "clustering": "energy_share",
       "items": 25,
-      "mean_same": 0.5024,
-      "mean_other": 0.6379
+      "mean_same": 0.5076,
+      "mean_other": 0.641
     },
     {
       "clustering": "per_100g",
       "items": 37,
-      "mean_same": 0.5312,
-      "mean_other": 0.5941
+      "mean_same": 0.5386,
+      "mean_other": 0.5973
     }
   ]
 }

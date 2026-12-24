@@ -1,0 +1,4 @@
+{
+ "main": "overpass-api.de：DNS 正常（2 個 IP），兩個 IP 的 TCP 連線都逾時（ConnectTimeout），加不加身分標頭結果相同",
+ "backup": "overpass.private.coffee：TCP 可連上；第 1 次 ReadTimeout（10 秒），第 2 次 HTTP 504（伺服器過載）"
+}

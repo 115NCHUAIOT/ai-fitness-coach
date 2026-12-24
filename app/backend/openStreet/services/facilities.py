@@ -130,9 +130,9 @@ def _search(area, around, bounds, distance, radius, *, local_coverage=False, ext
     # A complete campus snapshot also makes the demo usable without any API key.
     if external and not geo_complete and (not local_coverage or not campus_source or configured):
         try:
-            fallback, stale, truncated = overpass_facilities(around)
+            fallback, stale, truncated, backup = overpass_facilities(around)
             elements.extend(fallback)
-            sources.append("OpenStreetMap / Overpass" +
+            sources.append("OpenStreetMap / Overpass" + ("（備用服務 private.coffee）" if backup else "") +
                            ("（前次快取）" if stale else "") +
                            ("（部分結果）" if truncated else ""))
             general_available = True
