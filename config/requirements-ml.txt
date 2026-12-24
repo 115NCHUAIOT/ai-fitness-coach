@@ -1,0 +1,16 @@
+# -*- coding: utf-8 -*-
+# 選用：只有訓練／評估演算法或使用 FOOD_VISION_PROVIDER=local 時需要。
+# install.py 不會安裝這個檔案；沒裝仍可正常啟動系統。
+# 安裝：app/.venv/Scripts/python.exe -m pip install -r config/requirements-ml.txt
+# CUDA 12.6 版本；沒有 NVIDIA GPU 也能用（程式會改用 CPU）。
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.14.1+cu126; sys_platform != "darwin"
+torchvision==0.29.1+cu126; sys_platform != "darwin"
+torch==2.14.1; sys_platform == "darwin"
+torchvision==0.29.1; sys_platform == "darwin"
+numpy==2.4.6
+scipy==1.17.1
+scikit-learn==1.9.1
+pandas==3.1.2
+matplotlib==3.11.2
+joblib==1.6.0
