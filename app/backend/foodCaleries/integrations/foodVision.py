@@ -1,4 +1,4 @@
-"""Food vision provider adapter (Mock for key-free dev, Gemini for real vision inference)."""
+"""Food vision provider adapter (mock for key-free dev, gemini, or the local classifier)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+
+from backend.foodCaleries.integrations import foodClassifier
 
 PROMPT_TEMPLATE = """你是專業運動營養資料擷取器。請只辨識這張食物照片中「可見」的餐點品項與合理份量估計。
 嚴格規則：
@@ -206,12 +208,70 @@ def _run_gemini_vision(image_bytes: bytes, content_type: str, api_key: str) -> V
     )
 
 
-def analyze_food_image(image_bytes: bytes, content_type: str, hint_seed: str = "") -> VisionResult:
-    provider = os.getenv("FOOD_VISION_PROVIDER", "mock").strip().lower()
-    api_key = (
+def vision_api_key() -> str:
+    return (
         os.getenv("FOOD_VISION_API_KEY", "").strip()
         or os.getenv("GEMINI_API_KEY", "").strip()
     )
-    if provider == "gemini" and api_key:
-        return _run_gemini_vision(image_bytes, content_type, api_key)
+
+
+def active_vision_provider() -> str:
+    """目前實際使用的辨識方式：local、gemini 或 mock。API 與健康檢查也用這個判斷。"""
+    provider = os.getenv("FOOD_VISION_PROVIDER", "mock").strip().lower()
+    if provider == "local":
+        return "local"
+    return "gemini" if provider == "gemini" and vision_api_key() else "mock"
+
+
+def active_model_version() -> str:
+    provider = active_vision_provider()
+    if provider == "local":
+        return foodClassifier.model_version()
+    if provider == "gemini":
+        return os.getenv("FOOD_VISION_MODEL", "gemini-3.8-flash").strip()
+    return "mock-vision-v1"
+
+
+def _run_local_vision(image_bytes: bytes, content_type: str) -> VisionResult:
+    try:
+        result = foodClassifier.classify(image_bytes)
+    except foodClassifier.ClassifierUnavailable as exc:
+        raise VisionProviderError("VISION_LOCAL_UNAVAILABLE", str(exc), retryable=False) from exc
+    except Exception as exc:
+        raise VisionProviderError("VISION_LOCAL_FAILED", "本機食物辨識失敗，請重試。", retryable=True) from exc
+
+    confidence = result["confidence"]
+    # 模型可能不認得這張照片；有設定 Gemini key 時交給 Gemini。
+    if confidence == "low" and vision_api_key():
+        return _run_gemini_vision(image_bytes, content_type, vision_api_key())
+
+    known = {entry["class"]: entry for entry in foodClassifier.classes()}
+    best = known[result["top"][0]]
+    note = "本機模型一次只能辨識一種食物，且只認得 15 類；份量為預設值，請自行修正。"
+    if confidence == "low":
+        names = "、".join(known[label]["name_zh"] for label in result["top"])
+        note = f"辨識信心偏低，可能是：{names}。請確認或修正品項。" + note
+    item = VisionCandidateItem(
+        name=best["name_zh"],
+        estimated_grams=float(best["default_grams"]),
+        estimated_unit="g",
+        estimated_quantity=float(best["default_grams"]),
+        confidence=confidence,
+    )
+    return VisionResult(
+        provider="local",
+        model_version=result["model_version"],
+        source="model_estimate",
+        is_demo=False,
+        items=[item],
+        uncertainty_note=note,
+    )
+
+
+def analyze_food_image(image_bytes: bytes, content_type: str, hint_seed: str = "") -> VisionResult:
+    provider = active_vision_provider()
+    if provider == "local":
+        return _run_local_vision(image_bytes, content_type)
+    if provider == "gemini":
+        return _run_gemini_vision(image_bytes, content_type, vision_api_key())
     return _run_mock_vision(image_bytes, hint_seed=hint_seed)

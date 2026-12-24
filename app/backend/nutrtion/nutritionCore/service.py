@@ -2,6 +2,7 @@ import hashlib
 import json
 from datetime import date
 from itertools import combinations
+from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
@@ -31,6 +32,11 @@ PRE_RUN_FAT_CAP_G = 10.0
 MAX_ITEMS = 3
 TOP_N = 5
 PER_ROLE = 12
+# K-means 營養分群的結果（由 scripts/ml/clusterFoods.py 產生）；這個服務只讀檔，不需要 scikit-learn。
+CLUSTER_FILE = Path(__file__).resolve().parents[1] / "seeds" / "foodClusters.json"
+# 組合含有該時段偏好群的商品時，排序分數減去這個值（分數越低越好）。
+# score() 是各營養素與目標的相對差距總和，0.1 約等於容許多 10% 的差距。
+CLUSTER_BONUS = 0.1
 
 
 class Preferences(BaseModel):
@@ -60,10 +66,31 @@ def targets(p: Preferences):
             "assumed_weight": p.weight_kg is None, "assumed_distance": p.distance_km is None}
 
 
+def food_clusters():
+    """讀取分群檔；沒有或格式錯誤時回傳 None，推薦照原本方式運作。"""
+    try:
+        data = json.loads(CLUSTER_FILE.read_text(encoding="utf-8"))
+        return {
+            "names": {c["id"]: c["name"] for c in data["clusters"]},
+            "products": data["products"],
+            "before_run": set(data["pre_run_cluster_ids"]),
+            "after_run": set(data["post_run_cluster_ids"]),
+        }
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def cluster_bonus(occasion, items, clusters):
+    if clusters and any(i.get("cluster_id") in clusters[occasion] for i in items):
+        return CLUSTER_BONUS
+    return 0.0
+
+
 def eligible_products(p: Preferences):
     rows = query("SELECT * FROM nutrition_product ORDER BY id")
     allowed = set(p.stores or STORES) | {"generic"}
     result = {}
+    clusters = food_clusters()
     for row in rows:
         labels = json.loads(row["allergens"]) if row["allergens"] is not None else None
         if row["store"] not in allowed:
@@ -81,6 +108,9 @@ def eligible_products(p: Preferences):
         item["price_basis"] = row.get("price_basis")
         # D1 returns whole REAL values as JSON integers; normalize for stable versions.
         item.update({k: float(row[k]) for k in NUTRIENTS})
+        if clusters and row["id"] in clusters["products"]:
+            item["cluster_id"] = clusters["products"][row["id"]]
+            item["cluster_name"] = clusters["names"].get(item["cluster_id"])
         result[row["id"]] = item
     return result
 
@@ -148,6 +178,7 @@ def recommend(preferences: Preferences):
     generic = [i for i in products if i["store"] == "generic"]
     shops = sorted({i["store"] for i in products} - {"generic"})
     groups = [[i for i in products if i["store"] == shop] + generic for shop in shops] or [generic]
+    clusters = food_clusters()
     ranked = {}
     for group in groups:
         for size in range(1, MAX_ITEMS + 1):
@@ -155,8 +186,8 @@ def recommend(preferences: Preferences):
                 if valid_combo(combo):
                     plan = build_plan(preferences, list(combo), goal)
                     if plan and plan["id"] not in ranked:
-                        ranked[plan["id"]] = (score(plan, goal), plan["price_twd"] or 0,
-                                              plan["id"], plan)
+                        ranking = score(plan, goal) - cluster_bonus(preferences.occasion, combo, clusters)
+                        ranked[plan["id"]] = (ranking, plan["price_twd"] or 0, plan["id"], plan)
     return [r[3] for r in sorted(ranked.values(), key=lambda r: r[:3])[:TOP_N]]
 
 

@@ -17,3 +17,83 @@ INSERT OR IGNORE INTO food_reference_items (
 ('tw-salmon', '烤鮭魚', '["鮭魚","鮭魚排","salmon"]', 120, 'g', 208.0, 20.4, 0.0, 13.4, '["fish"]', 'TFDA食品營養成分資料集', 'tfda-v1'),
 ('tw-dumplings', '豬肉水餃', '["水餃","高麗菜水餃","dumplings"]', 220, 'g', 215.0, 8.8, 25.0, 8.9, '["gluten","soy"]', 'TFDA食品營養成分資料集', 'tfda-v1'),
 ('tw-homemade-sauce', '特製淋醬（營養待查）', '["特製醬料","unknown sauce"]', 25, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
+
+-- 本機影像分類（food-101 15 類）補充品項。整合編號為食藥署資料集編號；沒有合適成品的留 NULL。
+-- 炒飯：R0200101 冷凍火腿炒飯
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-fried-rice', '炒飯', '["火腿炒飯","fried rice"]', 300, 'g', 189.0, 5.0, 29.7, 5.6, NULL, 'TFDA食品營養成分資料集', 'tfda-20:R0200101');
+-- 拉麵：只有生濕麵條 R2000901，不代表湯麵成品
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-ramen', '拉麵', '["ramen"]', 450, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
+-- 壽司：R0300301 豆皮壽司，不代表生魚壽司
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-sushi', '壽司', '["豆皮壽司","sushi"]', 200, 'g', 194.0, 6.3, 31.7, 4.7, NULL, 'TFDA食品營養成分資料集', 'tfda-20:R0300301');
+-- 味噌湯：只有味噌醬 P1200101
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-miso-soup', '味噌湯', '["miso soup"]', 250, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
+-- 毛豆：H1100101 毛豆仁（生）
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-edamame', '毛豆', '["毛豆仁","edamame"]', 100, 'g', 129.0, 14.6, 12.5, 3.3, NULL, 'TFDA食品營養成分資料集', 'tfda-20:H1100101');
+-- 歐姆蛋：K0150201 以加油炒蛋近似
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-omelette', '歐姆蛋', '["煎蛋捲","omelette"]', 120, 'g', 215.0, 12.9, 4.6, 16.1, NULL, 'TFDA食品營養成分資料集', 'tfda-20:K0150201');
+-- 牛排：I0100301 沙朗牛排（生重）
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-steak', '牛排', '["沙朗牛排","steak"]', 150, 'g', 162.0, 20.4, 1.5, 8.3, NULL, 'TFDA食品營養成分資料集', 'tfda-20:I0100301');
+-- 咖哩雞：只有咖哩粉與咖哩塊
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-chicken-curry', '咖哩雞', '["chicken curry"]', 250, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
+-- 漢堡：只有漢堡包與冷凍漢堡肉
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-hamburger', '漢堡', '["hamburger"]', 200, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
+-- 薯條：只有未油炸的冷凍薯條 R4100401
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-french-fries', '薯條', '["french fries"]', 100, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
+-- 披薩：R2600101 夏威夷披薩
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-pizza', '披薩', '["比薩","pizza"]', 200, 'g', 270.0, 12.0, 35.9, 8.7, NULL, 'TFDA食品營養成分資料集', 'tfda-20:R2600101');
+-- 總匯三明治：R2500101 以火腿蛋三明治近似
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-club-sandwich', '總匯三明治', '["club sandwich"]', 200, 'g', 275.0, 10.9, 28.2, 13.2, NULL, 'TFDA食品營養成分資料集', 'tfda-20:R2500101');
+-- 冰淇淋：Q2200201 香草冰淇淋
+INSERT OR IGNORE INTO food_reference_items (
+    code, name, aliases_json, default_serving_g, default_unit,
+    kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+    allergens_json, source_name, source_version
+) VALUES ('tw-ice-cream', '冰淇淋', '["香草冰淇淋","ice cream"]', 100, 'g', 182.0, 2.5, 22.6, 9.1, NULL, 'TFDA食品營養成分資料集', 'tfda-20:Q2200201');

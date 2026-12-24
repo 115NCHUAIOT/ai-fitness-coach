@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
+from backend.foodCaleries.integrations.foodVision import active_model_version, active_vision_provider
 from backend.foodCaleries.integrations.nutritionSync import delete_meal_from_nutrition, sync_meal_to_nutrition
 from backend.foodCaleries.integrations.storage import (
     MAX_IMAGE_BYTES,
@@ -405,14 +406,8 @@ def create_food_analysis(
         budget_day = reserve_vision_budget(conn, user.user_id)
         analysis_id = f"fa_{uuid4().hex}"
         now_iso = utc_iso()
-        provider = os.getenv("FOOD_VISION_PROVIDER", "mock").strip().lower()
-        api_key = os.getenv("FOOD_VISION_API_KEY", "").strip() or os.getenv("GEMINI_API_KEY", "").strip()
-        active_provider = "gemini" if (provider == "gemini" and api_key) else "mock"
-        model_version = (
-            os.getenv("FOOD_VISION_MODEL", "gemini-3.8-flash").strip()
-            if active_provider == "gemini"
-            else "mock-vision-v1"
-        )
+        active_provider = active_vision_provider()
+        model_version = active_model_version()
 
         conn.execute(
             """
@@ -428,8 +423,8 @@ def create_food_analysis(
                 body.image_ref,
                 active_provider,
                 model_version,
-                "model_estimate" if active_provider == "gemini" else "fixture",
-                0 if active_provider == "gemini" else 1,
+                "fixture" if active_provider == "mock" else "model_estimate",
+                1 if active_provider == "mock" else 0,
                 budget_day,
                 now_iso,
                 now_iso,

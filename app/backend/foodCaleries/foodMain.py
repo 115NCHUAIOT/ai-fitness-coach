@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.foodCaleries.api.food import internal_router, router as food_router
 from backend.foodCaleries.api.foodAuth import auth_router
+from backend.foodCaleries.integrations.foodVision import active_vision_provider
 from backend.foodCaleries.repositories.foodDb import connect, initialize_food_db
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -42,12 +43,10 @@ def health_live():
 def health_ready():
     with connect() as conn:
         conn.execute("SELECT 1").fetchone()
-    provider = os.getenv("FOOD_VISION_PROVIDER", "mock").strip().lower()
-    has_key = bool(os.getenv("FOOD_VISION_API_KEY", "").strip() or os.getenv("GEMINI_API_KEY", "").strip())
     return {
         "status": "ready",
         "database": "ok",
-        "vision_mode": "gemini" if (provider == "gemini" and has_key) else "mock",
+        "vision_mode": active_vision_provider(),
         "storage_backend": os.getenv("STORAGE_BACKEND", "local").strip().lower(),
         "nutrition_sync_configured": bool(
             os.getenv("NUTRITION_API_BASE_URL", "").strip()
