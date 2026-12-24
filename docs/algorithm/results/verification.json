@@ -1,0 +1,208 @@
+{
+  "generated_at": "2026-12-24T09:25:43+08:00",
+  "environment": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "python": "3.11.4",
+    "packages": {
+      "torch": "2.14.1+cu126",
+      "torchvision": "0.29.1+cu126",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "scikit-learn": "1.9.1",
+      "pandas": "3.1.2",
+      "matplotlib": "3.11.2",
+      "joblib": "1.6.0"
+    }
+  },
+  "checks": [
+    {
+      "check": "1. 15 類各 1 張：local 辨識、非示範資料、營養表有對應",
+      "status": "PASS",
+      "detail": "14/15 張猜對（僅記錄）；5 類熱量為 NULL（食藥署無合適成品）"
+    },
+    {
+      "check": "2. 3 張不認得的食物流程不出錯",
+      "status": "PASS",
+      "detail": "3 張中 1 張標為低信心"
+    },
+    {
+      "check": "3. 菜單推薦有結果、含分群欄位、過敏原排除",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "4. 三種偏好的路線評分含各準則分數",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "5. 文件數字與結果 JSON 一致",
+      "status": "未測試",
+      "detail": "尚未產生 report.md"
+    },
+    {
+      "check": "6. Git 內沒有資料集圖片、金鑰或超過 20 MB 的檔案",
+      "status": "PASS",
+      "detail": "檢查 476 個檔案"
+    }
+  ],
+  "records": {
+    "飲食服務": {
+      "known": [
+        {
+          "true": "豬肉水餃",
+          "predicted": "豬肉水餃",
+          "correct": true,
+          "confidence": "high",
+          "kcal": 473.0
+        },
+        {
+          "true": "炒飯",
+          "predicted": "炒飯",
+          "correct": true,
+          "confidence": "high",
+          "kcal": 567.0
+        },
+        {
+          "true": "拉麵",
+          "predicted": "拉麵",
+          "correct": true,
+          "confidence": "high",
+          "kcal": null
+        },
+        {
+          "true": "壽司",
+          "predicted": "壽司",
+          "correct": true,
+          "confidence": "low",
+          "kcal": 388.0
+        },
+        {
+          "true": "味噌湯",
+          "predicted": "咖哩雞",
+          "correct": false,
+          "confidence": "low",
+          "kcal": null
+        },
+        {
+          "true": "毛豆",
+          "predicted": "毛豆",
+          "correct": true,
+          "confidence": "high",
+          "kcal": 129.0
+        },
+        {
+          "true": "歐姆蛋",
+          "predicted": "歐姆蛋",
+          "correct": true,
+          "confidence": "medium",
+          "kcal": 258.0
+        },
+        {
+          "true": "烤鮭魚",
+          "predicted": "烤鮭魚",
+          "correct": true,
+          "confidence": "low",
+          "kcal": 249.6
+        },
+        {
+          "true": "牛排",
+          "predicted": "牛排",
+          "correct": true,
+          "confidence": "medium",
+          "kcal": 243.0
+        },
+        {
+          "true": "咖哩雞",
+          "predicted": "咖哩雞",
+          "correct": true,
+          "confidence": "medium",
+          "kcal": null
+        },
+        {
+          "true": "漢堡",
+          "predicted": "漢堡",
+          "correct": true,
+          "confidence": "medium",
+          "kcal": null
+        },
+        {
+          "true": "薯條",
+          "predicted": "薯條",
+          "correct": true,
+          "confidence": "high",
+          "kcal": null
+        },
+        {
+          "true": "披薩",
+          "predicted": "披薩",
+          "correct": true,
+          "confidence": "high",
+          "kcal": 540.0
+        },
+        {
+          "true": "總匯三明治",
+          "predicted": "總匯三明治",
+          "correct": true,
+          "confidence": "medium",
+          "kcal": 550.0
+        },
+        {
+          "true": "冰淇淋",
+          "predicted": "冰淇淋",
+          "correct": true,
+          "confidence": "high",
+          "kcal": 182.0
+        }
+      ],
+      "unknown": [
+        {
+          "true": "caesar_salad",
+          "predicted": "烤鮭魚",
+          "confidence": "low"
+        },
+        {
+          "true": "caprese_salad",
+          "predicted": "冰淇淋",
+          "confidence": "medium"
+        },
+        {
+          "true": "cheesecake",
+          "predicted": "冰淇淋",
+          "confidence": "medium"
+        }
+      ]
+    },
+    "菜單推薦": {
+      "before_run": [
+        "芭樂（白肉） + 即食燕麥片",
+        "奇異果（綠肉） + 即食燕麥片",
+        "香蕉（北蕉） + 即食燕麥片",
+        "即食燕麥片 + 香蕉",
+        "芭樂（白肉） + 白吐司 + 原味優格（全脂凝態發酵乳）"
+      ],
+      "after_run": [
+        "火腿蛋三明治 + 即食燕麥片",
+        "巧克力牛奶（中脂調味乳） + 香蕉 + 毛豆仁",
+        "即食燕麥片 + 香蕉 + 毛豆仁",
+        "巧克力牛奶（中脂調味乳） + 巨峰葡萄（去皮去籽） + 毛豆仁",
+        "香蕉（北蕉） + 即食燕麥片 + 毛豆仁"
+      ]
+    },
+    "路線評分": {
+      "balanced": 8,
+      "easy": 8,
+      "supply": 8
+    },
+    "文件數字": {
+      "numbers": 0,
+      "tables": 0
+    },
+    "Git 內容": {
+      "files": 476
+    }
+  },
+  "not_tested_locally": [
+    "數位人像、口型、LiveTalking、MuseTalk、S2S 語音（本機顯示卡不足，未啟動也未安裝）"
+  ]
+}
