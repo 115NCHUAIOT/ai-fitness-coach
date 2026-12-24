@@ -12,7 +12,8 @@ from common import RESULTS, ROOT
 DOCUMENTS = ["docs/algorithm/report.md", "README.md", "docs/design.md", "docs/proposal.md"]
 CRITERIA = {"distance": "距離誤差", "ascent": "平均爬升", "grade": "最大坡度", "toilets": "公廁", "shops": "便利商店"}
 PREFERENCES = {"balanced": "均衡", "easy": "新手", "supply": "長跑補給"}
-OCCASIONS = {"before_run": "跑前", "after_run": "跑後"}
+CLUSTERINGS = {"energy_share": "新（熱量占比）", "per_100g": "舊（每 100 g）"}
+GROUPS = {"same_cluster": "同群同角色", "other_cluster": "不同群同角色"}
 
 
 def load(name: str) -> dict:
@@ -32,7 +33,7 @@ def table(headers, rows) -> str:
 
 
 def blocks() -> dict[str, str]:
-    cls, clu, route, menu = (load(n) for n in ("classification", "clustering", "routeScoring", "menuComparison"))
+    cls, clu, route, menu = (load(n) for n in ("classification", "clustering", "routeScoring", "substitution"))
     zh = {p["class"]: p["name_zh"] for p in cls["models"][0]["per_class"]}
     rejection = cls["unknown_rejection"]
     selected = next(m for m in cls["models"] if m["name"] == cls["selected"])
@@ -72,14 +73,16 @@ def blocks() -> dict[str, str]:
         [[PREFERENCES[k], v["same_as_balanced_rate"], v["mean_ascent_m_per_km"], v["mean_max_grade_pct"],
           v["with_toilet_rate"], v["with_shop_rate"], v["mean_distance_error_pct"]]
          for k, v in route["preference_comparison"].items()])
-    out["menu"] = table(
-        ["時段", "公里", "前 5 含偏好群（前→後）", "碳水差距 g（前→後）", "蛋白質差距 g（前→後）", "脂肪 g（跑前為超量；前→後）"],
-        [[OCCASIONS[r["occasion"]], r["distance_km"], f'{r["preferred_before"]}→{r["preferred_after"]}',
-          *(f'{cell(r["gap_before"][k])}→{cell(r["gap_after"][k])}' for k in ("carbs_g", "protein_g")),
-          (f'超量 {cell(r["gap_before"]["fat_over_g"])}→{cell(r["gap_after"]["fat_over_g"])}；'
-           if r["occasion"] == "before_run" else "")
-          + f'總量 {cell(r["gap_before"]["fat_g"])}→{cell(r["gap_after"]["fat_g"])}']
-         for r in menu["comparisons"]])
+    out["productClusters"] = table(
+        ["商品", "舊方法（每 100 g）", "新方法（熱量占比）"],
+        [[p["name"], p["baseline_cluster_name"], p["cluster_name"]] for p in clu["products"]])
+    out["substitution"] = table(
+        ["分群方法", "換成", "替換次數", "score 增加（平均）", "score 增加（中位數）", "有得換的品項比例"],
+        [[CLUSTERINGS[g["clustering"]], GROUPS[g["group"]], g["n"], g["mean_score_increase"],
+          g["median_score_increase"], g["items_with_option_rate"]] for g in menu["groups"]])
+    out["substitutionPaired"] = table(
+        ["分群方法", "兩組都有得換的品項", "同群平均增加", "不同群平均增加"],
+        [[CLUSTERINGS[g["clustering"]], g["items"], g["mean_same"], g["mean_other"]] for g in menu["paired"]])
     return out
 
 

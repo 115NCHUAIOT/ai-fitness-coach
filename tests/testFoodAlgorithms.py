@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+from datetime import date
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
@@ -99,29 +100,66 @@ class ClusterPreferenceTests(TestCase):
         plan = service.recommend(preferences)[0]
         self.assertEqual(service.find_plan(preferences, plan["id"])["version"], plan["version"])
 
-    def test_bonus_only_reorders_and_never_bypasses_filters(self):
-        preferences = service.Preferences(occasion="after_run", avoid=["fish", "soy"], diet="vegetarian")
-        for plan in service.recommend(preferences):
-            for item in plan["items"]:
-                self.assertFalse({"fish", "soy"} & set(item["allergens"]))
-                self.assertNotEqual(item["diet"], "omnivore")
-        clusters = service.food_clusters()
-        preferred = next(iter(clusters["after_run"]))
-        self.assertEqual(service.cluster_bonus("after_run", [{"cluster_id": preferred}], clusters),
-                         service.CLUSTER_BONUS)
-        self.assertEqual(service.cluster_bonus("after_run", [{"cluster_id": -1}], clusters), 0)
+    def test_ranking_uses_only_the_nutrition_goal(self):
+        for occasion in ("before_run", "after_run"):
+            plans = service.recommend(service.Preferences(occasion=occasion, distance_km=10))
+            scores = [service.score(p, p["targets"]) for p in plans]
+            self.assertEqual(scores, sorted(scores))
 
-    def test_missing_or_broken_file_keeps_original_behaviour(self):
+    def test_substitutes_are_same_cluster_and_role_within_every_limit(self):
+        preferences = service.Preferences(occasion="after_run", avoid=["fish", "soy"],
+                                          diet="vegetarian", budget_twd=150)
+        products = service.eligible_products(preferences)
+        found = 0
+        for plan in service.recommend(preferences):
+            goal, used = plan["targets"], {i["id"] for i in plan["items"]}
+            items = {i["id"]: i for i in plan["items"]}
+            for item_id, options in plan["substitutes"].items():
+                self.assertLessEqual(len(options), service.MAX_SUBSTITUTES)
+                scores = []
+                for option in options:
+                    # 只能來自已套用過敏原、飲食型態與通路限制的商品。
+                    other = products[option["id"]]
+                    self.assertNotIn(other["id"], used)
+                    self.assertEqual(other["role"], items[item_id]["role"])
+                    self.assertEqual(other["cluster_id"], items[item_id]["cluster_id"])
+                    changed = service.swap(preferences, plan["items"], items[item_id], other, goal)
+                    self.assertIsNotNone(changed)
+                    self.assertLessEqual(changed["price_twd"], 150)
+                    scores.append(service.score(changed, goal))
+                    found += 1
+                self.assertEqual(scores, sorted(scores))
+        self.assertTrue(found)
+
+    def test_substitutes_never_mix_two_shops(self):
+        preferences = service.Preferences(occasion="after_run", distance_km=10)
+        products = service.eligible_products(preferences)
+        for plan in service.recommend(preferences):
+            shops = {i["store"] for i in plan["items"]} - {"generic"}
+            for item_id, options in plan["substitutes"].items():
+                for option in options:
+                    others = {i["store"] for i in plan["items"] if i["id"] != item_id} - {"generic"}
+                    others |= {products[option["id"]]["store"]} - {"generic"}
+                    self.assertLessEqual(len(others), 1, (shops, option))
+
+    def test_plan_with_substitutes_can_still_be_saved(self):
+        preferences = service.Preferences(occasion="after_run", distance_km=10)
+        plan = next(p for p in service.recommend(preferences) if p["substitutes"])
+        request = service.SavePlan(**preferences.model_dump(), day=date(2026, 1, 2),
+                                   recipe_id=plan["id"], version=plan["version"])
+        self.assertTrue(service.save("tester", "key-1", request))
+
+    def test_missing_or_broken_file_only_removes_substitutes(self):
         broken = self.folder / "broken.json"
         broken.write_text("{}", encoding="utf-8")
         preferences = service.Preferences(occasion="after_run", distance_km=10)
+        expected = [p["id"] for p in service.recommend(preferences)]
         for path in (self.folder / "none.json", broken):
             with patch.object(service, "CLUSTER_FILE", path):
                 plans = service.recommend(preferences)
-                self.assertTrue(plans)
+                self.assertEqual([p["id"] for p in plans], expected)
+                self.assertTrue(all(p["substitutes"] == {} for p in plans))
                 self.assertTrue(all("cluster_id" not in i for p in plans for i in p["items"]))
-                scores = [service.score(p, p["targets"]) for p in plans]
-                self.assertEqual(scores, sorted(scores))
 
     def test_service_does_not_need_ml_packages(self):
         source = Path(service.__file__).read_text(encoding="utf-8")

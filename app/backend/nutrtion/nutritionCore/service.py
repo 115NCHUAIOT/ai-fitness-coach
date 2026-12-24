@@ -34,9 +34,8 @@ TOP_N = 5
 PER_ROLE = 12
 # K-means 營養分群的結果（由 scripts/ml/clusterFoods.py 產生）；這個服務只讀檔，不需要 scikit-learn。
 CLUSTER_FILE = Path(__file__).resolve().parents[1] / "seeds" / "foodClusters.json"
-# 組合含有該時段偏好群的商品時，排序分數減去這個值（分數越低越好）。
-# score() 是各營養素與目標的相對差距總和，0.1 約等於容許多 10% 的差距。
-CLUSTER_BONUS = 0.1
+# 分群只用來找「同群替換」，不影響菜單排序。
+MAX_SUBSTITUTES = 2
 
 
 class Preferences(BaseModel):
@@ -67,23 +66,13 @@ def targets(p: Preferences):
 
 
 def food_clusters():
-    """讀取分群檔；沒有或格式錯誤時回傳 None，推薦照原本方式運作。"""
+    """讀取分群檔；沒有或格式錯誤時回傳 None，推薦照常運作、只是沒有替換建議。"""
     try:
         data = json.loads(CLUSTER_FILE.read_text(encoding="utf-8"))
-        return {
-            "names": {c["id"]: c["name"] for c in data["clusters"]},
-            "products": data["products"],
-            "before_run": set(data["pre_run_cluster_ids"]),
-            "after_run": set(data["post_run_cluster_ids"]),
-        }
+        return {"names": {c["id"]: c["name"] for c in data["clusters"]},
+                "products": dict(data["products"])}
     except (OSError, ValueError, KeyError, TypeError):
         return None
-
-
-def cluster_bonus(occasion, items, clusters):
-    if clusters and any(i.get("cluster_id") in clusters[occasion] for i in items):
-        return CLUSTER_BONUS
-    return 0.0
 
 
 def eligible_products(p: Preferences):
@@ -172,13 +161,42 @@ def shortlist(items, goal):
     return sorted(keep, key=lambda i: i["id"])
 
 
+def swap(p: Preferences, items, old, new, goal):
+    """把菜單裡的 old 換成 new；不符合通路、角色組合或預算時回傳 None。"""
+    combo = sorted((new if i["id"] == old["id"] else i for i in items), key=lambda i: i["id"])
+    return build_plan(p, combo, goal) if valid_combo(combo) else None
+
+
+def substitutes(p: Preferences, plan, products):
+    """每個品項最多 MAX_SUBSTITUTES 個同群、同角色的替代品，依換掉後整組菜單的 score() 排序。
+
+    products 必須是 eligible_products() 的結果，過敏原、飲食型態與通路限制已經套用。
+    """
+    goal, items = plan["targets"], plan["items"]
+    used = {i["id"] for i in items}
+    result = {}
+    for item in items:
+        if item.get("cluster_id") is None:
+            continue
+        options = []
+        for other in products:
+            if (other["id"] in used or other["role"] != item["role"]
+                    or other.get("cluster_id") != item["cluster_id"]):
+                continue
+            changed = swap(p, items, item, other, goal)
+            if changed:
+                options.append((score(changed, goal), changed["price_twd"] or 0, other["id"], other["name"]))
+        if options:
+            result[item["id"]] = [{"id": o[2], "name": o[3]} for o in sorted(options)[:MAX_SUBSTITUTES]]
+    return result
+
+
 def recommend(preferences: Preferences):
     products = eligible_products(preferences).values()
     goal = targets(preferences)
     generic = [i for i in products if i["store"] == "generic"]
     shops = sorted({i["store"] for i in products} - {"generic"})
     groups = [[i for i in products if i["store"] == shop] + generic for shop in shops] or [generic]
-    clusters = food_clusters()
     ranked = {}
     for group in groups:
         for size in range(1, MAX_ITEMS + 1):
@@ -186,9 +204,12 @@ def recommend(preferences: Preferences):
                 if valid_combo(combo):
                     plan = build_plan(preferences, list(combo), goal)
                     if plan and plan["id"] not in ranked:
-                        ranking = score(plan, goal) - cluster_bonus(preferences.occasion, combo, clusters)
-                        ranked[plan["id"]] = (ranking, plan["price_twd"] or 0, plan["id"], plan)
-    return [r[3] for r in sorted(ranked.values(), key=lambda r: r[:3])[:TOP_N]]
+                        ranked[plan["id"]] = (score(plan, goal), plan["price_twd"] or 0, plan["id"], plan)
+    plans = [r[3] for r in sorted(ranked.values(), key=lambda r: r[:3])[:TOP_N]]
+    # version 已經在 build_plan() 算好；替換建議在之後附上，保存時不比對它。
+    for plan in plans:
+        plan["substitutes"] = substitutes(preferences, plan, products)
+    return plans
 
 
 def find_plan(preferences: Preferences, plan_id: str):

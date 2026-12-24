@@ -1,0 +1,225 @@
+{
+  "generated_at": "2026-12-24T10:11:32+08:00",
+  "environment": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "python": "3.11.4",
+    "packages": {
+      "torch": "2.14.1+cu126",
+      "torchvision": "0.29.1+cu126",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "scikit-learn": "1.9.1",
+      "pandas": "3.1.2",
+      "matplotlib": "3.11.2",
+      "joblib": "1.6.0"
+    }
+  },
+  "definition": "score 增加量 = 換掉一個品項後整組菜單的 score() 減原本的 score()；n 為（菜單品項, 替代商品）組合數；paired 只計兩組都有得換的品項，先對每個品項取平均。",
+  "menu_items": 75,
+  "cases": [
+    {
+      "occasion": "before_run",
+      "distance_km": 3,
+      "menus": [
+        {
+          "name": "白吐司 + 原味優格（全脂凝態發酵乳）",
+          "score": 0.0562
+        },
+        {
+          "name": "全麥吐司（含全穀粉） + 原味優格（全脂凝態發酵乳）",
+          "score": 0.0773
+        },
+        {
+          "name": "起司片 + 芭樂（白肉） + 原味優格（全脂凝態發酵乳）",
+          "score": 0.1535
+        },
+        {
+          "name": "巨峰葡萄（去皮去籽） + 水煮蛋",
+          "score": 0.238
+        },
+        {
+          "name": "起司片 + 即食燕麥片",
+          "score": 0.257
+        }
+      ]
+    },
+    {
+      "occasion": "before_run",
+      "distance_km": 10,
+      "menus": [
+        {
+          "name": "蘋果（去皮） + 巧克力牛奶（中脂調味乳）",
+          "score": 0.0767
+        },
+        {
+          "name": "芭樂（白肉） + 即食燕麥片",
+          "score": 0.0881
+        },
+        {
+          "name": "奇異果（綠肉） + 即食燕麥片",
+          "score": 0.1044
+        },
+        {
+          "name": "巧克力牛奶（中脂調味乳） + 芭樂（白肉）",
+          "score": 0.1092
+        },
+        {
+          "name": "香蕉（北蕉） + 即食燕麥片",
+          "score": 0.1163
+        }
+      ]
+    },
+    {
+      "occasion": "before_run",
+      "distance_km": 21,
+      "menus": [
+        {
+          "name": "芭樂（白肉） + 柳橙汁（100%） + 原味優格（全脂凝態發酵乳）",
+          "score": 0.025
+        },
+        {
+          "name": "芭樂（白肉） + 糙米飯",
+          "score": 0.0257
+        },
+        {
+          "name": "起司片 + 巨峰葡萄（去皮去籽） + 柳橙汁（100%）",
+          "score": 0.0478
+        },
+        {
+          "name": "即食燕麥片 + 柳橙汁（100%）",
+          "score": 0.059
+        },
+        {
+          "name": "蘋果（去皮） + 三角飯糰（肉鬆）",
+          "score": 0.0752
+        }
+      ]
+    },
+    {
+      "occasion": "after_run",
+      "distance_km": 3,
+      "menus": [
+        {
+          "name": "奇異果（綠肉） + 低脂鮮奶 + 水煮蛋",
+          "score": 0.0244
+        },
+        {
+          "name": "蘋果（去皮） + 水煮蛋 + 低脂鮮奶",
+          "score": 0.0275
+        },
+        {
+          "name": "水煮蛋 + 奇異果（綠肉） + 全脂鮮奶",
+          "score": 0.0275
+        },
+        {
+          "name": "奇異果（綠肉） + 全脂鮮奶 + 水煮蛋",
+          "score": 0.0433
+        },
+        {
+          "name": "蘋果（去皮） + 水煮蛋 + 全脂鮮奶",
+          "score": 0.0442
+        }
+      ]
+    },
+    {
+      "occasion": "after_run",
+      "distance_km": 10,
+      "menus": [
+        {
+          "name": "優酪乳（全脂濃稠發酵乳） + 全脂鮮奶 + 香蕉",
+          "score": 0.0191
+        },
+        {
+          "name": "火腿蛋三明治 + 即食燕麥片",
+          "score": 0.0256
+        },
+        {
+          "name": "巧克力牛奶（中脂調味乳） + 全脂鮮奶 + 白吐司",
+          "score": 0.0257
+        },
+        {
+          "name": "巧克力牛奶（中脂調味乳） + 全脂鮮奶 + 全麥吐司（含全穀粉）",
+          "score": 0.0269
+        },
+        {
+          "name": "巧克力牛奶（中脂調味乳） + 香蕉 + 毛豆仁",
+          "score": 0.0303
+        }
+      ]
+    },
+    {
+      "occasion": "after_run",
+      "distance_km": 21,
+      "menus": [
+        {
+          "name": "豬肉水餃（冷凍熟水餃）",
+          "score": 0.0035
+        },
+        {
+          "name": "火腿蛋三明治 + 奇異果（綠肉） + 白吐司",
+          "score": 0.0038
+        },
+        {
+          "name": "火腿蛋三明治 + 奇異果（綠肉） + 全麥吐司（含全穀粉）",
+          "score": 0.0072
+        },
+        {
+          "name": "香蕉（北蕉） + 火腿蛋三明治 + 白吐司",
+          "score": 0.0182
+        },
+        {
+          "name": "香蕉（北蕉） + 火腿蛋三明治 + 全麥吐司（含全穀粉）",
+          "score": 0.0183
+        }
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "clustering": "energy_share",
+      "group": "same_cluster",
+      "n": 356,
+      "mean_score_increase": 0.3532,
+      "median_score_increase": 0.2328,
+      "items_with_option_rate": 0.9333
+    },
+    {
+      "clustering": "energy_share",
+      "group": "other_cluster",
+      "n": 143,
+      "mean_score_increase": 0.6565,
+      "median_score_increase": 0.5912,
+      "items_with_option_rate": 0.4
+    },
+    {
+      "clustering": "per_100g",
+      "group": "same_cluster",
+      "n": 285,
+      "mean_score_increase": 0.3318,
+      "median_score_increase": 0.185,
+      "items_with_option_rate": 0.8933
+    },
+    {
+      "clustering": "per_100g",
+      "group": "other_cluster",
+      "n": 214,
+      "mean_score_increase": 0.5843,
+      "median_score_increase": 0.4947,
+      "items_with_option_rate": 0.6
+    }
+  ],
+  "paired": [
+    {
+      "clustering": "energy_share",
+      "items": 25,
+      "mean_same": 0.5024,
+      "mean_other": 0.6379
+    },
+    {
+      "clustering": "per_100g",
+      "items": 37,
+      "mean_same": 0.5312,
+      "mean_other": 0.5941
+    }
+  ]
+}

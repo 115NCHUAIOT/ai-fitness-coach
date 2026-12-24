@@ -298,6 +298,13 @@ function appendPlan(container, plan, preferences, day) {
   for (const product of plan.items || []) {
     const row = document.createElement("li");
     row.textContent = `${product.name} · ${product.source_url || "來源未提供"} · 查核日期 ${product.verified_on || "未提供"}`;
+    const options = plan.substitutes?.[product.id];
+    if (options?.length) {
+      const hint = document.createElement("small");
+      hint.className = "nutrition-substitute";
+      hint.textContent = `可換成：${options.map((option) => option.name).join("、")}`;
+      row.append(document.createElement("br"), hint);
+    }
     sources.append(row);
   }
   const save = document.createElement("button");

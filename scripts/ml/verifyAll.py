@@ -152,12 +152,14 @@ def check_menu(records: dict):
             records[occasion] = [p["name"] for p in plans]
             if not plans or not all("cluster_id" in i and i["cluster_name"] for p in plans for i in p["items"]):
                 problems.append(f"{occasion}: 沒有結果或缺分群欄位")
+            if not any(p["substitutes"] for p in plans):
+                problems.append(f"{occasion}: 前 5 組都沒有同群替換")
             avoided = service.recommend(service.Preferences(
                 occasion=occasion, distance_km=10, avoid=["egg", "milk"]))
             if not avoided or any(i["allergens"] is None or {"egg", "milk"} & set(i["allergens"])
                                   for p in avoided for i in p["items"]):
                 problems.append(f"{occasion}: 指定過敏原後仍出現或沒有結果")
-    return [("3. 菜單推薦有結果、含分群欄位、過敏原排除", FAIL if problems else PASS, "；".join(problems))]
+    return [("3. 菜單推薦有結果、含分群欄位與同群替換、過敏原排除", FAIL if problems else PASS, "；".join(problems))]
 
 
 def check_routes(records: dict):
