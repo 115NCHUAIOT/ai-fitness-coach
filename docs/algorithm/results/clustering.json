@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T08:45:54+08:00",
+  "generated_at": "2026-12-24T10:09:10+08:00",
   "environment": {
     "os": "Windows-10-10.0.26300-SP0",
     "python": "3.11.4",
@@ -17,11 +17,13 @@
   "parameters": {
     "random_state": 42,
     "n_init": 10,
-    "features": [
-      "protein_g",
-      "fat_g",
-      "carbs_g"
-    ],
+    "features": "energy_share",
+    "kcal_per_gram": {
+      "protein_g": 4,
+      "fat_g": 9,
+      "carbs_g": 4
+    },
+    "min_energy_kcal": 10,
     "k_range": [
       2,
       3,
@@ -40,7 +42,7 @@
     "downloaded_at": "2026-12-24",
     "rows_long": 230152,
     "foods_raw": 2213,
-    "foods_used": 1974,
+    "foods_used": 1962,
     "excluded": {
       "油脂類": {
         "count": 43,
@@ -62,6 +64,7 @@
       "fat_g": 31,
       "carbs_g": 0
     },
+    "dropped_low_energy": 12,
     "nutrient_items": [
       "熱量",
       "粗蛋白",
@@ -72,181 +75,161 @@
   "k_scores": [
     {
       "k": 2,
-      "inertia": 3970.1119,
-      "silhouette": 0.4223
+      "inertia": 190.3028,
+      "silhouette": 0.5761
     },
     {
       "k": 3,
-      "inertia": 2509.9793,
-      "silhouette": 0.5134
+      "inertia": 95.8713,
+      "silhouette": 0.6139
     },
     {
       "k": 4,
-      "inertia": 1572.171,
-      "silhouette": 0.5616
+      "inertia": 61.6141,
+      "silhouette": 0.542
     },
     {
       "k": 5,
-      "inertia": 1267.426,
-      "silhouette": 0.5765
+      "inertia": 47.7607,
+      "silhouette": 0.5359
     },
     {
       "k": 6,
-      "inertia": 1090.9917,
-      "silhouette": 0.5612
+      "inertia": 37.759,
+      "silhouette": 0.5221
     },
     {
       "k": 7,
-      "inertia": 934.1786,
-      "silhouette": 0.5573
+      "inertia": 30.93,
+      "silhouette": 0.4908
     },
     {
       "k": 8,
-      "inertia": 834.0709,
-      "silhouette": 0.5309
+      "inertia": 26.1442,
+      "silhouette": 0.4777
     },
     {
       "k": 9,
-      "inertia": 743.075,
-      "silhouette": 0.5353
+      "inertia": 22.1951,
+      "silhouette": 0.4734
     },
     {
       "k": 10,
-      "inertia": 657.4651,
-      "silhouette": 0.5241
+      "inertia": 19.6912,
+      "silhouette": 0.4677
     }
   ],
-  "selected_k": 5,
-  "selection_reason": "K=5 的輪廓係數在 2 到 10 之中最高，inertia 在 K=4、5 之後下降幅度明顯變小；五群的營養中心彼此可以解讀，也足以支援跑前與跑後推薦，因此不需要在分數與用途之間取捨。",
+  "selected_k": 3,
+  "selection_reason": "K=3 的輪廓係數在 2 到 10 之中最高，三群分別以蛋白質、脂肪、碳水為主，容易解讀。K=5 會另外分出混合型（例如水餃、三明治），但輪廓係數較低，本次不採用。",
+  "stability": {
+    "seed_ari_mean": 0.9997,
+    "seed_ari_min": 0.9991,
+    "subsample_ari_mean": 0.9968,
+    "subsample_ari_min": 0.9838,
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "subsamples": 20,
+    "subsample_rate": 0.8
+  },
   "clusters": [
     {
       "id": 0,
-      "key": "low",
-      "name": "低熱量高水分（蔬果為主）",
-      "size": 914,
-      "center_per_100g": {
-        "kcal": 54.6565,
-        "protein_g": 2.2329,
-        "fat_g": 0.9412,
-        "carbs_g": 10.0244
+      "key": "protein_g",
+      "name": "蛋白質為主",
+      "size": 352,
+      "center_share": {
+        "protein_g": 0.7924,
+        "fat_g": 0.1508,
+        "carbs_g": 0.0568
       },
-      "mean_water_g": 85.9344,
+      "center_per_100g": {
+        "kcal": 104.4659,
+        "protein_g": 19.9432,
+        "fat_g": 1.9665,
+        "carbs_g": 1.5952
+      },
       "examples": [
-        "蘿蔔乾",
-        "長辣椒(紅皮)",
-        "豆花(花生)",
-        "雞蛋豆漿",
-        "低脂調味乳(木瓜)",
-        "長辣椒(青皮)"
+        "日本花鱸((8月)",
+        "黃鱔",
+        "泰勃圓鰺",
+        "日本銀帶鯡(加工)",
+        "日本花鱸平均值",
+        "鹹小卷"
       ],
       "top_categories": {
-        "蔬菜類": 301,
-        "水果類": 234,
-        "加工調理食品及其他類": 105
+        "魚貝類": 264,
+        "肉類": 55,
+        "加工調理食品及其他類": 15
       }
     },
     {
       "id": 1,
-      "key": "protein",
-      "name": "高蛋白（魚肉為主）",
-      "size": 550,
-      "center_per_100g": {
-        "kcal": 144.52,
-        "protein_g": 18.186,
-        "fat_g": 6.7015,
-        "carbs_g": 2.4498
+      "key": "fat_g",
+      "name": "脂肪為主",
+      "size": 503,
+      "center_share": {
+        "protein_g": 0.2681,
+        "fat_g": 0.5838,
+        "carbs_g": 0.1482
       },
-      "mean_water_g": 71.5335,
+      "center_per_100g": {
+        "kcal": 277.4076,
+        "protein_g": 15.5115,
+        "fat_g": 19.2867,
+        "carbs_g": 11.1129
+      },
       "examples": [
-        "刺鯧(含皮)(2025年取樣)",
-        "鱅",
-        "杜氏刺尾鯛",
-        "香魚",
-        "醬肘子",
-        "黑䱛 "
+        "百頁豆腐",
+        "蒸蛋平均值",
+        "玉桂西瓜子",
+        "鵪鶉鐵蛋",
+        "煎蛋(不加油)",
+        "牛肉香腸"
       ],
       "top_categories": {
-        "魚貝類": 279,
-        "肉類": 132,
-        "加工調理食品及其他類": 77
+        "加工調理食品及其他類": 137,
+        "肉類": 101,
+        "魚貝類": 70
       }
     },
     {
       "id": 2,
-      "key": "carb",
-      "name": "高碳水低脂（穀物為主）",
-      "size": 315,
-      "center_per_100g": {
-        "kcal": 349.2571,
-        "protein_g": 8.5924,
-        "fat_g": 5.7705,
-        "carbs_g": 66.2543
+      "key": "carbs_g",
+      "name": "碳水為主",
+      "size": 1107,
+      "center_share": {
+        "protein_g": 0.1479,
+        "fat_g": 0.084,
+        "carbs_g": 0.7681
       },
-      "mean_water_g": 17.0689,
+      "center_per_100g": {
+        "kcal": 134.1581,
+        "protein_g": 4.2384,
+        "fat_g": 1.6369,
+        "carbs_g": 26.3164
+      },
       "examples": [
-        "包餡甜麻糬(紅豆)",
-        "黑秈糯糙米",
-        "雙胞胎麵包",
-        "沖泡濃湯(海鮮)",
-        "紅藜麥",
-        "五穀米"
+        "乾猴頭菇",
+        "青辣椒平均值",
+        "角椒",
+        "石蓮花",
+        "雜糧高筋麵粉",
+        "芹菜"
       ],
       "top_categories": {
-        "穀物類": 81,
-        "加工調理食品及其他類": 79,
-        "糕餅點心類": 79
-      }
-    },
-    {
-      "id": 3,
-      "key": "fat",
-      "name": "高脂（堅果與加工食品為主）",
-      "size": 137,
-      "center_per_100g": {
-        "kcal": 475.5693,
-        "protein_g": 18.0781,
-        "fat_g": 38.6022,
-        "carbs_g": 16.2051
-      },
-      "mean_water_g": 24.9073,
-      "examples": [
-        "雞肉香腸(小)",
-        "亞麻仁籽",
-        "鯖魚(炒)",
-        "鯖魚(烤,150度,10分)",
-        "雞滷蛋黃(浸泡隔夜)",
-        "牛五花肉火鍋片"
-      ],
-      "top_categories": {
-        "加工調理食品及其他類": 35,
-        "堅果及種子類": 31,
-        "肉類": 20
-      }
-    },
-    {
-      "id": 4,
-      "key": "dense",
-      "name": "濃縮高蛋白（乾製品為主）",
-      "size": 58,
-      "center_per_100g": {
-        "kcal": 349.7931,
-        "protein_g": 39.581,
-        "fat_g": 9.5879,
-        "carbs_g": 29.1328
-      },
-      "mean_water_g": 15.0569,
-      "examples": [
-        "牡蠣干",
-        "片狀肉乾(牛肉,辣味)",
-        "條狀肉乾(豬肉)",
-        "綠殼菜蛤干",
-        "青仁黑豆",
-        "鯔魚卵(加工)"
-      ],
-      "top_categories": {
-        "加工調理食品及其他類": 18,
-        "魚貝類": 15,
-        "乳品類": 10
+        "蔬菜類": 294,
+        "水果類": 238,
+        "加工調理食品及其他類": 162
       }
     }
   ],
@@ -259,8 +242,12 @@
       "protein_g_100g": 1.09,
       "fat_g_100g": 0.33,
       "carbs_g_100g": 22.84,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.0442,
+      "fat_share": 0.0301,
+      "carbs_share": 0.9257,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "generic-boiled-egg",
@@ -270,8 +257,12 @@
       "protein_g_100g": 12.58,
       "fat_g_100g": 10.62,
       "carbs_g_100g": 1.12,
+      "protein_share": 0.3346,
+      "fat_share": 0.6356,
+      "carbs_share": 0.0298,
       "cluster_id": 1,
-      "cluster_name": "高蛋白（魚肉為主）"
+      "cluster_name": "脂肪為主",
+      "baseline_cluster_name": "高蛋白（魚肉為主）"
     },
     {
       "id": "generic-brown-rice",
@@ -281,8 +272,12 @@
       "protein_g_100g": 2.7389,
       "fat_g_100g": 0.9722,
       "carbs_g_100g": 25.5778,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.0898,
+      "fat_share": 0.0717,
+      "carbs_share": 0.8385,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "generic-edamame",
@@ -292,8 +287,12 @@
       "protein_g_100g": 11.91,
       "fat_g_100g": 5.2,
       "carbs_g_100g": 8.91,
+      "protein_share": 0.3662,
+      "fat_share": 0.3598,
+      "carbs_share": 0.274,
       "cluster_id": 1,
-      "cluster_name": "高蛋白（魚肉為主）"
+      "cluster_name": "脂肪為主",
+      "baseline_cluster_name": "高蛋白（魚肉為主）"
     },
     {
       "id": "generic-chicken-thigh",
@@ -303,8 +302,12 @@
       "protein_g_100g": 24.76,
       "fat_g_100g": 8.15,
       "carbs_g_100g": 0.0,
-      "cluster_id": 1,
-      "cluster_name": "高蛋白（魚肉為主）"
+      "protein_share": 0.5745,
+      "fat_share": 0.4255,
+      "carbs_share": 0.0,
+      "cluster_id": 0,
+      "cluster_name": "蛋白質為主",
+      "baseline_cluster_name": "高蛋白（魚肉為主）"
     },
     {
       "id": "fda-white-rice",
@@ -314,8 +317,12 @@
       "protein_g_100g": 3.1,
       "fat_g_100g": 0.3,
       "carbs_g_100g": 41.0,
+      "protein_share": 0.0692,
+      "fat_share": 0.0151,
+      "carbs_share": 0.9157,
       "cluster_id": 2,
-      "cluster_name": "高碳水低脂（穀物為主）"
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "高碳水低脂（穀物為主）"
     },
     {
       "id": "fda-white-toast",
@@ -325,8 +332,12 @@
       "protein_g_100g": 9.5143,
       "fat_g_100g": 6.3143,
       "carbs_g_100g": 48.6,
+      "protein_share": 0.1316,
+      "fat_share": 0.1964,
+      "carbs_share": 0.672,
       "cluster_id": 2,
-      "cluster_name": "高碳水低脂（穀物為主）"
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "高碳水低脂（穀物為主）"
     },
     {
       "id": "fda-whole-wheat-toast",
@@ -336,8 +347,12 @@
       "protein_g_100g": 10.0,
       "fat_g_100g": 6.1143,
       "carbs_g_100g": 49.2,
+      "protein_share": 0.1371,
+      "fat_share": 0.1886,
+      "carbs_share": 0.6744,
       "cluster_id": 2,
-      "cluster_name": "高碳水低脂（穀物為主）"
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "高碳水低脂（穀物為主）"
     },
     {
       "id": "fda-mantou",
@@ -347,8 +362,12 @@
       "protein_g_100g": 8.1,
       "fat_g_100g": 1.2,
       "carbs_g_100g": 51.3,
+      "protein_share": 0.1304,
+      "fat_share": 0.0435,
+      "carbs_share": 0.8261,
       "cluster_id": 2,
-      "cluster_name": "高碳水低脂（穀物為主）"
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "高碳水低脂（穀物為主）"
     },
     {
       "id": "fda-udon",
@@ -358,8 +377,12 @@
       "protein_g_100g": 3.4,
       "fat_g_100g": 0.3,
       "carbs_g_100g": 28.2,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.1053,
+      "fat_share": 0.0209,
+      "carbs_share": 0.8737,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-oats-instant",
@@ -369,8 +392,12 @@
       "protein_g_100g": 11.9,
       "fat_g_100g": 9.6,
       "carbs_g_100g": 67.9,
+      "protein_share": 0.1174,
+      "fat_share": 0.213,
+      "carbs_share": 0.6696,
       "cluster_id": 2,
-      "cluster_name": "高碳水低脂（穀物為主）"
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "高碳水低脂（穀物為主）"
     },
     {
       "id": "fda-banana",
@@ -380,8 +407,12 @@
       "protein_g_100g": 1.5,
       "fat_g_100g": 0.1,
       "carbs_g_100g": 22.1,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.063,
+      "fat_share": 0.0094,
+      "carbs_share": 0.9276,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-apple",
@@ -391,8 +422,12 @@
       "protein_g_100g": 0.2,
       "fat_g_100g": 0.1,
       "carbs_g_100g": 13.9,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.014,
+      "fat_share": 0.0157,
+      "carbs_share": 0.9703,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-guava",
@@ -402,8 +437,12 @@
       "protein_g_100g": 0.7,
       "fat_g_100g": 0.1,
       "carbs_g_100g": 10.2,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.0629,
+      "fat_share": 0.0202,
+      "carbs_share": 0.9169,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-kiwi",
@@ -413,8 +452,12 @@
       "protein_g_100g": 1.1,
       "fat_g_100g": 0.3,
       "carbs_g_100g": 14.0,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.0697,
+      "fat_share": 0.0428,
+      "carbs_share": 0.8875,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-grape-kyoho",
@@ -424,8 +467,12 @@
       "protein_g_100g": 0.5,
       "fat_g_100g": 0.3,
       "carbs_g_100g": 16.6,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.0281,
+      "fat_share": 0.038,
+      "carbs_share": 0.9339,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-tea-egg",
@@ -435,8 +482,12 @@
       "protein_g_100g": 13.5091,
       "fat_g_100g": 8.7091,
       "carbs_g_100g": 3.5091,
+      "protein_share": 0.369,
+      "fat_share": 0.5352,
+      "carbs_share": 0.0958,
       "cluster_id": 1,
-      "cluster_name": "高蛋白（魚肉為主）"
+      "cluster_name": "脂肪為主",
+      "baseline_cluster_name": "高蛋白（魚肉為主）"
     },
     {
       "id": "fda-boiled-egg",
@@ -446,8 +497,12 @@
       "protein_g_100g": 14.0,
       "fat_g_100g": 9.2,
       "carbs_g_100g": 1.7091,
+      "protein_share": 0.3845,
+      "fat_share": 0.5685,
+      "carbs_share": 0.0469,
       "cluster_id": 1,
-      "cluster_name": "高蛋白（魚肉為主）"
+      "cluster_name": "脂肪為主",
+      "baseline_cluster_name": "高蛋白（魚肉為主）"
     },
     {
       "id": "fda-tofu-silken",
@@ -457,8 +512,12 @@
       "protein_g_100g": 4.9,
       "fat_g_100g": 3.0,
       "carbs_g_100g": 1.6,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.3698,
+      "fat_share": 0.5094,
+      "carbs_share": 0.1208,
+      "cluster_id": 1,
+      "cluster_name": "脂肪為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-dried-tofu",
@@ -468,8 +527,12 @@
       "protein_g_100g": 19.3,
       "fat_g_100g": 10.6,
       "carbs_g_100g": 6.2,
+      "protein_share": 0.3911,
+      "fat_share": 0.4833,
+      "carbs_share": 0.1256,
       "cluster_id": 1,
-      "cluster_name": "高蛋白（魚肉為主）"
+      "cluster_name": "脂肪為主",
+      "baseline_cluster_name": "高蛋白（魚肉為主）"
     },
     {
       "id": "fda-soy-milk-unsweetened",
@@ -479,8 +542,12 @@
       "protein_g_100g": 3.6,
       "fat_g_100g": 1.9,
       "carbs_g_100g": 0.7,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.4198,
+      "fat_share": 0.4985,
+      "carbs_share": 0.0816,
+      "cluster_id": 1,
+      "cluster_name": "脂肪為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-milk-whole",
@@ -490,8 +557,12 @@
       "protein_g_100g": 3.1,
       "fat_g_100g": 3.6,
       "carbs_g_100g": 4.8,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.1938,
+      "fat_share": 0.5062,
+      "carbs_share": 0.3,
+      "cluster_id": 1,
+      "cluster_name": "脂肪為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-milk-lowfat",
@@ -501,8 +572,12 @@
       "protein_g_100g": 3.3,
       "fat_g_100g": 1.1,
       "carbs_g_100g": 5.0,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.3063,
+      "fat_share": 0.2297,
+      "carbs_share": 0.464,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-yogurt-plain",
@@ -512,8 +587,12 @@
       "protein_g_100g": 3.1,
       "fat_g_100g": 3.3,
       "carbs_g_100g": 13.6,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.1285,
+      "fat_share": 0.3078,
+      "carbs_share": 0.5637,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-drinking-yogurt",
@@ -523,8 +602,12 @@
       "protein_g_100g": 4.1,
       "fat_g_100g": 3.2,
       "carbs_g_100g": 11.3,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.1814,
+      "fat_share": 0.3186,
+      "carbs_share": 0.5,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-cheese-slice",
@@ -534,8 +617,12 @@
       "protein_g_100g": 18.3,
       "fat_g_100g": 23.7,
       "carbs_g_100g": 5.9,
-      "cluster_id": 3,
-      "cluster_name": "高脂（堅果與加工食品為主）"
+      "protein_share": 0.2361,
+      "fat_share": 0.6878,
+      "carbs_share": 0.0761,
+      "cluster_id": 1,
+      "cluster_name": "脂肪為主",
+      "baseline_cluster_name": "高脂（堅果與加工食品為主）"
     },
     {
       "id": "fda-orange-juice",
@@ -545,8 +632,12 @@
       "protein_g_100g": 0.6,
       "fat_g_100g": 0.3,
       "carbs_g_100g": 10.7,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.0501,
+      "fat_share": 0.0564,
+      "carbs_share": 0.8935,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-chocolate-milk",
@@ -556,8 +647,12 @@
       "protein_g_100g": 1.9,
       "fat_g_100g": 2.0,
       "carbs_g_100g": 9.2,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.1218,
+      "fat_share": 0.2885,
+      "carbs_share": 0.5897,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-onigiri-pork-floss",
@@ -567,8 +662,12 @@
       "protein_g_100g": 5.8,
       "fat_g_100g": 5.5,
       "carbs_g_100g": 36.6,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.1059,
+      "fat_share": 0.2259,
+      "carbs_share": 0.6682,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-ham-egg-sandwich",
@@ -578,8 +677,12 @@
       "protein_g_100g": 10.9,
       "fat_g_100g": 13.2,
       "carbs_g_100g": 28.2,
+      "protein_share": 0.1584,
+      "fat_share": 0.4317,
+      "carbs_share": 0.4099,
       "cluster_id": 1,
-      "cluster_name": "高蛋白（魚肉為主）"
+      "cluster_name": "脂肪為主",
+      "baseline_cluster_name": "高蛋白（魚肉為主）"
     },
     {
       "id": "fda-pork-dumplings",
@@ -589,8 +692,12 @@
       "protein_g_100g": 7.2,
       "fat_g_100g": 10.1,
       "carbs_g_100g": 28.9,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.1224,
+      "fat_share": 0.3863,
+      "carbs_share": 0.4913,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-ham-fried-rice",
@@ -600,8 +707,12 @@
       "protein_g_100g": 5.0,
       "fat_g_100g": 5.6,
       "carbs_g_100g": 29.7,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.1057,
+      "fat_share": 0.2664,
+      "carbs_share": 0.6279,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     },
     {
       "id": "fda-sports-drink",
@@ -611,12 +722,43 @@
       "protein_g_100g": 0.1,
       "fat_g_100g": 0.0,
       "carbs_g_100g": 7.0,
-      "cluster_id": 0,
-      "cluster_name": "低熱量高水分（蔬果為主）"
+      "protein_share": 0.0141,
+      "fat_share": 0.0,
+      "carbs_share": 0.9859,
+      "cluster_id": 2,
+      "cluster_name": "碳水為主",
+      "baseline_cluster_name": "低熱量高水分（蔬果為主）"
     }
   ],
+  "baseline_per_100g": {
+    "features": "grams_per_100g_standardized",
+    "selected_k": 5,
+    "silhouette": 0.5765,
+    "clusters": [
+      {
+        "name": "低熱量高水分（蔬果為主）",
+        "size": 914
+      },
+      {
+        "name": "高蛋白（魚肉為主）",
+        "size": 550
+      },
+      {
+        "name": "高碳水低脂（穀物為主）",
+        "size": 315
+      },
+      {
+        "name": "高脂（堅果與加工食品為主）",
+        "size": 137
+      },
+      {
+        "name": "濃縮高蛋白（乾製品為主）",
+        "size": 58
+      }
+    ]
+  },
   "pca_explained_variance_ratio": [
-    0.4609,
-    0.3371
+    0.7496,
+    0.2504
   ]
 }
