@@ -1,0 +1,627 @@
+{
+ "collected_on": "2026-12-24",
+ "services": "Valhalla / 海拔與設施公用服務",
+ "failures": [],
+ "sets": [
+  {
+   "origin": "臺北大安森林公園",
+   "lat": 25.0297,
+   "lon": 121.5357,
+   "target_km": 5,
+   "source": "real",
+   "elapsed_s": 16.5,
+   "candidates": [
+    {
+     "distance_km": 4.896,
+     "terrain": {
+      "min_m": 9.0,
+      "max_m": 17.0,
+      "ascent_m": 32.0,
+      "max_grade_pct": 4.0,
+      "sample_spacing_m": 99.8,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.035,
+     "terrain": {
+      "min_m": 11.0,
+      "max_m": 18.0,
+      "ascent_m": 43.0,
+      "max_grade_pct": 7.0,
+      "sample_spacing_m": 100.7,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.355,
+     "terrain": {
+      "min_m": 9.0,
+      "max_m": 20.0,
+      "ascent_m": 62.0,
+      "max_grade_pct": 7.1,
+      "sample_spacing_m": 99.2,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 4.381,
+     "terrain": {
+      "min_m": 9.0,
+      "max_m": 20.0,
+      "ascent_m": 43.0,
+      "max_grade_pct": 7.0,
+      "sample_spacing_m": 99.6,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.611,
+     "terrain": {
+      "min_m": 11.0,
+      "max_m": 25.0,
+      "ascent_m": 48.0,
+      "max_grade_pct": 9.0,
+      "sample_spacing_m": 100.1,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    }
+   ]
+  },
+  {
+   "origin": "臺北國父紀念館",
+   "lat": 25.04,
+   "lon": 121.5603,
+   "target_km": 5,
+   "source": "real",
+   "elapsed_s": 27.5,
+   "candidates": [
+    {
+     "distance_km": 4.735,
+     "terrain": {
+      "min_m": 7.0,
+      "max_m": 20.0,
+      "ascent_m": 75.0,
+      "max_grade_pct": 8.9,
+      "sample_spacing_m": 100.6,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.36,
+     "terrain": {
+      "min_m": 6.0,
+      "max_m": 25.0,
+      "ascent_m": 77.0,
+      "max_grade_pct": 13.1,
+      "sample_spacing_m": 99.2,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.388,
+     "terrain": {
+      "min_m": 7.0,
+      "max_m": 29.0,
+      "ascent_m": 104.0,
+      "max_grade_pct": 13.0,
+      "sample_spacing_m": 99.7,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.734,
+     "terrain": {
+      "min_m": 7.0,
+      "max_m": 20.0,
+      "ascent_m": 78.0,
+      "max_grade_pct": 9.0,
+      "sample_spacing_m": 100.4,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 4.445,
+     "terrain": {
+      "min_m": 7.0,
+      "max_m": 28.0,
+      "ascent_m": 80.0,
+      "max_grade_pct": 12.9,
+      "sample_spacing_m": 100.8,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    }
+   ]
+  },
+  {
+   "origin": "臺北象山公園",
+   "lat": 25.0276,
+   "lon": 121.5707,
+   "target_km": 5,
+   "source": "real",
+   "elapsed_s": 36.1,
+   "candidates": [
+    {
+     "distance_km": 4.734,
+     "terrain": {
+      "min_m": 11.0,
+      "max_m": 73.0,
+      "ascent_m": 107.0,
+      "max_grade_pct": 45.8,
+      "sample_spacing_m": 100.5,
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.383,
+     "terrain": {
+      "min_m": 11.0,
+      "max_m": 73.0,
+      "ascent_m": 207.0,
+      "max_grade_pct": 45.1,
+      "sample_spacing_m": 99.7,
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.585,
+     "terrain": {
+      "min_m": 10.0,
+      "max_m": 82.0,
+      "ascent_m": 159.0,
+      "max_grade_pct": 25.1,
+      "sample_spacing_m": 99.7,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.804,
+     "terrain": {
+      "min_m": 10.0,
+      "max_m": 48.0,
+      "ascent_m": 123.0,
+      "max_grade_pct": 27.0,
+      "sample_spacing_m": 100.1,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.84,
+     "terrain": {
+      "min_m": 11.0,
+      "max_m": 110.0,
+      "ascent_m": 177.0,
+      "max_grade_pct": 45.7,
+      "sample_spacing_m": 100.6,
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
+     },
+     "facilities": null
+    }
+   ]
+  },
+  {
+   "origin": "臺中公園",
+   "lat": 24.1447,
+   "lon": 120.6841,
+   "target_km": 5,
+   "source": "real",
+   "elapsed_s": 33.8,
+   "candidates": [
+    {
+     "distance_km": 5.025,
+     "terrain": {
+      "min_m": 77.0,
+      "max_m": 107.0,
+      "ascent_m": 59.0,
+      "max_grade_pct": 10.0,
+      "sample_spacing_m": 100.5,
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
+     },
+     "facilities": {
+      "toilets": 13,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+     }
+    },
+    {
+     "distance_km": 5.167,
+     "terrain": {
+      "min_m": 83.0,
+      "max_m": 102.0,
+      "ascent_m": 57.0,
+      "max_grade_pct": 7.0,
+      "sample_spacing_m": 99.3,
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
+     },
+     "facilities": {
+      "toilets": 22,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+     }
+    },
+    {
+     "distance_km": 5.217,
+     "terrain": {
+      "min_m": 77.0,
+      "max_m": 95.0,
+      "ascent_m": 63.0,
+      "max_grade_pct": 9.0,
+      "sample_spacing_m": 100.2,
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
+     },
+     "facilities": {
+      "toilets": 48,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+     }
+    },
+    {
+     "distance_km": 5.396,
+     "terrain": {
+      "min_m": 84.0,
+      "max_m": 111.0,
+      "ascent_m": 69.0,
+      "max_grade_pct": 9.0,
+      "sample_spacing_m": 99.9,
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
+     },
+     "facilities": {
+      "toilets": 63,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+     }
+    },
+    {
+     "distance_km": 4.326,
+     "terrain": {
+      "min_m": 80.0,
+      "max_m": 98.0,
+      "ascent_m": 49.0,
+      "max_grade_pct": 10.9,
+      "sample_spacing_m": 100.5,
+      "source": "Open Topo Data / Mapzen DEM (~30 m)"
+     },
+     "facilities": {
+      "toilets": 21,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+     }
+    }
+   ]
+  },
+  {
+   "origin": "國立中興大學",
+   "lat": 24.123,
+   "lon": 120.675,
+   "target_km": 5,
+   "source": "real",
+   "elapsed_s": 33.8,
+   "candidates": [
+    {
+     "distance_km": 5.002,
+     "terrain": {
+      "min_m": 54.0,
+      "max_m": 73.0,
+      "ascent_m": 57.0,
+      "max_grade_pct": 9.0,
+      "sample_spacing_m": 99.8,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": {
+      "toilets": 8,
+      "shops": 8,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+     }
+    },
+    {
+     "distance_km": 5.016,
+     "terrain": {
+      "min_m": 51.0,
+      "max_m": 68.0,
+      "ascent_m": 61.0,
+      "max_grade_pct": 9.0,
+      "sample_spacing_m": 100.3,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": {
+      "toilets": 8,
+      "shops": 10,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+     }
+    },
+    {
+     "distance_km": 5.31,
+     "terrain": {
+      "min_m": 57.0,
+      "max_m": 75.0,
+      "ascent_m": 50.0,
+      "max_grade_pct": 4.0,
+      "sample_spacing_m": 100.0,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": {
+      "toilets": 4,
+      "shops": 8,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+     }
+    },
+    {
+     "distance_km": 5.353,
+     "terrain": {
+      "min_m": 59.0,
+      "max_m": 82.0,
+      "ascent_m": 52.0,
+      "max_grade_pct": 7.9,
+      "sample_spacing_m": 100.9,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": {
+      "toilets": 8,
+      "shops": 9,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+     }
+    },
+    {
+     "distance_km": 4.491,
+     "terrain": {
+      "min_m": 59.0,
+      "max_m": 74.0,
+      "ascent_m": 43.0,
+      "max_grade_pct": 5.0,
+      "sample_spacing_m": 99.7,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": {
+      "toilets": 7,
+      "shops": 9,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；興大周邊圖資（2026-12-18）；部分範圍或類別資料可能缺漏"
+     }
+    }
+   ]
+  },
+  {
+   "origin": "臺中都會公園",
+   "lat": 24.207,
+   "lon": 120.596,
+   "target_km": 5,
+   "source": "real",
+   "elapsed_s": 33.7,
+   "candidates": [
+    {
+     "distance_km": 5.078,
+     "terrain": {
+      "min_m": 214.0,
+      "max_m": 305.0,
+      "ascent_m": 109.0,
+      "max_grade_pct": 21.1,
+      "sample_spacing_m": 99.5,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": {
+      "toilets": 6,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+     }
+    },
+    {
+     "distance_km": 5.024,
+     "terrain": {
+      "min_m": 176.0,
+      "max_m": 302.0,
+      "ascent_m": 146.0,
+      "max_grade_pct": 24.9,
+      "sample_spacing_m": 100.3,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": {
+      "toilets": 3,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+     }
+    },
+    {
+     "distance_km": 4.651,
+     "terrain": {
+      "min_m": 230.0,
+      "max_m": 312.0,
+      "ascent_m": 99.0,
+      "max_grade_pct": 18.8,
+      "sample_spacing_m": 101.0,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": {
+      "toilets": 9,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+     }
+    },
+    {
+     "distance_km": 5.394,
+     "terrain": {
+      "min_m": 219.0,
+      "max_m": 312.0,
+      "ascent_m": 111.0,
+      "max_grade_pct": 19.0,
+      "sample_spacing_m": 99.8,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": {
+      "toilets": 9,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+     }
+    },
+    {
+     "distance_km": 6.189,
+     "terrain": {
+      "min_m": 225.0,
+      "max_m": 305.0,
+      "ascent_m": 144.0,
+      "max_grade_pct": 18.1,
+      "sample_spacing_m": 104.7,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": {
+      "toilets": 6,
+      "shops": 0,
+      "source": "臺中市政府環境保護局・建檔公廁（2026-12-15）；僅有官方公廁，便利商店暫時無法查詢"
+     }
+    }
+   ]
+  },
+  {
+   "origin": "臺南公園",
+   "lat": 23.0005,
+   "lon": 120.2115,
+   "target_km": 5,
+   "source": "real",
+   "elapsed_s": 33.7,
+   "candidates": [
+    {
+     "distance_km": 4.991,
+     "terrain": {
+      "min_m": 14.0,
+      "max_m": 33.0,
+      "ascent_m": 56.0,
+      "max_grade_pct": 8.0,
+      "sample_spacing_m": 99.7,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.215,
+     "terrain": {
+      "min_m": 7.0,
+      "max_m": 22.0,
+      "ascent_m": 40.0,
+      "max_grade_pct": 4.0,
+      "sample_spacing_m": 100.3,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 4.724,
+     "terrain": {
+      "min_m": 9.0,
+      "max_m": 28.0,
+      "ascent_m": 48.0,
+      "max_grade_pct": 6.0,
+      "sample_spacing_m": 100.4,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 4.71,
+     "terrain": {
+      "min_m": 14.0,
+      "max_m": 29.0,
+      "ascent_m": 47.0,
+      "max_grade_pct": 8.0,
+      "sample_spacing_m": 100.2,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 4.456,
+     "terrain": {
+      "min_m": 7.0,
+      "max_m": 22.0,
+      "ascent_m": 42.0,
+      "max_grade_pct": 4.0,
+      "sample_spacing_m": 99.1,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    }
+   ]
+  },
+  {
+   "origin": "高雄中央公園",
+   "lat": 22.6245,
+   "lon": 120.3007,
+   "target_km": 5,
+   "source": "real",
+   "elapsed_s": 33.7,
+   "candidates": [
+    {
+     "distance_km": 4.951,
+     "terrain": {
+      "min_m": 0.0,
+      "max_m": 15.0,
+      "ascent_m": 56.0,
+      "max_grade_pct": 7.9,
+      "sample_spacing_m": 100.7,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 5.097,
+     "terrain": {
+      "min_m": 4.0,
+      "max_m": 18.0,
+      "ascent_m": 63.0,
+      "max_grade_pct": 7.0,
+      "sample_spacing_m": 99.8,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 4.885,
+     "terrain": {
+      "min_m": 4.0,
+      "max_m": 19.0,
+      "ascent_m": 53.0,
+      "max_grade_pct": 7.0,
+      "sample_spacing_m": 99.6,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 4.622,
+     "terrain": {
+      "min_m": 0.0,
+      "max_m": 12.0,
+      "ascent_m": 36.0,
+      "max_grade_pct": 7.0,
+      "sample_spacing_m": 100.4,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    },
+    {
+     "distance_km": 4.421,
+     "terrain": {
+      "min_m": 4.0,
+      "max_m": 15.0,
+      "ascent_m": 40.0,
+      "max_grade_pct": 5.0,
+      "sample_spacing_m": 100.1,
+      "source": "Open-Meteo / Copernicus DEM (90 m)"
+     },
+     "facilities": null
+    }
+   ]
+  }
+ ]
+}

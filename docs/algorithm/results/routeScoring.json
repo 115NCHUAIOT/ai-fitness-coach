@@ -1,0 +1,1001 @@
+{
+  "generated_at": "2026-12-24T08:56:11+08:00",
+  "environment": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "python": "3.11.4",
+    "packages": {
+      "torch": "2.14.1+cu126",
+      "torchvision": "0.29.1+cu126",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "scikit-learn": "1.9.1",
+      "pandas": "3.1.2",
+      "matplotlib": "3.11.2",
+      "joblib": "1.6.0"
+    }
+  },
+  "parameters": {
+    "random_state": 42,
+    "target_km": 5,
+    "changes_pct": [
+      -50,
+      -20,
+      20,
+      50
+    ],
+    "sensitivity_method": "單一權重乘上 (1±比例) 後，全部權重重新正規化為總和 1"
+  },
+  "weights": {
+    "balanced": {
+      "distance": 0.3968,
+      "ascent": 0.3175,
+      "grade": 0.1905,
+      "toilets": 0.0476,
+      "shops": 0.0476
+    },
+    "easy": {
+      "distance": 0.3,
+      "ascent": 0.38,
+      "grade": 0.24,
+      "toilets": 0.04,
+      "shops": 0.04
+    },
+    "supply": {
+      "distance": 0.32,
+      "ascent": 0.24,
+      "grade": 0.14,
+      "toilets": 0.15,
+      "shops": 0.15
+    }
+  },
+  "ahp": {
+    "matrix": [
+      [
+        1.0,
+        2.0,
+        2.0,
+        5.0,
+        5.0
+      ],
+      [
+        0.5,
+        1.0,
+        2.0,
+        4.0,
+        4.0
+      ],
+      [
+        0.5,
+        0.5,
+        1.0,
+        3.0,
+        3.0
+      ],
+      [
+        0.2,
+        0.25,
+        0.3333,
+        1.0,
+        1.0
+      ],
+      [
+        0.2,
+        0.25,
+        0.3333,
+        1.0,
+        1.0
+      ]
+    ],
+    "criteria": [
+      "distance",
+      "ascent",
+      "grade",
+      "toilets",
+      "shops"
+    ],
+    "weights": {
+      "distance": 0.3989,
+      "ascent": 0.2772,
+      "grade": 0.1857,
+      "toilets": 0.0691,
+      "shops": 0.0691
+    },
+    "lambda_max": 5.0533,
+    "cr": 0.0119,
+    "status": "草案，需組員確認"
+  },
+  "ahp_same_as_balanced_rate": 0.8214,
+  "candidate_sets": {
+    "real": 8,
+    "simulated": 20,
+    "comparable": 28,
+    "real_candidates": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+    ],
+    "real_with_terrain": 8,
+    "real_with_facilities": 3,
+    "real_elapsed_s": [
+      16.5,
+      27.5,
+      36.1,
+      33.8,
+      33.8,
+      33.7,
+      33.7,
+      33.7
+    ]
+  },
+  "sensitivity": [
+    {
+      "preference": "balanced",
+      "criterion": "distance",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.5714
+    },
+    {
+      "preference": "balanced",
+      "criterion": "distance",
+      "change_pct": -20,
+      "top1_unchanged_rate": 0.8929
+    },
+    {
+      "preference": "balanced",
+      "criterion": "distance",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "distance",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "balanced",
+      "criterion": "ascent",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.8929
+    },
+    {
+      "preference": "balanced",
+      "criterion": "ascent",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "ascent",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "ascent",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "balanced",
+      "criterion": "grade",
+      "change_pct": -50,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "grade",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "grade",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "grade",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.8571
+    },
+    {
+      "preference": "balanced",
+      "criterion": "toilets",
+      "change_pct": -50,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "toilets",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "toilets",
+      "change_pct": 20,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "balanced",
+      "criterion": "toilets",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.8929
+    },
+    {
+      "preference": "balanced",
+      "criterion": "shops",
+      "change_pct": -50,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "shops",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "shops",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "balanced",
+      "criterion": "shops",
+      "change_pct": 50,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "distance",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.75
+    },
+    {
+      "preference": "easy",
+      "criterion": "distance",
+      "change_pct": -20,
+      "top1_unchanged_rate": 0.7857
+    },
+    {
+      "preference": "easy",
+      "criterion": "distance",
+      "change_pct": 20,
+      "top1_unchanged_rate": 0.8929
+    },
+    {
+      "preference": "easy",
+      "criterion": "distance",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.8214
+    },
+    {
+      "preference": "easy",
+      "criterion": "ascent",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.8929
+    },
+    {
+      "preference": "easy",
+      "criterion": "ascent",
+      "change_pct": -20,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "easy",
+      "criterion": "ascent",
+      "change_pct": 20,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "easy",
+      "criterion": "ascent",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.8214
+    },
+    {
+      "preference": "easy",
+      "criterion": "grade",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.8571
+    },
+    {
+      "preference": "easy",
+      "criterion": "grade",
+      "change_pct": -20,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "easy",
+      "criterion": "grade",
+      "change_pct": 20,
+      "top1_unchanged_rate": 0.8929
+    },
+    {
+      "preference": "easy",
+      "criterion": "grade",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.8571
+    },
+    {
+      "preference": "easy",
+      "criterion": "toilets",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "easy",
+      "criterion": "toilets",
+      "change_pct": -20,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "easy",
+      "criterion": "toilets",
+      "change_pct": 20,
+      "top1_unchanged_rate": 0.8571
+    },
+    {
+      "preference": "easy",
+      "criterion": "toilets",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.7857
+    },
+    {
+      "preference": "easy",
+      "criterion": "shops",
+      "change_pct": -50,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "shops",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "easy",
+      "criterion": "shops",
+      "change_pct": 20,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "easy",
+      "criterion": "shops",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "supply",
+      "criterion": "distance",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.8214
+    },
+    {
+      "preference": "supply",
+      "criterion": "distance",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "supply",
+      "criterion": "distance",
+      "change_pct": 20,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "supply",
+      "criterion": "distance",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "supply",
+      "criterion": "ascent",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "supply",
+      "criterion": "ascent",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "supply",
+      "criterion": "ascent",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "supply",
+      "criterion": "ascent",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "supply",
+      "criterion": "grade",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "supply",
+      "criterion": "grade",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "supply",
+      "criterion": "grade",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "supply",
+      "criterion": "grade",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "supply",
+      "criterion": "toilets",
+      "change_pct": -50,
+      "top1_unchanged_rate": 0.9286
+    },
+    {
+      "preference": "supply",
+      "criterion": "toilets",
+      "change_pct": -20,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "supply",
+      "criterion": "toilets",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "supply",
+      "criterion": "toilets",
+      "change_pct": 50,
+      "top1_unchanged_rate": 0.9643
+    },
+    {
+      "preference": "supply",
+      "criterion": "shops",
+      "change_pct": -50,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "supply",
+      "criterion": "shops",
+      "change_pct": -20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "supply",
+      "criterion": "shops",
+      "change_pct": 20,
+      "top1_unchanged_rate": 1.0
+    },
+    {
+      "preference": "supply",
+      "criterion": "shops",
+      "change_pct": 50,
+      "top1_unchanged_rate": 1.0
+    }
+  ],
+  "preference_comparison": {
+    "balanced": {
+      "same_as_balanced_rate": 1.0,
+      "mean_ascent_m_per_km": 17.0905,
+      "mean_max_grade_pct": 8.9321,
+      "with_toilet_rate": 0.5652,
+      "with_shop_rate": 0.8696,
+      "mean_distance_error_pct": 2.71
+    },
+    "easy": {
+      "same_as_balanced_rate": 0.8214,
+      "mean_ascent_m_per_km": 15.6319,
+      "mean_max_grade_pct": 8.2821,
+      "with_toilet_rate": 0.6087,
+      "with_shop_rate": 0.8696,
+      "mean_distance_error_pct": 3.7729
+    },
+    "supply": {
+      "same_as_balanced_rate": 0.7143,
+      "mean_ascent_m_per_km": 17.4317,
+      "mean_max_grade_pct": 8.0222,
+      "with_toilet_rate": 0.913,
+      "with_shop_rate": 0.913,
+      "mean_distance_error_pct": 4.5743
+    }
+  },
+  "example": {
+    "origin": "臺中公園",
+    "source": "real",
+    "target_km": 5,
+    "ranking": {
+      "balanced": [
+        {
+          "route": "路線1",
+          "total": 0.2039,
+          "criteria": {
+            "distance": {
+              "raw": 0.5,
+              "normalized": 0.02,
+              "weighted": 0.0079
+            },
+            "ascent": {
+              "raw": 11.74,
+              "normalized": 0.1174,
+              "weighted": 0.0373
+            },
+            "grade": {
+              "raw": 10.0,
+              "normalized": 0.5833,
+              "weighted": 0.1111
+            },
+            "toilets": {
+              "raw": 13,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.0476
+            }
+          }
+        },
+        {
+          "route": "路線2",
+          "total": 0.2134,
+          "criteria": {
+            "distance": {
+              "raw": 3.34,
+              "normalized": 0.1336,
+              "weighted": 0.053
+            },
+            "ascent": {
+              "raw": 11.03,
+              "normalized": 0.1103,
+              "weighted": 0.035
+            },
+            "grade": {
+              "raw": 7.0,
+              "normalized": 0.4083,
+              "weighted": 0.0778
+            },
+            "toilets": {
+              "raw": 22,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.0476
+            }
+          }
+        },
+        {
+          "route": "路線3",
+          "total": 0.2548,
+          "criteria": {
+            "distance": {
+              "raw": 4.34,
+              "normalized": 0.1736,
+              "weighted": 0.0689
+            },
+            "ascent": {
+              "raw": 12.08,
+              "normalized": 0.1208,
+              "weighted": 0.0383
+            },
+            "grade": {
+              "raw": 9.0,
+              "normalized": 0.525,
+              "weighted": 0.1
+            },
+            "toilets": {
+              "raw": 48,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.0476
+            }
+          }
+        },
+        {
+          "route": "路線4",
+          "total": 0.3139,
+          "criteria": {
+            "distance": {
+              "raw": 7.92,
+              "normalized": 0.3168,
+              "weighted": 0.1257
+            },
+            "ascent": {
+              "raw": 12.79,
+              "normalized": 0.1279,
+              "weighted": 0.0406
+            },
+            "grade": {
+              "raw": 9.0,
+              "normalized": 0.525,
+              "weighted": 0.1
+            },
+            "toilets": {
+              "raw": 63,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.0476
+            }
+          }
+        },
+        {
+          "route": "路線5",
+          "total": 0.4187,
+          "criteria": {
+            "distance": {
+              "raw": 13.48,
+              "normalized": 0.5392,
+              "weighted": 0.214
+            },
+            "ascent": {
+              "raw": 11.33,
+              "normalized": 0.1133,
+              "weighted": 0.036
+            },
+            "grade": {
+              "raw": 10.9,
+              "normalized": 0.6358,
+              "weighted": 0.1211
+            },
+            "toilets": {
+              "raw": 21,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.0476
+            }
+          }
+        }
+      ],
+      "easy": [
+        {
+          "route": "路線2",
+          "total": 0.22,
+          "criteria": {
+            "distance": {
+              "raw": 3.34,
+              "normalized": 0.1336,
+              "weighted": 0.0401
+            },
+            "ascent": {
+              "raw": 11.03,
+              "normalized": 0.1103,
+              "weighted": 0.0419
+            },
+            "grade": {
+              "raw": 7.0,
+              "normalized": 0.4083,
+              "weighted": 0.098
+            },
+            "toilets": {
+              "raw": 22,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.04
+            }
+          }
+        },
+        {
+          "route": "路線1",
+          "total": 0.2306,
+          "criteria": {
+            "distance": {
+              "raw": 0.5,
+              "normalized": 0.02,
+              "weighted": 0.006
+            },
+            "ascent": {
+              "raw": 11.74,
+              "normalized": 0.1174,
+              "weighted": 0.0446
+            },
+            "grade": {
+              "raw": 10.0,
+              "normalized": 0.5833,
+              "weighted": 0.14
+            },
+            "toilets": {
+              "raw": 13,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.04
+            }
+          }
+        },
+        {
+          "route": "路線3",
+          "total": 0.264,
+          "criteria": {
+            "distance": {
+              "raw": 4.34,
+              "normalized": 0.1736,
+              "weighted": 0.0521
+            },
+            "ascent": {
+              "raw": 12.08,
+              "normalized": 0.1208,
+              "weighted": 0.0459
+            },
+            "grade": {
+              "raw": 9.0,
+              "normalized": 0.525,
+              "weighted": 0.126
+            },
+            "toilets": {
+              "raw": 48,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.04
+            }
+          }
+        },
+        {
+          "route": "路線4",
+          "total": 0.3096,
+          "criteria": {
+            "distance": {
+              "raw": 7.92,
+              "normalized": 0.3168,
+              "weighted": 0.095
+            },
+            "ascent": {
+              "raw": 12.79,
+              "normalized": 0.1279,
+              "weighted": 0.0486
+            },
+            "grade": {
+              "raw": 9.0,
+              "normalized": 0.525,
+              "weighted": 0.126
+            },
+            "toilets": {
+              "raw": 63,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.04
+            }
+          }
+        },
+        {
+          "route": "路線5",
+          "total": 0.3974,
+          "criteria": {
+            "distance": {
+              "raw": 13.48,
+              "normalized": 0.5392,
+              "weighted": 0.1618
+            },
+            "ascent": {
+              "raw": 11.33,
+              "normalized": 0.1133,
+              "weighted": 0.043
+            },
+            "grade": {
+              "raw": 10.9,
+              "normalized": 0.6358,
+              "weighted": 0.1526
+            },
+            "toilets": {
+              "raw": 21,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.04
+            }
+          }
+        }
+      ],
+      "supply": [
+        {
+          "route": "路線1",
+          "total": 0.2662,
+          "criteria": {
+            "distance": {
+              "raw": 0.5,
+              "normalized": 0.02,
+              "weighted": 0.0064
+            },
+            "ascent": {
+              "raw": 11.74,
+              "normalized": 0.1174,
+              "weighted": 0.0282
+            },
+            "grade": {
+              "raw": 10.0,
+              "normalized": 0.5833,
+              "weighted": 0.0817
+            },
+            "toilets": {
+              "raw": 13,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.15
+            }
+          }
+        },
+        {
+          "route": "路線2",
+          "total": 0.2764,
+          "criteria": {
+            "distance": {
+              "raw": 3.34,
+              "normalized": 0.1336,
+              "weighted": 0.0428
+            },
+            "ascent": {
+              "raw": 11.03,
+              "normalized": 0.1103,
+              "weighted": 0.0265
+            },
+            "grade": {
+              "raw": 7.0,
+              "normalized": 0.4083,
+              "weighted": 0.0572
+            },
+            "toilets": {
+              "raw": 22,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.15
+            }
+          }
+        },
+        {
+          "route": "路線3",
+          "total": 0.308,
+          "criteria": {
+            "distance": {
+              "raw": 4.34,
+              "normalized": 0.1736,
+              "weighted": 0.0556
+            },
+            "ascent": {
+              "raw": 12.08,
+              "normalized": 0.1208,
+              "weighted": 0.029
+            },
+            "grade": {
+              "raw": 9.0,
+              "normalized": 0.525,
+              "weighted": 0.0735
+            },
+            "toilets": {
+              "raw": 48,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.15
+            }
+          }
+        },
+        {
+          "route": "路線4",
+          "total": 0.3556,
+          "criteria": {
+            "distance": {
+              "raw": 7.92,
+              "normalized": 0.3168,
+              "weighted": 0.1014
+            },
+            "ascent": {
+              "raw": 12.79,
+              "normalized": 0.1279,
+              "weighted": 0.0307
+            },
+            "grade": {
+              "raw": 9.0,
+              "normalized": 0.525,
+              "weighted": 0.0735
+            },
+            "toilets": {
+              "raw": 63,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.15
+            }
+          }
+        },
+        {
+          "route": "路線5",
+          "total": 0.4387,
+          "criteria": {
+            "distance": {
+              "raw": 13.48,
+              "normalized": 0.5392,
+              "weighted": 0.1725
+            },
+            "ascent": {
+              "raw": 11.33,
+              "normalized": 0.1133,
+              "weighted": 0.0272
+            },
+            "grade": {
+              "raw": 10.9,
+              "normalized": 0.6358,
+              "weighted": 0.089
+            },
+            "toilets": {
+              "raw": 21,
+              "normalized": 0,
+              "weighted": 0.0
+            },
+            "shops": {
+              "raw": 0,
+              "normalized": 1,
+              "weighted": 0.15
+            }
+          }
+        }
+      ]
+    }
+  }
+}

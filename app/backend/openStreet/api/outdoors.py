@@ -132,6 +132,19 @@ class RouteFacilities(BaseModel):
     places: list[Facility]
 
 
+class CriterionScore(BaseModel):
+    raw: float | None = None
+    normalized: float
+    weighted: float
+
+
+class RouteScore(BaseModel):
+    preference: Literal["balanced", "easy", "supply"]
+    criteria: dict[str, CriterionScore]
+    total: float
+    note: str | None = None
+
+
 class RouteCandidate(BaseModel):
     geojson: Line
     distance_m: int
@@ -140,10 +153,12 @@ class RouteCandidate(BaseModel):
     laps: Literal[1, 2]
     terrain: Terrain | None = None
     facilities: RouteFacilities | None = None
+    score: RouteScore | None = None
 
 
 class RoutePlan(RouteCandidate):
-    alternatives: list[RouteCandidate] = Field(default_factory=list, max_length=1)
+    alternatives: list[RouteCandidate] = Field(default_factory=list, max_length=4)
+    recommendation: str | None = None
 
 
 class NearbyFacilities(BaseModel):

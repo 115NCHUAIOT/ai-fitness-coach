@@ -107,10 +107,14 @@ async def plan_run(req: RunRequest | PreviewRequest, api: httpx.AsyncClient):
     else:
         strategy, agent = await asyncio.to_thread(choose_strategy, req, weather)
         layout = strategy.layout
-        result = await call_outdoor(api, "/api/v1/routes/plan", {
+        route_body = {
             "lat": req.lat, "lon": req.lon, "distance_km": req.distance_km,
             "strategy": strategy.model_dump(),
-        })
+        }
+        preference = getattr(req, "preference", None)
+        if preference:
+            route_body["preference"] = preference
+        result = await call_outdoor(api, "/api/v1/routes/plan", route_body)
     # Validate the path returned by a separately deployed outdoor service too.
     try:
         result["geojson"] = Line.model_validate(result["geojson"])

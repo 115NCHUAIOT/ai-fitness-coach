@@ -139,6 +139,7 @@ function selectRoute(route) {
   const amenities = route.facilities;
   const profile = [
     route.route_review,
+    route.recommendation?.replace(/。$/, ""),
     terrain ? "海拔 " + terrain.min_m + "–" + terrain.max_m + " m，預估總爬升 " + terrain.ascent_m + " m，最大取樣坡度 " + (terrain.max_grade_pct ?? "未知") + "%（" + terrain.source + "）" : "地形資料未取得",
     amenities ? "沿線 150 m 內公廁 " + amenities.toilets + " 處、便利商店 " + amenities.shops + " 處（" + amenities.source + "）" : "沿途設施資料未取得",
   ].filter(Boolean).join("。");
@@ -184,7 +185,8 @@ $("plan-run").onclick = async () => {
   $("plan-run").disabled = true;
   $("plan-status").textContent = "正在查詢出發點天氣與步行路網…";
   try {
-    const p = await planRoute({latitude:lat, longitude:lon, distanceKm:km, departureAt:time.value || null},
+    const p = await planRoute({latitude:lat, longitude:lon, distanceKm:km, departureAt:time.value || null,
+      preference:$("plan-preference").value || null},
       {signal:controller.signal});
     if (controller.signal.aborted) return;
     const weather = p.weather;
@@ -207,6 +209,7 @@ $("plan-run").onclick = async () => {
   }
 };
 $("plan-km").oninput = () => { cancelPlanning(); publishContext(); };
+$("plan-preference").onchange = () => cancelPlanning();
 
 function showError(message) {
   $("load-error").hidden = false;

@@ -70,6 +70,11 @@
         <!-- Dynamic run planning uses its own distance and departure weather. -->
         <div class="dynamic-controls">
           <label>目標公里數 <input id="plan-km" type="number" value="3" min="0.5" max="21.1" step="0.1"> km</label>
+          <label>路線偏好 <select id="plan-preference">
+            <option value="">均衡</option>
+            <option value="easy">新手（少爬坡）</option>
+            <option value="supply">長跑（重視公廁與便利商店）</option>
+          </select></label>
           <button id="plan-run">規劃慢跑路線</button>
           <small>按下後會查詢出發時段天氣（Open-Meteo 或 MET Norway），並將座標送至 Valhalla 計算步行路線。</small>
           <p id="plan-status" role="status"></p>

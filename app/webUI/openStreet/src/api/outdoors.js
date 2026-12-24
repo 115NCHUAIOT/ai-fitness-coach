@@ -7,12 +7,13 @@ export async function query(path, params, signal) {
 }
 
 // Route preview through the Agent; returns the documented plan with GeoJSON.
-export async function planRoute({latitude, longitude, distanceKm, departureAt = null}, {signal} = {}) {
+export async function planRoute({latitude, longitude, distanceKm, departureAt = null, preference = null}, {signal} = {}) {
   const response = await fetch("/api/v1/coach/run-plans/preview", {
     method:"POST",
     headers:{"Content-Type":"application/json"},
     signal,
-    body:JSON.stringify({lat:latitude, lon:longitude, distance_km:distanceKm, departure_at:departureAt}),
+    body:JSON.stringify({lat:latitude, lon:longitude, distance_km:distanceKm, departure_at:departureAt,
+      ...(preference ? {preference} : {})}),
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error?.message || result.detail || "規劃失敗，請重試。");

@@ -3,7 +3,7 @@
 import os
 from datetime import UTC, datetime
 from math import cos, isfinite, radians, sin
-from time import sleep
+from time import monotonic, sleep
 from typing import Literal
 
 import httpx
@@ -13,7 +13,14 @@ from backend.openStreet.integrations.forecast import METEO, WMO
 from backend.openStreet.integrations.openMeteo import get_open_meteo
 from backend.openStreet.integrations.weatherFallback import met_norway_weather
 from backend.openStreet.services.routes import Line, LookupProblem, segment_m
-from backend.openStreet.services.routeProfile import candidate_score, enrich_candidates
+from backend.openStreet.services.routeProfile import enrich_candidates, explain, rank_candidates
+
+
+# 候選路線上限、查詢次數與產生候選的總時間。外層 API 逾時 60 秒，需保留時間查海拔與設施。
+MAX_CANDIDATES = 5
+MAX_ROUTE_ATTEMPTS = 10
+CANDIDATE_TIME_BUDGET_S = 25
+Preference = Literal["balanced", "easy", "supply"]
 
 
 class Position(BaseModel):
@@ -41,6 +48,7 @@ class PreviewRequest(Position):
     distance_km: float | None = Field(default=None, ge=0.5, le=21.1)
     destination: str | None = Field(default=None, min_length=1, max_length=160)
     departure_at: AwareDatetime | None = None
+    preference: Preference | None = None
 
     @model_validator(mode="after")
     def at_least_one_target(self):
@@ -59,6 +67,7 @@ class Strategy(BaseModel):
 
 class RoutingRequest(RunRequest):
     strategy: Strategy
+    preference: Preference | None = None
 
 
 class ForecastPosition(Position):
@@ -172,15 +181,20 @@ def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
     with httpx.Client(
         timeout=8, headers={"X-Client-Id": "115NCHUAIOT-ai-fitness-coach"}
     ) as client:
-        for attempt in range(3):
+        deadline = monotonic() + CANDIDATE_TIME_BUDGET_S
+        for attempt in range(MAX_ROUTE_ATTEMPTS):
             if attempt:
                 sleep(1)
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                break
             via = [waypoint(req, radius, bearing)]
             if strategy.layout == "circuit":
                 via.append(waypoint(req, radius, bearing + 85))
             try:
                 response = client.post(
                     url,
+                    timeout=min(8, remaining),
                     json={
                         "locations": [origin, *via, origin],
                         "costing": "pedestrian",
@@ -218,21 +232,23 @@ def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
                     bearing += 115
                     continue
                 error = abs(meters / target - 1)
-                if error <= 0.25 and not any(c["geojson"] == line for c in candidates):
+                duplicate = any(c["geojson"] == line for c in candidates)
+                if error <= 0.25 and not duplicate:
                     candidates.append({
                         "geojson": line, "distance_m": round(meters),
                         "distance_km": round(meters * strategy.laps / 1000, 3),
                         "snap_m": round(snap), "laps": strategy.laps,
                     })
-                if len(candidates) >= 2:
+                if len(candidates) >= MAX_CANDIDATES:
                     break
-                if error <= 0.10:
+                if error <= 0.10 or duplicate:
                     bearing += 115
                 else:
                     radius *= max(0.45, min(2, target / meters))
             except (httpx.HTTPError, ValueError, IndexError, KeyError, TypeError):
                 if candidates:
-                    break
+                    bearing += 115
+                    continue
                 raise LookupProblem(
                     "ROUTER_UNAVAILABLE", "步行路由服務暫時無法使用。", 503
                 ) from None
@@ -241,9 +257,9 @@ def plan_pedestrian_route(req: RunRequest, strategy: Strategy):
             "NO_MATCHING_ROUTE",
             "附近找不到距離相近且能返回起點的步行路線。請移動出發點或調整距離。",
         )
-    candidates = enrich_candidates(candidates)
-    candidates.sort(key=lambda c: candidate_score(c, req.distance_km))
-    return {**candidates[0], "alternatives": candidates[1:]}
+    preference = getattr(req, "preference", None) or "balanced"
+    candidates = rank_candidates(enrich_candidates(candidates), req.distance_km, preference)
+    return {**candidates[0], "alternatives": candidates[1:], "recommendation": explain(candidates)}
 
 
 def plan_destination_route(req: DestinationRequest):
