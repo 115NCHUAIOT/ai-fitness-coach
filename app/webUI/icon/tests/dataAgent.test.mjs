@@ -256,9 +256,10 @@ test('route message renders included facilities and clears stale markers without
   const outdoors = await readFile(new URL('../../openStreet/src/pages/outdoors.js', import.meta.url), 'utf8');
   const calls = [];
   const acknowledgements = [];
+  const predicted = [];
   let receive;
   const parent = {postMessage: (data, origin) => acknowledgements.push({data, origin})};
-  const context = vm.createContext({tileURL: 'fixture', window: {
+  const context = vm.createContext({tileURL: 'fixture', predictions: {show: (next, key) => predicted.push(key)}, window: {
     parent, location: {origin: 'https://coach.example'},
     addEventListener: (name, callback) => { receive = callback; },
   }, drawMap: route => calls.push(['route', route]),
@@ -277,6 +278,7 @@ test('route message renders included facilities and clears stale markers without
   receive({...message, data: {type: 'fitness-run-route', routeKey: 'route-test-2', route: {...route, facilities: null}}});
   assert.equal(calls[3][1].length, 0);
   assert.equal(acknowledgements.length, 2);
+  assert.deepEqual(predicted, ['route-test', 'route-test-2']);
 });
 
 test('route remains visible after facilities are appended below the map', async () => {

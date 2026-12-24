@@ -2,6 +2,7 @@ import { areaAt, locate, query, planRoute, weatherAtPosition, supportsLocalPosit
   from "../modules/outdoors.js?v=gps-follow2";
 import { clearPin, drawMap, initializeMap, showDevice, showRouteFacilities, drawGpsTrack, showRunningDestination } from "./map.js?v=gps-follow2";
 import { setupGpsDistance } from "./gpsDistance.js?v=gps-follow2";
+import { createRunPredictions } from "../modules/runPredictions.js?v=predictions-v1";
 
 const $ = id => document.getElementById(id);
 const area = $("area"), time = $("time");
@@ -17,6 +18,15 @@ let followingRoute = false;
 let originPoint = null;
 let lookupSerial = 0;
 let locationSource = "manual_area", locationArea = null, locationTime = null;
+
+const predictions = createRunPredictions({
+  root: $("run-predictions"), weight: $("run-weight"), pace: $("run-pace"),
+  weightError: $("run-weight-error"), paceError: $("run-pace-error"), departure: () => time.value,
+  onResult({kcal, distance_km}) {
+    if (window.parent !== window) window.parent.postMessage({type: "fitness-run-prediction", kcal, distance_km}, window.location.origin);
+  },
+});
+$("run-weight").oninput = $("run-pace").oninput = () => predictions.refresh();
 
 function publishContext() {
   document.dispatchEvent(new CustomEvent("pace:outdoor-context", {detail: {
@@ -152,6 +162,7 @@ function selectRoute(route) {
   $("manual-copy").hidden = true;
   drawMap(route, tileURL);
   showRouteFacilities(route.facilities?.places, route.facilities?.source);
+  void predictions.show(route);
   document.dispatchEvent(new CustomEvent("pace:dynamic-plan", {detail: route.plan}));
 }
 
@@ -184,6 +195,7 @@ $("plan-run").onclick = async () => {
   const controller = planRequest = new AbortController();
   $("plan-run").disabled = true;
   $("plan-status").textContent = "正在比較多條路線，約需 10 到 15 秒…";
+  predictions.clear();
   try {
     const p = await planRoute({latitude:lat, longitude:lon, distanceKm:km, departureAt:time.value || null,
       preference:$("plan-preference").value || null},
@@ -200,7 +212,10 @@ $("plan-run").onclick = async () => {
       source_url:"https://valhalla.openstreetmap.de/"});
     $("plan-status").textContent = "已顯示本次動態路線。氣象資料時間 " + stamp.format(new Date(weather.valid_at)) + "（臺灣時間）。";
   } catch (error) {
-    if (!controller.signal.aborted) $("plan-status").textContent = error.message + " 地圖保留上一次預覽。";
+    if (!controller.signal.aborted) {
+      $("plan-status").textContent = error.message + " 地圖保留上一次預覽。";
+      if (selected) void predictions.show(selected);
+    }
   } finally {
     if (planRequest === controller) {
       planRequest = null;
@@ -227,6 +242,7 @@ function scrollToRequestedHash() {
 
 function changeArea(message = "") {
   cancelPlanning();
+  predictions.clear();
   selected = null;
   document.querySelector(".summary").hidden = document.querySelector(".details").hidden = true;
   $("workspace").hidden = false;
@@ -274,6 +290,7 @@ function stopDevice() {
 
 async function deviceLookup(live, windows = false, automatic = false) {
   stopDevice();
+  if (!automatic) predictions.clear();
   const lookup = lookupSerial;
   clearPin();
   originPoint = null;
@@ -325,7 +342,7 @@ async function deviceLookup(live, windows = false, automatic = false) {
       return;
     }
     if (automatic && error.code !== 1 && await supportsLocalPosition()) {
-      if (lookup === lookupSerial) deviceLookup(false, true);
+      if (lookup === lookupSerial) deviceLookup(false, true, automatic);
       return;
     }
     if (lookup !== lookupSerial) return;
@@ -418,6 +435,7 @@ window.addEventListener("pagehide", () => {
 
 document.addEventListener("pace:pin-confirmed", ({detail: point}) => {
   stopDevice();
+  predictions.clear();
   originPoint = [point.lat, point.lng];
   const found = areaAt(areas, point.lat, point.lng);
   const message = found ? "已設定出發點，附近路線屬於" + found.name + "。"
@@ -475,7 +493,7 @@ area.onchange = () => {
   locationTime = null;
   changeArea();
 };
-time.onchange = () => {cancelPlanning();loadWeather();};
+time.onchange = () => {cancelPlanning();loadWeather();predictions.refresh();};
 $("refresh").onclick = loadWeather;
 $("retry").onclick = init;
 // Refresh at the hour boundary as well as at the provider cache interval.
@@ -507,6 +525,8 @@ window.addEventListener("message", (event) => {
     drawMap(data.route, tileURL);
     showRouteFacilities(Array.isArray(data.route.facilities?.places) ? data.route.facilities.places : [],
       data.route.facilities?.source);
+    // 同一個 routeKey 只算一次；預測失敗不影響下面的回覆。
+    void predictions.show(data.route, typeof data.routeKey === "string" ? data.routeKey : JSON.stringify([coords[0], data.route.distance_km]));
     if (typeof data.routeKey === "string" && data.routeKey.length <= 128) {
       window.parent.postMessage({type:"fitness-run-route-ack", routeKey:data.routeKey}, window.location.origin);
     }

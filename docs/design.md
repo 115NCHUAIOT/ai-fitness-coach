@@ -24,6 +24,7 @@
 | R6 | 辨識不到時不亂猜，讓使用者確認 | 部分達成（見第 11 章） |
 | R7 | 跑步紀錄與歷史統計 | 設計中 |
 | R8 | 個人資料 API 沒有有效身分時拒絕 | 已完成 |
+| R9 | 六項跑步預測（熱量、時間、難度、補水、出發時段、熱量收支） | 已完成（估計值，未用真人資料驗證） |
 
 非功能需求：服務只綁 loopback，由 Tunnel 對外；金鑰、資料庫、照片、資料集不進 Git；外部服務失敗時如實顯示，不補造資料。
 
@@ -151,6 +152,47 @@ flowchart LR
 09: 依 S 由小到大排序，說明第一名和第二名的主要差異
 ```
 
+### 8.4 跑步預測
+
+全部用固定公式與規則計算，不使用語言模型，結果都是估計值。缺少爬升、天氣或飲食紀錄時回傳「資料不足」，不用 0 代替。體重、身高、年齡、性別只隨單次請求送到後端，不保存。體重與配速留空時用 60 公斤、每公里 6 分鐘並標示預設值。
+
+| 預測 | 公式 |
+| --- | --- |
+| 平路攝氧量 VO2（ml/kg/min） | 0.2 × 速度（公尺／分）＋ 3.5（ACSM 跑步公式） |
+| 消耗熱量（大卡） | 平路：VO2 × 分鐘 × 體重 × 5 ／ 1000；爬升：0.9 × 爬升公尺 × 體重 × 5 ／ 1000 |
+| 完成時間 | 距離 × 配速，再加 0.9 × 爬升公尺 ／ VO2（分鐘），取到 5 秒 |
+| 每日消耗（大卡） | (10 × 體重 ＋ 6.25 × 身高 − 5 × 年齡 ＋ 5〔男〕或 −161〔女〕) × 活動係數（Mifflin-St Jeor） |
+| 熱量收支 | 每日消耗 ＋ 本次跑步 − 當天已確認攝取 |
+
+以下數值是**小組自訂的規則，不是官方標準**。
+
+| 規則 | 數值 |
+| --- | --- |
+| 距離難度 | 未滿 5 公里輕鬆；5 到未滿 10 公里中等；10 公里以上吃力 |
+| 爬升難度 | 未滿 50 公尺輕鬆；50 到未滿 150 公尺中等；150 公尺以上吃力 |
+| 氣溫難度 | 未滿 25°C 輕鬆；25 到未滿 30°C 中等；30°C 以上吃力；低於 5°C 算中等 |
+| 整體難度 | 輕鬆、中等、吃力記 0、1、2 分相加：0–1 分輕鬆、2–3 分中等、4 分以上吃力；任一項吃力時至少中等 |
+| 流汗率（60 公斤，公升／小時） | 未滿 20°C：0.5；20–25°C：0.6；25–30°C：0.7；30°C 以上：0.9；濕度 80% 以上加 0.1；依體重等比例 |
+| 補水 | 跑前 200 毫升；45 分鐘以上途中補流汗量的 60%；跑後補（流汗量 − 途中量）× 1.25，至少 200 毫升 |
+| 出發時段 | 比較 05–21 時尚未過去的整點，剩不到 3 個改看明天；罰分 = 3 × 超出 15–20°C 的度數 ＋ 0.2 × 降雨機率，取最低者 |
+| 不建議出發 | 雷雨、氣溫 35°C 以上、體感 40°C 以上 |
+| 提醒 | 氣溫 32°C 以上或體感 40°C 以上標高溫；降雨機率 50% 以上標可能下雨 |
+| 活動係數（不含這次跑步） | 久坐 1.2；偶爾走動 1.375；經常走動 1.55 |
+
+限制：
+
+- 只計上坡，不計下坡。
+- ACSM 是跑步公式，配速很慢（接近走路）時會高估。
+- 跑步熱量包含安靜時的消耗，加到每日消耗時會稍微重複計算。
+- Mifflin-St Jeor 的原始研究對象是 19 到 78 歲的健康成人；本系統接受 18 到 100 歲，範圍外更不可靠。
+- 沒有用真人資料驗證任何一項預測的準確度。
+- 不是醫療建議；懷孕、慢性病或有疾病者應詢問專業人員。
+
+來源：
+
+- Mifflin MD, St Jeor ST, Hill LA, Scott BJ, Daugherty SA, Koh YO. A new predictive equation for resting energy expenditure in healthy individuals. Am J Clin Nutr, 1990, 51(2):241-7. <https://doi.org/10.1093/ajcn/51.2.241>
+- whippr 套件文件 `acsm_vo2`（二手轉述 ACSM 跑步代謝公式；ACSM 原書未查閱）. <https://rdrr.io/cran/whippr/man/acsm_vo2.html>
+
 ## 9. Implementation（實作對照表）
 
 | 功能 | 檔案 | 主要函式／端點 |
@@ -167,6 +209,9 @@ flowchart LR
 | 菜單推薦 | `nutrtion/nutritionCore/service.py` | `eligible_products`、`recommend`、`substitutes` |
 | 分群訓練 | `scripts/ml/clusterFoods.py` | `main`、`name_clusters` |
 | 特徵與分類訓練 | `scripts/ml/extractFeatures.py`、`trainClassifier.py`、`evaluateClassifier.py` | `main`、`search` |
+| 跑步預測 | `openStreet/services/runPrediction.py`、`integrations/hourlyForecast.py` | `POST /api/v1/run-predictions`、`predict` |
+| 熱量收支 | `nutrtion/nutritionCore/service.py` | `POST /api/nutrition/energy-balance`、`energy_balance` |
+| 預測畫面 | `webUI/openStreet/src/modules/runPredictions.js`、`webUI/dataWindow/fitnessPanel.js` | `createRunPredictions` |
 | 路線實驗 | `scripts/ml/routeExperiment.py` | `ahp`、`collect_real`、`simulate` |
 | 同群替換實驗 | `scripts/ml/substitutionExperiment.py` | `main` |
 | 驗收 | `scripts/ml/verifyAll.py`、`tests/testRouteScoring.py`、`tests/testFoodAlgorithms.py` | |
@@ -316,10 +361,10 @@ flowchart LR
 - 沒有使用者測試；語音與人像本次未在本機測試。
 - email 白名單只是功能門檻，任何知道地址的人都能冒填。
 - 路網、天氣與路線條件不代表現場安全，出發前需自行確認。
+- 跑步預測是估計值，限制見 8.4 節。
 
 ## 13. Future Work（設計中，尚未實作）
 
-- 六項跑步預測：消耗熱量、完成時間、路線難度、補水量、最佳出發時段、熱量收支。
 - 跑步紀錄的開始／暫停／結束、歷史統計與持續 GPS 追蹤。
 - 需求範圍篩選與 token 預算控制（附錄 A6.4、A6.5）。
 - 分類器比較 Logistic Regression、增加台灣常見食物與多食物辨識。

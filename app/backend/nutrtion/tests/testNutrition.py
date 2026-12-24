@@ -26,6 +26,23 @@ class NutritionTest(unittest.TestCase):
         self.client = TestClient(app)
         self.client.headers["Authorization"] = "Bearer " + "a"*32
 
+    def test_energy_balance(self):
+        url, body = "/api/nutrition/energy-balance", {"day": "2026-12-09", "run_kcal": 136, "daily_kcal": 1750}
+        empty = self.client.post(url, json=body).json()
+        self.assertIsNone(empty["remaining_kcal"])  # 沒有紀錄不能當成吃了 0 大卡
+        meal = {"day": "2026-12-09", "kcal": 1450, "protein_g": 60, "carbs_g": 180, "fat_g": 50}
+        self.assertEqual(self.client.put("/api/meals/m1", json=meal).status_code, 204)
+        self.assertEqual(self.client.post(url, json=body).json()["remaining_kcal"], 436)
+        bob = {"Authorization": "Bearer " + "b"*32}
+        self.assertIsNone(self.client.post(url, json=body, headers=bob).json()["intake_kcal"])
+        del body["daily_kcal"]
+        self.assertEqual(self.client.post(url, json=body).status_code, 422)
+        body.update(weight_kg=60, height_cm=165, age=30, sex="male")
+        profile = self.client.post(url, json=body).json()
+        self.assertEqual((profile["daily_kcal"], profile["daily_estimated"]), (1784, True))
+        body["age"] = 15
+        self.assertEqual(self.client.post(url, json=body).status_code, 422)
+
     def test_stdio_preview_save_and_owner_isolation(self):
         prefs = {"occasion": "after_run", "avoid": ["soy"], "weight_kg": 70, "distance_km": 21}
         response = self.client.post("/api/meal-plans/preview", json=prefs)

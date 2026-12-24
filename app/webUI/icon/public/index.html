@@ -6,7 +6,7 @@
     <title>AI Fitness Coach · 運動教練</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/styles/style.css?v=context-panels-v1" />
-    <link rel="stylesheet" href="/styles/fitnessPanel.css?v=mobile-map-sticky-summary-v6" />
+    <link rel="stylesheet" href="/styles/fitnessPanel.css?v=predictions-v1" />
     <link rel="stylesheet" href="/vendor/katex/katex.min.css" />
     <script defer src="/vendor/katex/katex.min.js"></script>
   </head>
@@ -17,7 +17,7 @@
     bootstrap script at the end of main.js strips the class after one rAF.
   -->
   <body class="booting avatar-locked">
-    <script src="/fitnessPanel.js?v=substitute-v1" defer></script>
+    <script src="/fitnessPanel.js?v=predictions-v1" defer></script>
     <script src="/outdoorResult.js" defer></script>
     <script type="module" src="/runAssist.mjs?v=route-direct-v4"></script>
     <div id="app">
@@ -140,6 +140,23 @@
                 <button type="button" id="nutrition-context">載入飲食摘要</button>
                 <button type="button" id="nutrition-history">載入已保存菜單</button>
               </div>
+              <section class="energy-balance" aria-labelledby="energy-title">
+                <h3 id="energy-title">熱量收支（估計值）</h3>
+                <form id="energy-form" class="nutrition-form" novalidate>
+                  <label>這次跑步消耗（大卡）<input id="energy-run" type="number" min="0" max="5000" step="1" placeholder="規劃路線後自動帶入"></label>
+                  <label>每日消耗的填法<select id="energy-mode"><option value="direct">直接填大卡</option><option value="profile">用身體資料估算</option></select></label>
+                  <label id="energy-daily-field">每日消耗（大卡，不含這次跑步）<input id="energy-daily" type="number" min="800" max="6000" step="1"></label>
+                  <div id="energy-profile" class="nutrition-form energy-profile" hidden>
+                    <p class="nutrition-hint">體重沿用上面的「體重」欄位。這些資料只用於這次計算，不保存。</p>
+                    <label>身高（公分）<input id="energy-height" type="number" min="120" max="230" step="0.1"></label>
+                    <label>年齡（18 到 100）<input id="energy-age" type="number" min="18" max="100" step="1"></label>
+                    <label>性別<select id="energy-sex"><option value="">請選擇</option><option value="male">男</option><option value="female">女</option></select></label>
+                    <label>日常活動量（不含這次跑步）<select id="energy-activity"><option value="low">久坐</option><option value="light">偶爾走動</option><option value="moderate">經常走動</option></select></label>
+                  </div>
+                  <button type="submit" id="energy-submit">計算熱量收支</button>
+                </form>
+                <p id="energy-result" role="status" aria-live="polite">用上面的日期計算。</p>
+              </section>
               <div id="nutrition-results" class="nutrition-results" role="status" aria-live="polite">選好用途與飲食型態後可預覽菜單；保存前仍需自行確認。</div>
             </section>
             <section id="fitness-view-math" class="fitness-view" data-panel-view="math" role="tabpanel" aria-label="數學 LaTeX 結果" hidden>

@@ -14,8 +14,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from .db import query
-from .service import (ConfirmedMeal, Conflict, Preferences, SavePlan, remove_confirmed_meal,
-                      save, sync_confirmed_meal)
+from .service import (ConfirmedMeal, Conflict, EnergyBalanceRequest, Preferences, SavePlan,
+                      energy_balance, remove_confirmed_meal, save, sync_confirmed_meal)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 bearer = HTTPBearer(auto_error=False)
@@ -60,6 +60,11 @@ router = APIRouter(prefix="/api")
 @router.get("/nutrition/context")
 async def summary(day: date, owner: str = Depends(current_owner)):
     return await call_tool(owner, "get_nutrition_context", {"day": day.isoformat()})
+
+
+@router.post("/nutrition/energy-balance")
+def balance(body: EnergyBalanceRequest, owner: str = Depends(current_owner)):
+    return energy_balance(owner, body)
 
 
 @router.post("/meal-plans/preview")

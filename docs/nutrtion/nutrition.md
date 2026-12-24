@@ -99,3 +99,13 @@ FastAPI 路由位於 `app/backend/nutrtion/nutritionCore/api.py`。組內主程�
 在 `app/backend/nutrtion/` 目錄執行測試前，先將 `PYTHONPATH` 設為 `../..`（PowerShell：`$env:PYTHONPATH = "..\.."`），再執行 `../../.venv/bin/python -m unittest discover -s tests -p testNutrition.py`（Windows 使用 `..\..\.venv\Scripts\python.exe`）。測試會建立暫存 SQLite 並經過 HTTP 路由與實際 MCP 握手。D1 介面另以模擬 HTTP 回應驗證；本機驗收完成後才開始 D1 遷移／部署，屆時再進行遠端驗收。
 
 [Cloudflare D1 REST API](https://developers.cloudflare.com/api/d1/methods/query/) · [USDA FoodData Central](https://fdc.nal.usda.gov/)
+
+## 熱量收支 API
+
+`POST /api/nutrition/energy-balance`（需要與其他營養 API 相同的身分）。`day`、`run_kcal`（0–5000）必填；`daily_kcal`（800–6000）直接填，或改給 `weight_kg`、`height_cm`、`age`（18–100）、`sex`、`activity`（`low`、`light`、`moderate`）由後端估算。身體資料不寫入資料庫。
+
+每日消耗 = (10 × 體重 ＋ 6.25 × 身高 − 5 × 年齡 ＋ 5〔男〕或 −161〔女〕) × 活動係數（1.2／1.375／1.55，係數為小組採用值，不含本次跑步）。剩餘 = 每日消耗 ＋ 跑步 − 當天已確認攝取。當天沒有已確認的紀錄時 `intake_kcal`、`remaining_kcal` 為 `null`，不當成 0。結果為負只顯示超出多少，不建議節食或加跑。
+
+限制：估計值，未用真人資料驗證；跑步熱量含安靜消耗，會稍微重複計算；公式的原始研究對象為 19–78 歲健康成人；不是醫療建議，懷孕、慢性病或有疾病者應詢問專業人員。
+
+來源：Mifflin MD, St Jeor ST, Hill LA, Scott BJ, Daugherty SA, Koh YO. A new predictive equation for resting energy expenditure in healthy individuals. Am J Clin Nutr, 1990, 51(2):241-7. <https://doi.org/10.1093/ajcn/51.2.241>

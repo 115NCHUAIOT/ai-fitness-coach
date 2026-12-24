@@ -1,6 +1,7 @@
 """Mount this router with the host application's session dependency."""
 
 import os
+from datetime import datetime, timedelta
 from typing import Annotated, Generic, Literal, TypeVar
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -21,8 +22,11 @@ from backend.openStreet.services.dynamic import (
     forecast_weather,
     plan_pedestrian_route,
 )
+from backend.openStreet.integrations.hourlyForecast import hourly_forecast
+from backend.openStreet.services.runPrediction import DEFAULT_PACE_MIN_PER_KM, DEFAULT_WEIGHT_KG, predict
 from backend.openStreet.services.routes import (
     AREAS,
+    TAIPEI,
     Area,
     Line,
     LookupProblem,
@@ -167,6 +171,14 @@ class NearbyFacilities(BaseModel):
     radius_m: int
 
 
+class RunPredictionRequest(Position):
+    distance_km: float = Field(ge=0.1, le=30)
+    ascent_m: float | None = Field(None, ge=0, le=5000)
+    weight_kg: float | None = Field(None, ge=30, le=200)
+    pace_min_per_km: float | None = Field(None, ge=3, le=12)
+    departure_at: AwareDatetime | None = None
+
+
 def public_tile_url():
     # Never interpolate private API credentials into the browser configuration.
     url = os.getenv("MAP_TILE_URL", "").strip()
@@ -197,6 +209,22 @@ def route_at_position(body: RoutingRequest) -> Result[RoutePlan]:
 @router.post("/routes/destination", responses={503: {"model": ErrorResult}})
 def route_to_destination(body: DestinationRequest) -> Result[RoutePlan]:
     return Result[RoutePlan](data=plan_destination_route(body))
+
+
+@router.post("/run-predictions")
+def run_predictions(body: RunPredictionRequest) -> Result[dict]:
+    """依路線與天氣估算熱量、時間、難度、補水量與最佳出發時段。體重只用於這次計算，不保存。"""
+    now = datetime.now(TAIPEI)
+    departure = body.departure_at or now
+    if not -timedelta(minutes=10) <= departure - now <= timedelta(hours=48):
+        raise LookupProblem("FORECAST_RANGE", "請選擇未來 48 小時內的出發時間。")
+    source, slots = hourly_forecast(body.lat, body.lon)
+    data = predict(body.distance_km, body.ascent_m, body.weight_kg or DEFAULT_WEIGHT_KG,
+                   body.pace_min_per_km or DEFAULT_PACE_MIN_PER_KM, departure, now, slots)
+    return Result[dict](data={
+        **data, "weather_source": source,
+        "assumed_weight": body.weight_kg is None, "assumed_pace": body.pace_min_per_km is None,
+    })
 
 
 @router.post("/facilities/nearby", responses={503: {"model": ErrorResult}})

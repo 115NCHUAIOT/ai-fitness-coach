@@ -265,3 +265,39 @@ Another exact-name candidate, a tie, or a near tie requires clarification. The a
 must also be at most 21.1 km and snap within 100 m of both endpoints. Queries,
 request URLs and credentials are not logged or returned in errors. Authentication
 and the no-cookie policy are unchanged. No live provider calls are used in tests.
+
+## 跑步預測 API
+
+`POST /api/v1/run-predictions`，JSON 欄位：`lat`、`lon`、`distance_km`（0.1–30）必填；`ascent_m`（0–5000）、`weight_kg`（30–200）、`pace_min_per_km`（3–12）、`departure_at`（含時區，48 小時內）可省略。回傳 `calories`、`duration`、`difficulty`、`hydration`、`best_start`、`inputs`、`weather_source`、`assumed_weight`、`assumed_pace`。查不到天氣時 `hydration`、`best_start` 為 `null`，其餘照常計算。逐時天氣快取 10 分鐘，Open-Meteo 失敗改用 MET Norway。
+
+| 預測 | 公式 |
+| --- | --- |
+| 平路攝氧量 VO2（ml/kg/min） | 0.2 × 速度（公尺／分）＋ 3.5（ACSM 跑步公式） |
+| 消耗熱量（大卡） | 平路：VO2 × 分鐘 × 體重 × 5 ／ 1000；爬升：0.9 × 爬升公尺 × 體重 × 5 ／ 1000 |
+| 完成時間 | 距離 × 配速，再加 0.9 × 爬升公尺 ／ VO2（分鐘），取到 5 秒 |
+| 每日消耗（大卡） | (10 × 體重 ＋ 6.25 × 身高 − 5 × 年齡 ＋ 5〔男〕或 −161〔女〕) × 活動係數（Mifflin-St Jeor） |
+| 熱量收支 | 每日消耗 ＋ 本次跑步 − 當天已確認攝取 |
+
+以下數值是**小組自訂的規則，不是官方標準**。
+
+| 規則 | 數值 |
+| --- | --- |
+| 距離難度 | 未滿 5 公里輕鬆；5 到未滿 10 公里中等；10 公里以上吃力 |
+| 爬升難度 | 未滿 50 公尺輕鬆；50 到未滿 150 公尺中等；150 公尺以上吃力 |
+| 氣溫難度 | 未滿 25°C 輕鬆；25 到未滿 30°C 中等；30°C 以上吃力；低於 5°C 算中等 |
+| 整體難度 | 輕鬆、中等、吃力記 0、1、2 分相加：0–1 分輕鬆、2–3 分中等、4 分以上吃力；任一項吃力時至少中等 |
+| 流汗率（60 公斤，公升／小時） | 未滿 20°C：0.5；20–25°C：0.6；25–30°C：0.7；30°C 以上：0.9；濕度 80% 以上加 0.1；依體重等比例 |
+| 補水 | 跑前 200 毫升；45 分鐘以上途中補流汗量的 60%；跑後補（流汗量 − 途中量）× 1.25，至少 200 毫升 |
+| 出發時段 | 比較 05–21 時尚未過去的整點，剩不到 3 個改看明天；罰分 = 3 × 超出 15–20°C 的度數 ＋ 0.2 × 降雨機率，取最低者 |
+| 不建議出發 | 雷雨、氣溫 35°C 以上、體感 40°C 以上 |
+| 提醒 | 氣溫 32°C 以上或體感 40°C 以上標高溫；降雨機率 50% 以上標可能下雨 |
+| 活動係數（不含這次跑步） | 久坐 1.2；偶爾走動 1.375；經常走動 1.55 |
+
+限制：
+
+- 只計上坡，不計下坡。
+- ACSM 是跑步公式，配速很慢（接近走路）時會高估。
+- 跑步熱量包含安靜時的消耗，加到每日消耗時會稍微重複計算。
+- Mifflin-St Jeor 的原始研究對象是 19 到 78 歲的健康成人；本系統接受 18 到 100 歲，範圍外更不可靠。
+- 沒有用真人資料驗證任何一項預測的準確度。
+- 不是醫療建議；懷孕、慢性病或有疾病者應詢問專業人員。

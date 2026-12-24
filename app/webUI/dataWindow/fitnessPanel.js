@@ -325,13 +325,18 @@ function appendPlan(container, plan, preferences, day) {
       document.getElementById("fitness-panel-status").textContent = `保存失敗：${error.message}`;
     }
   });
-  card.append(title, summary, quality, sources, save);
+  const comparison = document.createElement("p");
+  comparison.className = "nutrition-balance";
+  planLines.push({ node: comparison, kcal: n.kcal });
+  showPlanBalance(planLines[planLines.length - 1]);
+  card.append(title, summary, comparison, quality, sources, save);
   container.append(card);
 }
 
 function renderPlans(data, preferences, day) {
   const container = document.getElementById("nutrition-results");
   container.replaceChildren(resultMeta());
+  planLines = [];
   if (data.message) {
     const message = document.createElement("p");
     message.textContent = data.message;
@@ -369,6 +374,7 @@ document.getElementById("nutrition-form").addEventListener("submit", async (even
     showNutritionState("請先選擇運動前／後與飲食型態。");
     return;
   }
+  nutritionContextVersion++; // 較慢回來的飲食摘要不可以蓋掉菜單預覽
   showNutritionState("正在產生菜單預覽…");
   try {
     const data = await requestNutrition("/api/meal-plans/preview", {
@@ -427,6 +433,108 @@ document.getElementById("nutrition-history").addEventListener("click", async () 
   }
 });
 
+// 熱量收支：數字由後端計算，這裡只負責輸入、顯示和菜單對照。身體資料不寫入任何儲存空間。
+const energyInput = (id) => document.getElementById(id);
+const energyResult = energyInput("energy-result");
+const kcalText = (value) => Math.abs(value).toLocaleString("en-US");
+let planLines = [];
+let remainingKcal = null;
+let energyVersion = 0;
+let runEdited = false;
+
+function showPlanBalance({ node, kcal }) {
+  node.hidden = remainingKcal === null || !Number.isFinite(kcal);
+  if (node.hidden) {
+    node.textContent = "";
+    return;
+  }
+  const left = Math.round(remainingKcal - kcal);
+  node.textContent = left >= 0 ? `吃完後還剩約 ${kcalText(left)} 大卡 · 符合熱量收支` : `超出約 ${kcalText(left)} 大卡`;
+}
+
+function clearEnergyBalance() {
+  energyVersion++;
+  remainingKcal = null;
+  energyResult.textContent = "";
+  for (const line of planLines) showPlanBalance(line);
+}
+
+function readEnergyRequest() {
+  const read = (id, label, min, max, integer) => {
+    const raw = String(energyInput(id).value).trim();
+    const value = Number(raw);
+    if (!raw || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
+      throw new Error(`${label}請填 ${min} 到 ${max}${integer ? " 的整數" : ""}。`);
+    }
+    return value;
+  };
+  if (!String(energyInput("energy-run").value).trim()) throw new Error("請先規劃路線，或自己填這次跑步消耗。");
+  const body = { day: nutritionDay.value || localDate(), run_kcal: read("energy-run", "跑步消耗", 0, 5000, true) };
+  if (energyInput("energy-mode").value !== "profile") {
+    body.daily_kcal = read("energy-daily", "每日消耗", 800, 6000, true);
+    return body;
+  }
+  body.weight_kg = read("nutrition-weight", "體重", 30, 200);
+  body.height_cm = read("energy-height", "身高", 120, 230);
+  body.age = read("energy-age", "年齡", 18, 100, true);
+  body.sex = energyInput("energy-sex").value;
+  if (!body.sex) throw new Error("請選擇性別。");
+  body.activity = energyInput("energy-activity").value || "low";
+  return body;
+}
+
+energyInput("energy-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearEnergyBalance();
+  const version = energyVersion;
+  try {
+    const body = readEnergyRequest();
+    energyResult.textContent = "計算中…";
+    const data = await requestNutrition("/api/nutrition/energy-balance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (version !== energyVersion) return;
+    const note = data.daily_estimated ? " 每日消耗是用公式估算的。" : "";
+    if (data.intake_kcal === null) {
+      energyResult.textContent = `這天還沒有已確認的飲食紀錄，無法計算。${note}`;
+      return;
+    }
+    remainingKcal = data.remaining_kcal;
+    energyResult.textContent = `每日消耗 ${kcalText(data.daily_kcal)} ＋ 跑步 ${kcalText(data.run_kcal)} － 已確認攝取 ${kcalText(data.intake_kcal)} ＝ ` +
+      `${remainingKcal >= 0 ? "還可以吃" : "已超出"}約 ${kcalText(remainingKcal)} 大卡（估計值）。${note}`;
+    for (const line of planLines) showPlanBalance(line);
+  } catch (error) {
+    if (version === energyVersion) energyResult.textContent = error.message;
+  }
+});
+
+function syncEnergyMode() {
+  const profile = energyInput("energy-mode").value === "profile";
+  energyInput("energy-profile").hidden = !profile;
+  energyInput("energy-daily-field").hidden = profile;
+}
+energyInput("energy-mode").addEventListener("change", () => { syncEnergyMode(); clearEnergyBalance(); });
+for (const id of ["energy-run", "energy-daily", "energy-height", "energy-age", "energy-sex", "energy-activity", "nutrition-weight"]) {
+  energyInput(id).addEventListener("input", () => {
+    if (id === "energy-run") runEdited = true;
+    clearEnergyBalance();
+  });
+}
+nutritionDay.addEventListener("change", clearEnergyBalance);
+
+// 只接受地圖 iframe 送來的本次跑步熱量；使用者改過就不再覆蓋。
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin || !mapFrame.contentWindow || event.source !== mapFrame.contentWindow) return;
+  const { type, kcal } = event.data || {};
+  if (type !== "fitness-run-prediction" || !Number.isFinite(kcal) || kcal < 0 || kcal > 5000 || runEdited) return;
+  const next = String(Math.round(kcal));
+  if (energyInput("energy-run").value === next) return;
+  energyInput("energy-run").value = next;
+  clearEnergyBalance();
+});
+
 // Ask once on page load; the browser controls permission and retains the choice.
 function requestLocation() {
   if (!window.isSecureContext || !navigator.geolocation) {
@@ -457,6 +565,8 @@ requestLocation();
 
 function refreshDemoAccess() {
   nutritionContextVersion++;
+  clearEnergyBalance();
+  planLines = [];
   foodFrame.contentWindow?.postMessage({type: 'demo-access-refresh'}, window.location.origin);
   document.getElementById('nutrition-results').replaceChildren();
   if (activeView === 'nutrition') void loadNutritionContext();

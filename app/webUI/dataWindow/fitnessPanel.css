@@ -174,3 +174,12 @@
 .avatar-access button[hidden] { display: none; }
 body.avatar-locked .portrait-reaction, body.avatar-locked .avatar-card.approximate-speaking::after { display: none; }
 body.avatar-locked .avatar-card .avatar-image { translate: none; filter: none; }
+
+.fitness-panel .energy-balance { margin: 10px 0; padding: 10px; border: 1px solid #697d93; border-radius: 8px; }
+.fitness-panel .energy-balance h3 { margin: 0 0 8px; font-size: 1rem; }
+.fitness-panel .energy-profile { grid-column: 1 / -1; }
+.fitness-panel .energy-profile[hidden], .fitness-panel #energy-daily-field[hidden] { display: none; }
+.fitness-panel .nutrition-form #energy-mode, .fitness-panel .nutrition-form #energy-sex, .fitness-panel .nutrition-form #energy-activity { width: 100%; }
+.fitness-panel #energy-submit { grid-column: 1 / -1; }
+.fitness-panel #energy-result { margin: 8px 0 0; overflow-wrap: anywhere; }
+.fitness-panel .nutrition-balance { margin: 6px 0; font-weight: 700; }

@@ -189,6 +189,44 @@ K-means & 快速、可解釋 & 受特徵與 K 影響 & 只做替換建議，不�
 
 拍照：上傳 → 分類 → 查營養表 → 使用者修正 → 保存。菜單：依過敏原、飲食類型、預算篩選 → 依營養目標差距排序 → 附同群替換。路線：產生候選 → 查海拔與設施 → 評分 → 回傳分數與理由。路線 API 的 \texttt{preference} 欄位可選 \texttt{balanced}、\texttt{easy}、\texttt{supply}。
 
+跑步預測：路線算出後，用固定公式估計消耗熱量、完成時間、路線難度、補水量與最佳出發時段；營養分頁再算熱量收支。這六項是估計值，不使用語言模型，程式已完成並有本機測試，網站尚未重新部署。
+
+{\footnotesize\setlength{\tabcolsep}{2pt}\begin{longtable}{|>{\raggedright\arraybackslash}p{0.460\linewidth}|>{\raggedright\arraybackslash}p{0.460\linewidth}|}\hline
+預測 & 公式 \\ \hline
+平路攝氧量 VO2（ml/kg/min） & 0.2 × 速度（公尺／分）＋ 3.5（ACSM 跑步公式） \\ \hline
+消耗熱量（大卡） & 平路：VO2 × 分鐘 × 體重 × 5 ／ 1000；爬升：0.9 × 爬升公尺 × 體重 × 5 ／ 1000 \\ \hline
+完成時間 & 距離 × 配速，再加 0.9 × 爬升公尺 ／ VO2（分鐘），取到 5 秒 \\ \hline
+每日消耗（大卡） & (10 × 體重 ＋ 6.25 × 身高 − 5 × 年齡 ＋ 5〔男〕或 −161〔女〕) × 活動係數（Mifflin-St Jeor） \\ \hline
+熱量收支 & 每日消耗 ＋ 本次跑步 − 當天已確認攝取 \\ \hline
+\end{longtable}}
+
+以下數值是\textbf{小組自訂的規則，不是官方標準}。
+
+{\footnotesize\setlength{\tabcolsep}{2pt}\begin{longtable}{|>{\raggedright\arraybackslash}p{0.460\linewidth}|>{\raggedright\arraybackslash}p{0.460\linewidth}|}\hline
+規則 & 數值 \\ \hline
+距離難度 & 未滿 5 公里輕鬆；5 到未滿 10 公里中等；10 公里以上吃力 \\ \hline
+爬升難度 & 未滿 50 公尺輕鬆；50 到未滿 150 公尺中等；150 公尺以上吃力 \\ \hline
+氣溫難度 & 未滿 25°C 輕鬆；25 到未滿 30°C 中等；30°C 以上吃力；低於 5°C 算中等 \\ \hline
+整體難度 & 輕鬆、中等、吃力記 0、1、2 分相加：0–1 分輕鬆、2–3 分中等、4 分以上吃力；任一項吃力時至少中等 \\ \hline
+流汗率（60 公斤，公升／小時） & 未滿 20°C：0.5；20–25°C：0.6；25–30°C：0.7；30°C 以上：0.9；濕度 80\% 以上加 0.1；依體重等比例 \\ \hline
+補水 & 跑前 200 毫升；45 分鐘以上途中補流汗量的 60\%；跑後補（流汗量 − 途中量）× 1.25，至少 200 毫升 \\ \hline
+出發時段 & 比較 05–21 時尚未過去的整點，剩不到 3 個改看明天；罰分 = 3 × 超出 15–20°C 的度數 ＋ 0.2 × 降雨機率，取最低者 \\ \hline
+不建議出發 & 雷雨、氣溫 35°C 以上、體感 40°C 以上 \\ \hline
+提醒 & 氣溫 32°C 以上或體感 40°C 以上標高溫；降雨機率 50\% 以上標可能下雨 \\ \hline
+活動係數（不含這次跑步） & 久坐 1.2；偶爾走動 1.375；經常走動 1.55 \\ \hline
+\end{longtable}}
+
+預測的限制：
+
+\begin{itemize}
+\item 只計上坡，不計下坡。
+\item ACSM 是跑步公式，配速很慢（接近走路）時會高估。
+\item 跑步熱量包含安靜時的消耗，加到每日消耗時會稍微重複計算。
+\item Mifflin-St Jeor 的原始研究對象是 19 到 78 歲的健康成人；本系統接受 18 到 100 歲，範圍外更不可靠。
+\item 沒有用真人資料驗證任何一項預測的準確度。
+\item 不是醫療建議；懷孕、慢性病或有疾病者應詢問專業人員。
+\end{itemize}
+
 \textbf{PJ. Jump to an example}
 
 使用者指定出發點與 5 公里，系統產生候選路線並排序：
@@ -332,7 +370,7 @@ logreg\_probability & 0.4877 & 0.8731 & 0.4840 & 0.0776 \\ \hline
 
 \textbf{V. Verify the effectiveness}
 
-端到端驗收：15 類各一張經上傳到讀取結果，猜對 14 張；3 張不認得的照片有 1 張標為低信心。核心測試 116 項中 115 項通過（另 1 項在修改前就因 Windows 上的 bash 行為失敗）；營養測試 6 項全通過；網頁測試 185 項中 182 項通過（3 項需語音後端環境，未測試）。未做使用者研究。
+端到端驗收：15 類各一張經上傳到讀取結果，猜對 14 張；3 張不認得的照片有 1 張標為低信心。核心測試 134 項中 133 項通過（另 1 項在修改前就因 Windows 上的 bash 行為失敗）；營養測試 7 項全通過；網頁測試 197 項中 194 項通過（3 項需語音後端環境，未測試）。未做使用者研究。
 
 \section*{V. Conclusion}
 
@@ -350,7 +388,7 @@ SVM 測試 Accuracy 0.8861、Macro-F1 0.8867，分類 6.1761 ms（另取特徵 1
 
 \textbf{Z. Zen}
 
-未來工作（設計中）：六項跑步預測（消耗熱量、完成時間、路線難度、補水量、最佳出發時段、熱量收支）、跑步紀錄與歷史統計、增加台灣常見食物與多食物辨識、比較 Logistic Regression 分類器（驗證 Macro-F1 0.8690）、雲端資料庫。
+未來工作（設計中）：跑步紀錄與歷史統計、增加台灣常見食物與多食物辨識、比較 Logistic Regression 分類器（驗證 Macro-F1 0.8690）、雲端資料庫。
 
 \section*{References}
 
@@ -366,5 +404,7 @@ SVM 測試 Accuracy 0.8861、Macro-F1 0.8867，分類 6.1761 ms（另取特徵 1
 \item P. Rousseeuw. Silhouettes: A graphical aid to the interpretation and validation of cluster analysis. J. Computational and Applied Mathematics, 1987. \url{https://doi.org/10.1016/0377-0427(87)90125-7}
 \item T. L. Saaty. A scaling method for priorities in hierarchical structures. J. Mathematical Psychology, 1977. \url{https://doi.org/10.1016/0022-2496(77)90033-5}
 \item 衛生福利部食品藥物管理署. 食品營養成分資料集. \url{https://data.gov.tw/dataset/8543}
+\item Mifflin MD, St Jeor ST, Hill LA, Scott BJ, Daugherty SA, Koh YO. A new predictive equation for resting energy expenditure in healthy individuals. Am J Clin Nutr, 1990, 51(2):241-7. \url{https://doi.org/10.1093/ajcn/51.2.241}
+\item whippr 套件文件 \texttt{acsm\_vo2}（二手轉述 ACSM 跑步代謝公式；ACSM 原書未查閱）. \url{https://rdrr.io/cran/whippr/man/acsm_vo2.html}
 \end{enumerate}
 \end{document}

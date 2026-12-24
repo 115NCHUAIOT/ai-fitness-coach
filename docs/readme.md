@@ -104,7 +104,7 @@ PYTHONPATH=../.. ../../.venv/bin/python -m unittest discover -s tests -p 'testNu
 
 WebUI 測試位於 `app/webUI/icon/`，使用 `npm test`。Realtime/WebRTC 測試另需 S2S 測試後端 Python 環境；以 `S2S_PYTHON` 指定其直譯器，並依 WebUI／S2S 說明準備相依套件。瀏覽器 smoke tests 位於 `tests/assistantBrowserSmoke.py` 與 `tests/browserSmoke.py`，需另外安裝 Playwright 與瀏覽器。
 
-2026-12-24 在 Windows 11 的結果：核心 104 項中 103 項通過（`test_shell_exports_quote_values` 依賴 bash 行為，修改前在 Windows 就失敗）；營養 6 項全通過；WebUI 185 項中 182 項通過（3 項需要 S2S 測試環境，本機未測試）。演算法一鍵驗收：`scripts/ml/verifyAll.py`。
+2026-12-24 在 Windows 11 的結果：核心 134 項中 133 項通過（`test_shell_exports_quote_values` 依賴 bash 行為，修改前在 Windows 就失敗）；營養 7 項全通過；WebUI 197 項中 194 項通過（3 項需要 S2S 測試環境，本機未測試）。演算法一鍵驗收：`scripts/ml/verifyAll.py`。
 
 ## 專案結構
 

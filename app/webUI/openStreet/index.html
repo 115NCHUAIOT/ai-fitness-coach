@@ -9,9 +9,9 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/map-assets/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/map-assets/src/modules/runningMap.css?v=modules1">
-  <link rel="stylesheet" href="/map-assets/src/styles/outdoors.css?v=gps-distance1">
+  <link rel="stylesheet" href="/map-assets/src/styles/outdoors.css?v=predictions-v1">
   <script defer src="/map-assets/vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="/map-assets/src/pages/outdoors.js?v=facility-lookup-v5"></script>
+  <script type="module" src="/map-assets/src/pages/outdoors.js?v=predictions-v1"></script>
 </head>
 <body>
   <header>
@@ -70,6 +70,10 @@
         <!-- Dynamic run planning uses its own distance and departure weather. -->
         <div class="dynamic-controls">
           <label>目標公里數 <input id="plan-km" type="number" value="3" min="0.5" max="21.1" step="0.1"> km</label>
+          <label>體重 <input id="run-weight" type="text" inputmode="decimal" autocomplete="off" placeholder="預設 60" aria-describedby="run-weight-error"> 公斤</label>
+          <p id="run-weight-error" class="field-error" role="alert"></p>
+          <label>配速（每公里） <input id="run-pace" type="text" autocomplete="off" placeholder="預設 6:00" aria-describedby="run-pace-error"> 分:秒</label>
+          <p id="run-pace-error" class="field-error" role="alert"></p>
           <label>路線偏好 <select id="plan-preference">
             <option value="">均衡</option>
             <option value="easy">新手（少爬坡）</option>
@@ -87,6 +91,7 @@
           <textarea aria-label="可手動複製的路線資訊" readonly id="manual-copy" hidden></textarea>
           <p role="status" id="copy-status"></p>
         </div>
+        <section id="run-predictions" aria-label="跑步預測" aria-live="polite" hidden></section>
       </section>
 
       <section class="map-card" aria-label="路線地圖與使用條件">

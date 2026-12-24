@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .db import query
 
@@ -244,6 +244,46 @@ def context(owner: str, day: date):
                     SUM(carbs_g) AS carbs_g, SUM(fat_g) AS fat_g FROM nutrition_intake
                     WHERE owner=? AND day=?""", [owner, day.isoformat()])
     return {"day": day.isoformat(), "missing_records": rows[0]["meals"] == 0, **rows[0]}
+
+
+class EnergyBalanceRequest(BaseModel):
+    """每日消耗可以直接填，或用身高、年齡、性別估算；這些資料只用於這次計算，不保存。"""
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    day: date
+    run_kcal: int = Field(ge=0, le=5000)
+    daily_kcal: int | None = Field(None, ge=800, le=6000)
+    weight_kg: float | None = Field(None, ge=30, le=200)
+    height_cm: float | None = Field(None, ge=120, le=230)
+    age: int | None = Field(None, ge=18, le=100)
+    sex: Literal["male", "female"] | None = None
+    activity: Literal["low", "light", "moderate"] = "low"
+
+    @model_validator(mode="after")
+    def daily_or_profile(self):
+        if self.daily_kcal is None and None in (self.weight_kg, self.height_cm, self.age, self.sex):
+            raise ValueError("請填每日消耗，或完整填寫體重、身高、年齡和性別。")
+        return self
+
+
+# Mifflin-St Jeor 基礎代謝乘上日常活動係數；係數不含這次跑步。
+ACTIVITY = {"low": 1.2, "light": 1.375, "moderate": 1.55}
+
+
+def daily_energy(p: EnergyBalanceRequest):
+    if p.daily_kcal is not None:
+        return p.daily_kcal
+    bmr = 10 * p.weight_kg + 6.25 * p.height_cm - 5 * p.age + (5 if p.sex == "male" else -161)
+    return round(bmr * ACTIVITY[p.activity])
+
+
+def energy_balance(owner: str, p: EnergyBalanceRequest):
+    intake = context(owner, p.day)
+    daily = daily_energy(p)
+    known = not intake["missing_records"] and intake["kcal"] is not None
+    return {"day": p.day.isoformat(), "daily_kcal": daily, "daily_estimated": p.daily_kcal is None,
+            "run_kcal": p.run_kcal, "available_kcal": daily + p.run_kcal, "meals": intake["meals"],
+            "intake_kcal": round(intake["kcal"]) if known else None,
+            "remaining_kcal": round(daily + p.run_kcal - intake["kcal"]) if known else None}
 
 
 class SavePlan(Preferences):

@@ -56,6 +56,8 @@ function setup(fetchResponse = async () => ({ ok: true, status: 200, json: async
     'nutrition-stores', 'nutrition-avoid', 'nutrition-day', 'nutrition-form', 'nutrition-results',
     'nutrition-occasion', 'nutrition-diet', 'nutrition-distance', 'nutrition-weight', 'nutrition-budget',
     'nutrition-context', 'nutrition-history',
+    'energy-form', 'energy-run', 'energy-mode', 'energy-daily', 'energy-daily-field', 'energy-profile',
+    'energy-height', 'energy-age', 'energy-sex', 'energy-activity', 'energy-result',
   ];
   for (const id of ids) nodes[id] = makeElement(id);
   nodes['fitness-panel'].open = false;
@@ -87,7 +89,10 @@ function setup(fetchResponse = async () => ({ ok: true, status: 200, json: async
     isSecureContext: true,
     location: {origin: 'http://testserver'},
     katex: { renderToString: (tex) => `<span class="katex">rendered:${tex}</span>` },
-    addEventListener: (name, handler) => windowHandlers.set(name, handler),
+    addEventListener: (name, handler) => {
+      const previous = windowHandlers.get(name);
+      windowHandlers.set(name, previous ? (event) => { previous(event); handler(event); } : handler);
+    },
     dispatchEvent: (event) => windowHandlers.get(event.type)?.(event),
   };
   const fetchCalls = [];
@@ -277,4 +282,70 @@ test('allowlist changes refresh the existing food frame and active nutrition; 40
   app.emit('avatar-access-changed', {demoAllowed: false});
   await flush();
   assert.match(textOf(app.nodes['nutrition-results']), /白名單/);
+});
+
+const reply = (body, status = 200) => ({ ok: status === 200, status, json: async () => body });
+const balance = (extra = {}) => ({ daily_kcal: 1750, daily_estimated: false, run_kcal: 136, intake_kcal: 1450, remaining_kcal: 436, ...extra });
+
+function energySetup(result = balance()) {
+  const plans = [{ id: 'a', name: 'A', nutrients: { kcal: 291 } }, { id: 'b', name: 'B', nutrients: { kcal: 600 } }];
+  const ui = setup(async (url) => url.includes('energy-balance') ? reply(result)
+    : url.includes('preview') ? reply({ plans }) : reply({ missing_records: true }));
+  ui.nodes['energy-run'].value = '136';
+  ui.nodes['energy-daily'].value = '1750';
+  ui.nodes['energy-mode'].value = 'direct';
+  ui.nodes['nutrition-occasion'].value = 'after_run';
+  ui.nodes['nutrition-diet'].value = 'omnivore';
+  ui.cards = () => ui.nodes['nutrition-results'].children.filter((node) => node.className === 'nutrition-plan');
+  ui.lines = () => ui.cards().map((card) => card.children.find((node) => node.className === 'nutrition-balance'));
+  return ui;
+}
+
+test('energy balance is shown and menus are annotated without reordering', async () => {
+  const ui = energySetup();
+  await ui.nodes['nutrition-form'].trigger('submit');
+  assert.deepEqual(ui.lines().map((line) => line.hidden), [true, true]);
+  await ui.nodes['energy-form'].trigger('submit');
+  assert.match(ui.nodes['energy-result'].textContent, /1,750 ＋ 跑步 136 － 已確認攝取 1,450 ＝ 還可以吃約 436 大卡/);
+  assert.deepEqual(ui.cards().map((card) => card.children[0].textContent), ['A', 'B']);
+  assert.match(ui.lines()[0].textContent, /還剩約 145 大卡 · 符合熱量收支/);
+  assert.match(ui.lines()[1].textContent, /超出約 164 大卡/);
+  await ui.nodes['nutrition-day'].trigger('change');
+  assert.equal(ui.nodes['energy-result'].textContent, '');
+  assert.deepEqual(ui.lines().map((line) => line.hidden), [true, true]);
+});
+
+test('no confirmed meals is not treated as zero intake', async () => {
+  const ui = energySetup(balance({ intake_kcal: null, remaining_kcal: null }));
+  await ui.nodes['nutrition-form'].trigger('submit');
+  await ui.nodes['energy-form'].trigger('submit');
+  assert.match(ui.nodes['energy-result'].textContent, /還沒有已確認的飲食紀錄，無法計算/);
+  assert.deepEqual(ui.lines().map((line) => line.hidden), [true, true]);
+});
+
+test('a negative balance states the excess without diet advice', async () => {
+  const ui = energySetup(balance({ remaining_kcal: -200, daily_estimated: true }));
+  await ui.nodes['energy-form'].trigger('submit');
+  assert.match(ui.nodes['energy-result'].textContent, /已超出約 200 大卡/);
+  assert.match(ui.nodes['energy-result'].textContent, /公式估算/);
+  assert.doesNotMatch(ui.nodes['energy-result'].textContent, /斷食|少吃|多跑/);
+});
+
+test('predicted calories are accepted only from the map frame and never override a manual value', () => {
+  const ui = energySetup();
+  const frame = {};
+  ui.nodes['fitness-map-frame'].contentWindow = frame;
+  ui.nodes['energy-run'].value = '';
+  const send = (source, origin, kcal) => ui.windowHandlers.get('message')({ source, origin, data: { type: 'fitness-run-prediction', kcal } });
+  send({}, 'http://testserver', 500);
+  send(frame, 'https://evil.example', 500);
+  send(frame, 'http://testserver', 6000);
+  send(frame, 'http://testserver', '500');
+  assert.equal(ui.nodes['energy-run'].value, '');
+  send(frame, 'http://testserver', 136);
+  assert.equal(ui.nodes['energy-run'].value, '136');
+  ui.nodes['energy-run'].value = '300';
+  ui.nodes['energy-run'].trigger('input');
+  send(frame, 'http://testserver', 136);
+  assert.equal(ui.nodes['energy-run'].value, '300');
 });
