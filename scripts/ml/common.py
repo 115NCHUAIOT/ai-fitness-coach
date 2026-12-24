@@ -59,7 +59,7 @@ def plotting():
         "font.sans-serif": ["Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "DejaVu Sans"],
         "axes.unicode_minus": False,
         "figure.facecolor": "white",
-        "savefig.dpi": 200,
+        "savefig.dpi": 220,
     })
     return plt
 
