@@ -1,0 +1,68 @@
+{
+  "generated_at": "2026-12-24T08:45:54+08:00",
+  "schema_version": 1,
+  "clusters": [
+    {
+      "id": 0,
+      "name": "低熱量高水分（蔬果為主）"
+    },
+    {
+      "id": 1,
+      "name": "高蛋白（魚肉為主）"
+    },
+    {
+      "id": 2,
+      "name": "高碳水低脂（穀物為主）"
+    },
+    {
+      "id": 3,
+      "name": "高脂（堅果與加工食品為主）"
+    },
+    {
+      "id": 4,
+      "name": "濃縮高蛋白（乾製品為主）"
+    }
+  ],
+  "pre_run_cluster_ids": [
+    2
+  ],
+  "post_run_cluster_ids": [
+    1,
+    4
+  ],
+  "products": {
+    "generic-banana": 0,
+    "generic-boiled-egg": 1,
+    "generic-brown-rice": 0,
+    "generic-edamame": 1,
+    "generic-chicken-thigh": 1,
+    "fda-white-rice": 2,
+    "fda-white-toast": 2,
+    "fda-whole-wheat-toast": 2,
+    "fda-mantou": 2,
+    "fda-udon": 0,
+    "fda-oats-instant": 2,
+    "fda-banana": 0,
+    "fda-apple": 0,
+    "fda-guava": 0,
+    "fda-kiwi": 0,
+    "fda-grape-kyoho": 0,
+    "fda-tea-egg": 1,
+    "fda-boiled-egg": 1,
+    "fda-tofu-silken": 0,
+    "fda-dried-tofu": 1,
+    "fda-soy-milk-unsweetened": 0,
+    "fda-milk-whole": 0,
+    "fda-milk-lowfat": 0,
+    "fda-yogurt-plain": 0,
+    "fda-drinking-yogurt": 0,
+    "fda-cheese-slice": 3,
+    "fda-orange-juice": 0,
+    "fda-chocolate-milk": 0,
+    "fda-onigiri-pork-floss": 0,
+    "fda-ham-egg-sandwich": 1,
+    "fda-pork-dumplings": 0,
+    "fda-ham-fried-rice": 0,
+    "fda-sports-drink": 0
+  }
+}
