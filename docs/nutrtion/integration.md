@@ -205,6 +205,8 @@ Plan 欄位：
 
 **分群欄位**：有 `foodClusters.json` 時，`items[]` 另含 `cluster_id`（整數）與 `cluster_name`（字串）；沒有分群資料的商品不保證有值。上方範例是加入分群前擷取的輸出，未列出這兩個欄位。
 
+**同群替換**：預覽回傳的每個 plan 另含 `substitutes`，格式為 `{品項 id: [{"id": …, "name": …}]}`，每個品項最多 2 個，沒有替代品的品項不會出現。它在 `version` 算好之後才附上，保存的菜單不含此欄位。
+
 ### 錯誤
 - 422 範例（不支援的過敏原）：送出 `{"occasion":"after_run","avoid":["peanuts"]}`
   ```json

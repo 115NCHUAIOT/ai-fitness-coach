@@ -57,9 +57,9 @@ def blocks() -> dict[str, str]:
     out["clusterK"] = table(["K", "inertia", "輪廓係數"],
                             [[r["k"], r["inertia"], r["silhouette"]] for r in clu["k_scores"]])
     out["clusters"] = table(
-        ["群", "名稱", "數量", "熱量 kcal", "蛋白質 g", "脂肪 g", "碳水 g", "代表食物"],
-        [[c["id"], c["name"], c["size"], *(c["center_per_100g"][k] for k in ("kcal", "protein_g", "fat_g", "carbs_g")),
-          "、".join(c["examples"][:3])] for c in clu["clusters"]])
+        ["群", "名稱", "數量", "蛋白質熱量占比", "脂肪熱量占比", "碳水熱量占比", "平均熱量 kcal/100 g", "代表食物"],
+        [[c["id"], c["name"], c["size"], *(c["center_share"][k] for k in ("protein_g", "fat_g", "carbs_g")),
+          c["center_per_100g"]["kcal"], "、".join(c["examples"][:3])] for c in clu["clusters"]])
     weights = {**{PREFERENCES[k]: v for k, v in route["weights"].items()}, "AHP 草案": route["ahp"]["weights"]}
     out["weights"] = table(["準則", *weights],
                            [[label, *(w[key] for w in weights.values())] for key, label in CRITERIA.items()])
@@ -68,6 +68,19 @@ def blocks() -> dict[str, str]:
     out["sensitivity"] = table(["均衡權重中調整的準則", "-50%", "-20%", "+20%", "+50%"],
                                [[label, *(rates[key, c] for c in (-50, -20, 20, 50))]
                                 for key, label in CRITERIA.items()])
+    for name, key in (("sensitivityReal", "sensitivity_real"), ("sensitivitySimulated", "sensitivity_simulated")):
+        part = {(r["criterion"], r["change_pct"]): r["top1_unchanged_rate"]
+                for r in route[key] if r["preference"] == "balanced"}
+        out[name] = table(["均衡權重中調整的準則", "-50%", "-20%", "+20%", "+50%"],
+                          [[label, *(part[k, c] for c in (-50, -20, 20, 50))] for k, label in CRITERIA.items()])
+    out["timing"] = table(
+        ["版本", "起點", "候選秒", "海拔秒", "設施秒", "總秒"],
+        [[stage, r["origin"], *(f'{r[k]:.2f}' for k in ("candidates", "elevation", "facilities", "total"))]
+         for stage, key in (("修改前", "before"), ("修改後", "after")) for r in route["timing_s"][key]])
+    usda = load("foodReferenceAdded")["items"]
+    out["usda"] = table(["品項", "FDC ID", "英文名稱", "kcal", "蛋白質 g", "脂肪 g", "碳水 g"],
+                        [[i["name"], str(i["fdc_id"]), i["description"],
+                          *(f'{i[k]:g}' for k in ("kcal_per_100g", "protein_g", "fat_g", "carbs_g"))] for i in usda])
     out["preferences"] = table(
         ["偏好", "與均衡同一第一名", "每公里爬升 m", "最大坡度 %", "有公廁比率", "有商店比率", "距離誤差 %"],
         [[PREFERENCES[k], v["same_as_balanced_rate"], v["mean_ascent_m_per_km"], v["mean_max_grade_pct"],

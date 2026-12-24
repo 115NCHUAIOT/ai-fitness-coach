@@ -335,7 +335,7 @@ HTTP API/WSS 已逐路由設定；現行單一 hostname 公開一般非個人化
 ## 演算法加入紀錄（2026-12-24，分支 `feat/algorithms`）
 
 - [x] 食物影像分類：MobileNetV3 特徵＋SVM／KNN，含「不認得」判斷；`FOOD_VISION_PROVIDER=local`。
-- [x] 食物營養分群：K-means（K=5），菜單推薦依時段加分。
+- [x] 食物營養分群：K-means（熱量占比，K=3），用於菜單的同群替換建議。
 - [x] 路線加權評分：三種偏好、最多 5 條候選、海拔缺值修正、敏感度分析。
 - [x] 自動驗收 `scripts/ml/verifyAll.py`；文件與[提案](proposal.md)更新。
 - [ ] AHP 比較矩陣由組員討論確認。

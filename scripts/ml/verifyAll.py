@@ -136,7 +136,7 @@ def check_food(records: dict) -> list[tuple[str, str, str]]:
     nulls = sum(r["kcal"] is None for r in known)
     return [
         ("1. 15 類各 1 張：local 辨識、非示範資料、營養表有對應", FAIL if problems else PASS,
-         "；".join(problems) or f"{sum(r['correct'] for r in known)}/15 張猜對（僅記錄）；{nulls} 類熱量為 NULL（食藥署無合適成品）"),
+         "；".join(problems) or f"{sum(r['correct'] for r in known)}/15 張猜對（僅記錄）；{nulls} 類熱量為 NULL"),
         ("2. 3 張不認得的食物流程不出錯", FAIL if unknown_problems else PASS,
          "；".join(unknown_problems) or f"3 張中 {low} 張標為低信心"),
     ]

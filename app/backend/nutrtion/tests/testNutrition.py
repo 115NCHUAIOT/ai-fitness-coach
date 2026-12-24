@@ -54,7 +54,9 @@ class NutritionTest(unittest.TestCase):
         bob = {"Authorization": "Bearer " + "b"*32}
         self.assertEqual(self.client.get(url, headers=bob).status_code, 404)
         self.client.delete(url, headers=bob)
-        self.assertEqual(self.client.get(url).json()["plan"], plan)
+        # 替換建議只在預覽時附上，不會寫進保存的菜單。
+        stored = {k: v for k, v in plan.items() if k != "substitutes"}
+        self.assertEqual(self.client.get(url).json()["plan"], stored)
         self.assertEqual(self.client.delete(url).status_code, 204)
         self.assertEqual(self.client.get(url).status_code, 404)
 

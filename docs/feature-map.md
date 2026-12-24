@@ -31,7 +31,7 @@ Graphify 0.9.131 對目前工作樹執行 code-only 抽取，輸出：
 | 功能 | 入口 | 邊界 |
 | --- | --- | --- |
 | 食物影像分類 | `foodCaleries/integrations/foodClassifier.py`，`FOOD_VISION_PROVIDER=local` | 15 類、一次一種；需本機模型檔 |
-| 營養分群 | `nutrtion/nutritionCore/service.py` 讀 `seeds/foodClusters.json` | 只改菜單順序 |
+| 營養分群 | `nutrtion/nutritionCore/service.py` 讀 `seeds/foodClusters.json` | 只用於同群替換建議 |
 | 路線加權評分 | `openStreet/services/routeProfile.py`，請求欄位 `preference` | 語音流程不帶偏好，用 `balanced` |
 
 詳見[演算法報告](algorithm/report.md)。
