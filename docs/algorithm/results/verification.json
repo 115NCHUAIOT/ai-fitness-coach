@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T09:25:43+08:00",
+  "generated_at": "2026-12-24T09:26:58+08:00",
   "environment": {
     "os": "Windows-10-10.0.26300-SP0",
     "python": "3.11.4",
@@ -37,13 +37,13 @@
     },
     {
       "check": "5. 文件數字與結果 JSON 一致",
-      "status": "未測試",
-      "detail": "尚未產生 report.md"
+      "status": "PASS",
+      "detail": "比對 214 個四位小數、11 個表格區塊"
     },
     {
       "check": "6. Git 內沒有資料集圖片、金鑰或超過 20 MB 的檔案",
       "status": "PASS",
-      "detail": "檢查 476 個檔案"
+      "detail": "檢查 477 個檔案"
     }
   ],
   "records": {
@@ -195,11 +195,11 @@
       "supply": 8
     },
     "文件數字": {
-      "numbers": 0,
-      "tables": 0
+      "numbers": 214,
+      "tables": 11
     },
     "Git 內容": {
-      "files": 476
+      "files": 477
     }
   },
   "not_tested_locally": [
