@@ -25,24 +25,34 @@ INSERT OR IGNORE INTO food_reference_items (
     kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
     allergens_json, source_name, source_version
 ) VALUES ('tw-fried-rice', '炒飯', '["火腿炒飯","fried rice"]', 300, 'g', 189.0, 5.0, 29.7, 5.6, NULL, 'TFDA食品營養成分資料集', 'tfda-20:R0200101');
--- 拉麵：只有生濕麵條 R2000901，不代表湯麵成品
+-- 拉麵：只有生濕麵條 R2000901，不代表湯麵成品；熱量改用 USDA FNDDS 的熟食湯麵成品（含湯與配料）（美國農業部資料，公有領域）
 INSERT OR IGNORE INTO food_reference_items (
     code, name, aliases_json, default_serving_g, default_unit,
     kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
     allergens_json, source_name, source_version
 ) VALUES ('tw-ramen', '拉麵', '["ramen"]', 450, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
+-- 只補來源仍是 missing 的列，既有資料庫啟動時一併更新，不覆蓋已有數值。
+UPDATE food_reference_items SET
+    kcal_per_100g = 127.0, protein_per_100g = 7.13, carbs_per_100g = 13.95, fat_per_100g = 4.57,
+    source_name = 'USDA FoodData Central：Ramen bowl, NFS', source_version = 'fdc:2709153'
+WHERE code = 'tw-ramen' AND source_version = 'missing' AND kcal_per_100g IS NULL;
 -- 壽司：R0300301 豆皮壽司，不代表生魚壽司
 INSERT OR IGNORE INTO food_reference_items (
     code, name, aliases_json, default_serving_g, default_unit,
     kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
     allergens_json, source_name, source_version
 ) VALUES ('tw-sushi', '壽司', '["豆皮壽司","sushi"]', 200, 'g', 194.0, 6.3, 31.7, 4.7, NULL, 'TFDA食品營養成分資料集', 'tfda-20:R0300301');
--- 味噌湯：只有味噌醬 P1200101
+-- 味噌湯：只有味噌醬 P1200101；熱量改用 USDA FNDDS 只有「味噌湯或豆腐湯」合併品項（美國農業部資料，公有領域）
 INSERT OR IGNORE INTO food_reference_items (
     code, name, aliases_json, default_serving_g, default_unit,
     kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
     allergens_json, source_name, source_version
 ) VALUES ('tw-miso-soup', '味噌湯', '["miso soup"]', 250, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
+-- 只補來源仍是 missing 的列，既有資料庫啟動時一併更新，不覆蓋已有數值。
+UPDATE food_reference_items SET
+    kcal_per_100g = 24.0, protein_per_100g = 2.21, carbs_per_100g = 2.3, fat_per_100g = 0.85,
+    source_name = 'USDA FoodData Central：Soup, miso or tofu', source_version = 'fdc:2707455'
+WHERE code = 'tw-miso-soup' AND source_version = 'missing' AND kcal_per_100g IS NULL;
 -- 毛豆：H1100101 毛豆仁（生）
 INSERT OR IGNORE INTO food_reference_items (
     code, name, aliases_json, default_serving_g, default_unit,
@@ -61,24 +71,39 @@ INSERT OR IGNORE INTO food_reference_items (
     kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
     allergens_json, source_name, source_version
 ) VALUES ('tw-steak', '牛排', '["沙朗牛排","steak"]', 150, 'g', 162.0, 20.4, 1.5, 8.3, NULL, 'TFDA食品營養成分資料集', 'tfda-20:I0100301');
--- 咖哩雞：只有咖哩粉與咖哩塊
+-- 咖哩雞：只有咖哩粉與咖哩塊；熱量改用 USDA FNDDS 咖哩雞（不含飯）（美國農業部資料，公有領域）
 INSERT OR IGNORE INTO food_reference_items (
     code, name, aliases_json, default_serving_g, default_unit,
     kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
     allergens_json, source_name, source_version
 ) VALUES ('tw-chicken-curry', '咖哩雞', '["chicken curry"]', 250, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
--- 漢堡：只有漢堡包與冷凍漢堡肉
+-- 只補來源仍是 missing 的列，既有資料庫啟動時一併更新，不覆蓋已有數值。
+UPDATE food_reference_items SET
+    kcal_per_100g = 107.0, protein_per_100g = 6.48, carbs_per_100g = 6.54, fat_per_100g = 6.48,
+    source_name = 'USDA FoodData Central：Chicken curry', source_version = 'fdc:2706437'
+WHERE code = 'tw-chicken-curry' AND source_version = 'missing' AND kcal_per_100g IS NULL;
+-- 漢堡：只有漢堡包與冷凍漢堡肉；熱量改用 USDA FNDDS 未指定大小的漢堡成品（美國農業部資料，公有領域）
 INSERT OR IGNORE INTO food_reference_items (
     code, name, aliases_json, default_serving_g, default_unit,
     kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
     allergens_json, source_name, source_version
 ) VALUES ('tw-hamburger', '漢堡', '["hamburger"]', 200, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
--- 薯條：只有未油炸的冷凍薯條 R4100401
+-- 只補來源仍是 missing 的列，既有資料庫啟動時一併更新，不覆蓋已有數值。
+UPDATE food_reference_items SET
+    kcal_per_100g = 288.0, protein_per_100g = 17.51, carbs_per_100g = 20.68, fat_per_100g = 14.38,
+    source_name = 'USDA FoodData Central：Hamburger, NFS', source_version = 'fdc:2706920'
+WHERE code = 'tw-hamburger' AND source_version = 'missing' AND kcal_per_100g IS NULL;
+-- 薯條：只有未油炸的冷凍薯條 R4100401；熱量改用 USDA FNDDS 未指定作法的薯條成品（美國農業部資料，公有領域）
 INSERT OR IGNORE INTO food_reference_items (
     code, name, aliases_json, default_serving_g, default_unit,
     kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
     allergens_json, source_name, source_version
 ) VALUES ('tw-french-fries', '薯條', '["french fries"]', 100, 'g', NULL, NULL, NULL, NULL, NULL, '未查得資料', 'missing');
+-- 只補來源仍是 missing 的列，既有資料庫啟動時一併更新，不覆蓋已有數值。
+UPDATE food_reference_items SET
+    kcal_per_100g = 225.0, protein_per_100g = 2.5, carbs_per_100g = 23.23, fat_per_100g = 14.07,
+    source_name = 'USDA FoodData Central：Potato, french fries, NFS', source_version = 'fdc:2709456'
+WHERE code = 'tw-french-fries' AND source_version = 'missing' AND kcal_per_100g IS NULL;
 -- 披薩：R2600101 夏威夷披薩
 INSERT OR IGNORE INTO food_reference_items (
     code, name, aliases_json, default_serving_g, default_unit,

@@ -82,6 +82,38 @@ class LocalVisionTests(TestCase):
                     self.assertEqual(row["default_serving_g"], entry["default_grams"])
 
 
+class UsdaReferenceTests(TestCase):
+    IDS = ("tw-ramen", "tw-miso-soup", "tw-chicken-curry", "tw-hamburger", "tw-french-fries")
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "food.db"
+        initialize_food_db(self.path)
+
+    def rows(self):
+        with connect(self.path) as conn:
+            return {r["code"]: dict(r) for r in conn.execute("SELECT * FROM food_reference_items")}
+
+    def test_five_foods_have_values_and_source(self):
+        rows = self.rows()
+        for food_id in self.IDS:
+            self.assertGreater(rows[food_id]["kcal_per_100g"], 0, food_id)
+            self.assertRegex(rows[food_id]["source_version"], r"^fdc:\d+$")
+            self.assertIsNone(rows[food_id]["allergens_json"])
+
+    def test_existing_database_updates_only_missing_rows(self):
+        with connect(self.path) as conn:
+            conn.execute("UPDATE food_reference_items SET kcal_per_100g=NULL, source_name='未查得資料',"
+                         " source_version='missing' WHERE code='tw-ramen'")
+            conn.execute("UPDATE food_reference_items SET kcal_per_100g=999, source_version='mine'"
+                         " WHERE code='tw-hamburger'")
+        initialize_food_db(self.path)
+        rows = self.rows()
+        self.assertEqual(rows["tw-ramen"]["source_version"], "fdc:2709153")
+        self.assertEqual(rows["tw-hamburger"]["kcal_per_100g"], 999)
+
+
 class ClusterPreferenceTests(TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

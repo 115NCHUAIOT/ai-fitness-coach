@@ -1,0 +1,61 @@
+{
+  "source": "https://fdc.nal.usda.gov/",
+  "license": "public domain",
+  "items": [
+    {
+      "name": "拉麵",
+      "fdc_id": 2709153,
+      "description": "Ramen bowl, NFS",
+      "data_type": "Survey (FNDDS)",
+      "published": "2024-10-31",
+      "kcal_per_100g": 127.0,
+      "protein_g": 7.13,
+      "carbs_g": 13.95,
+      "fat_g": 4.57
+    },
+    {
+      "name": "味噌湯",
+      "fdc_id": 2707455,
+      "description": "Soup, miso or tofu",
+      "data_type": "Survey (FNDDS)",
+      "published": "2024-10-31",
+      "kcal_per_100g": 24.0,
+      "protein_g": 2.21,
+      "carbs_g": 2.3,
+      "fat_g": 0.85
+    },
+    {
+      "name": "咖哩雞",
+      "fdc_id": 2706437,
+      "description": "Chicken curry",
+      "data_type": "Survey (FNDDS)",
+      "published": "2024-10-31",
+      "kcal_per_100g": 107.0,
+      "protein_g": 6.48,
+      "carbs_g": 6.54,
+      "fat_g": 6.48
+    },
+    {
+      "name": "漢堡",
+      "fdc_id": 2706920,
+      "description": "Hamburger, NFS",
+      "data_type": "Survey (FNDDS)",
+      "published": "2024-10-31",
+      "kcal_per_100g": 288.0,
+      "protein_g": 17.51,
+      "carbs_g": 20.68,
+      "fat_g": 14.38
+    },
+    {
+      "name": "薯條",
+      "fdc_id": 2709456,
+      "description": "Potato, french fries, NFS",
+      "data_type": "Survey (FNDDS)",
+      "published": "2024-10-31",
+      "kcal_per_100g": 225.0,
+      "protein_g": 2.5,
+      "carbs_g": 23.23,
+      "fat_g": 14.07
+    }
+  ]
+}
